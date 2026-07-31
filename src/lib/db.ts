@@ -399,9 +399,10 @@ export const db = {
       if (deleteError) return { success: false, error: deleteError.message };
 
       if (contacts.length > 0) {
+        const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
         const insertPayload = contacts.map(({ id, ...c }) => {
-          if (id && id.trim() !== '') {
-            return { id, ...c, profile_id: profile.id };
+          if (id && isUUID(id.trim())) {
+            return { id: id.trim(), ...c, profile_id: profile.id };
           }
           return { ...c, profile_id: profile.id };
         });
