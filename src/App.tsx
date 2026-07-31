@@ -104,7 +104,7 @@ export default function App() {
       
       // Check server integration config status
       try {
-        const res = await fetch('/api/config');
+        const res = await fetch('/api/config', { cache: 'no-store' });
         const configData = await res.json();
         setConfigStatus(configData);
       } catch (err) {
@@ -220,7 +220,8 @@ export default function App() {
       // Trigger automatic SMS alert dispatch with fallback info for local/simulation mode
       const res = await fetch('/api/scan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+        cache: 'no-store',
         body: JSON.stringify({
           profileId: targetProfile.id,
           profile_id: targetProfile.id,
@@ -231,6 +232,9 @@ export default function App() {
       });
 
       const data = await res.json();
+      if (data.contacts && data.contacts.length > 0) {
+        setViewingContacts(data.contacts);
+      }
       const isSmsSent = !!data.smsSent;
       
       // Persist scan history locally so dashboard updates in real time

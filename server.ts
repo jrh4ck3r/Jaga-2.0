@@ -44,6 +44,7 @@ const getTwilioClient = () => {
 
 // API Route: Configuration & Connection Status Check
 app.get('/api/config', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.json({
     supabaseConfigured: !!isSupabaseConfigured,
     twilioConfigured: !!isTwilioConfigured,
@@ -53,6 +54,7 @@ app.get('/api/config', (req, res) => {
 
 // API Route: Scan Logger and Twilio SMS Alert Trigger
 app.post('/api/scan', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const { profileId, ip, userAgent } = req.body;
 
   if (!profileId) {
@@ -201,6 +203,7 @@ app.post('/api/scan', async (req, res) => {
     cooldownActive,
     smsSent: cooldownActive ? false : smsSent,
     message: smsStatusMessage,
+    contacts: contacts,
     loggedDetails: {
       ip: clientIp,
       userAgent: clientUA,
