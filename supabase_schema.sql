@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.users (
 -- 2. Create PROFILES table (Stores emergency medical profiles)
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
   blood_type TEXT DEFAULT 'Unknown',
   allergies TEXT DEFAULT '',
   conditions TEXT DEFAULT '',
@@ -28,6 +28,16 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Guarantee unique_user_profile constraint exists on user_id
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'unique_user_profile'
+  ) THEN
+    ALTER TABLE public.profiles ADD CONSTRAINT unique_user_profile UNIQUE (user_id);
+  END IF;
+END $$;
 
 -- 3. Create EMERGENCY_CONTACTS table (Stores priority emergency contacts)
 CREATE TABLE IF NOT EXISTS public.emergency_contacts (
@@ -95,9 +105,20 @@ CREATE POLICY "Users delete own profile" ON public.profiles
   FOR DELETE USING (auth.uid() = user_id);
 
 -- EMERGENCY CONTACTS POLICIES
+-- NOTE: Emergency contacts are strictly private to the profile owner via public client API.
+-- Anyone scanning the QR code triggers the server-side /api/scan endpoint, which uses 
+-- SUPABASE_SERVICE_ROLE_KEY to fetch emergency contacts and send SMS alerts securely.
 DROP POLICY IF EXISTS "Public emergency contacts view" ON public.emergency_contacts;
-CREATE POLICY "Public emergency contacts view" ON public.emergency_contacts 
-  FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Users can view own contacts" ON public.emergency_contacts;
+CREATE POLICY "Users can view own contacts" ON public.emergency_contacts 
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles 
+      WHERE profiles.id = emergency_contacts.profile_id 
+      AND profiles.user_id = auth.uid()
+    )
+  );
 
 DROP POLICY IF EXISTS "Profile owners can insert contacts" ON public.emergency_contacts;
 CREATE POLICY "Profile owners can insert contacts" ON public.emergency_contacts 
@@ -177,7 +198,7 @@ BEGIN
 
   INSERT INTO public.profiles (user_id, blood_type, language_preference)
   VALUES (NEW.id, 'Unknown', 'bm')
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT (user_id) DO NOTHING;
 
   RETURN NEW;
 END;

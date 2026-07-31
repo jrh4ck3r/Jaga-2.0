@@ -183,27 +183,34 @@ export const db = {
           email,
           created_at: new Date().toISOString()
         };
-        // Save to users table
+        // Save to users table (upsert to handle trigger race conditions cleanly)
         const { error: insertError } = await supabase
           .from('users')
-          .insert([newUser]);
-        if (insertError) console.error('Error inserting user to DB:', insertError);
+          .upsert(newUser, { onConflict: 'id' });
+        if (insertError) console.error('Error upserting user to DB:', insertError);
 
-        // Pre-create blank profile
-        const newProfileId = crypto.randomUUID();
-        const newProfile: Profile = {
-          id: newProfileId,
-          user_id: data.user.id,
-          blood_type: 'Unknown',
-          allergies: '',
-          conditions: '',
-          medications: '',
-          language_preference: 'bm',
-          organ_donor: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        };
-        await supabase.from('profiles').insert([newProfile]);
+        // Ensure profile exists (trigger handles creation, fallback check prevents duplicates)
+        const { data: existingProfiles } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('user_id', data.user.id);
+
+        if (!existingProfiles || existingProfiles.length === 0) {
+          const newProfileId = crypto.randomUUID();
+          const newProfile: Profile = {
+            id: newProfileId,
+            user_id: data.user.id,
+            blood_type: 'Unknown',
+            allergies: '',
+            conditions: '',
+            medications: '',
+            language_preference: 'bm',
+            organ_donor: false,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          };
+          await supabase.from('profiles').insert([newProfile]);
+        }
 
         return { user: newUser, error: null };
       }
@@ -388,7 +395,7 @@ export const db = {
       // Update profile
       const { error: profileError } = await supabase
         .from('profiles')
-        .upsert(profile);
+        .upsert(profile, { onConflict: 'user_id' });
       if (profileError) return { success: false, error: profileError.message };
 
       // Update emergency contacts: first clear old ones, then insert new

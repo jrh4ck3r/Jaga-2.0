@@ -12,10 +12,10 @@ app.use(express.json());
 
 const PORT = 3000;
 
-// Supabase server-side client config
+// Supabase server-side client config (Uses SUPABASE_SERVICE_ROLE_KEY to bypass RLS when fetching emergency contacts for scan alerts)
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isSupabaseConfigured = supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('placeholder') && !supabaseUrl.includes('MY_');
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const isSupabaseConfigured = supabaseUrl && supabaseServiceKey && !supabaseUrl.includes('placeholder') && !supabaseUrl.includes('MY_');
 
 // Twilio config
 const twilioSid = process.env.TWILIO_ACCOUNT_SID || '';
@@ -23,10 +23,12 @@ const twilioAuthToken = process.env.TWILIO_AUTH_TOKEN || '';
 const twilioPhone = process.env.TWILIO_PHONE_NUMBER || '';
 const isTwilioConfigured = twilioSid && twilioAuthToken && twilioPhone && !twilioSid.includes('placeholder') && !twilioSid.includes('MY_');
 
-// Initialize lazy server-side Supabase if configured
+// Initialize lazy server-side Supabase if configured (bypasses RLS safely on server-side)
 const getSupabaseServer = () => {
   if (!isSupabaseConfigured) return null;
-  return createClient(supabaseUrl, supabaseAnonKey);
+  return createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { persistSession: false }
+  });
 };
 
 // Initialize lazy Twilio client
