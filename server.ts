@@ -205,13 +205,17 @@ app.post('/api/scan', async (req, res) => {
     }
   }
 
-  // 2. Twilio SMS firing logic
+  // 2. TextBee / Twilio SMS firing logic
   const twilioClient = getTwilioClient();
+  const textbeeApiKey = process.env.TEXTBEE_API_KEY || '';
+  const textbeeDeviceId = process.env.TEXTBEE_DEVICE_ID || '';
+  const isTextbeeConfigured = textbeeApiKey && textbeeDeviceId && !textbeeApiKey.includes('placeholder') && !textbeeApiKey.includes('MY_');
+
   const ownerName = userOwner?.full_name || 'A Jaga User';
   const timestamp = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('ms-MY');
   
   // Format the alert message
-  const alertText = `Jaga Alert: Someone scanned ${ownerName}'s emergency profile. Please check on them. Time: ${timestamp}. Details: ${process.env.APP_URL || 'https://jaga.my'}/p/${profileId}`;
+  const alertText = `Jaga Alert: Someone scanned ${ownerName}'s emergency profile. Please check on them immediately. Time: ${timestamp}`;
 
   if (cooldownActive) {
     smsSent = false;
@@ -220,13 +224,63 @@ app.post('/api/scan', async (req, res) => {
   } else if (contacts.length === 0) {
     smsStatusMessage = 'No emergency contacts found for this profile. Scan logged without SMS.';
     console.log(`No contacts found for profile ${profileId}.`);
-  } else if (!isTwilioConfigured || !twilioClient) {
-    // Graceful fallback - simulated SMS
-    smsSent = true; // Mark true for simulation visualizer purposes
-    smsStatusMessage = `[Local Demo Mode] Simulated Twilio SMS alerts sent successfully to ${contacts.length} contact(s): ${contacts.map(c => `${c.name} (${c.phone})`).join(', ')}`;
-    console.log(`Twilio not configured. Simulated alert message: "${alertText}"`);
-  } else {
-    // Send actual SMS
+  } else if (isTextbeeConfigured) {
+    // Send actual SMS via TextBee API Gateway
+    try {
+      let dispatchedCount = 0;
+      for (const contact of contacts) {
+        if (!contact.phone || typeof contact.phone !== 'string') {
+          console.error(`Invalid phone number for contact ${contact.name}:`, contact.phone);
+          continue;
+        }
+
+        // Format or clean phone number (e.g. convert 0123456789 to +60123456789 for Malaysia)
+        let rawPhone = contact.phone.trim().replace(/[\s\-\(\)]/g, '');
+        if (rawPhone.startsWith('0')) {
+          rawPhone = '+60' + rawPhone.slice(1);
+        } else if (!rawPhone.startsWith('+')) {
+          rawPhone = '+' + rawPhone;
+        }
+
+        try {
+          const tbRes = await fetch(`https://api.textbee.dev/api/v1/gateway/devices/${textbeeDeviceId}/send-sms`, {
+            method: 'POST',
+            headers: {
+              'x-api-key': textbeeApiKey,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              recipients: [rawPhone],
+              message: `Jaga Alert: Someone scanned ${ownerName}'s emergency profile. Please check on them immediately. Time: ${timestamp}`
+            })
+          });
+
+          if (tbRes.ok) {
+            dispatchedCount++;
+          } else {
+            const errText = await tbRes.text();
+            console.error(`TextBee API error sending to ${rawPhone}:`, tbRes.status, errText);
+          }
+        } catch (individualError) {
+          console.error(`Failed to send TextBee SMS to ${rawPhone}:`, individualError);
+        }
+      }
+
+      if (dispatchedCount > 0) {
+        smsSent = true;
+        smsStatusMessage = `TextBee SMS alerts dispatched successfully to ${dispatchedCount} emergency contact(s)!`;
+        console.log(`TextBee SMS dispatched to ${dispatchedCount} contacts for profile ${profileId}.`);
+      } else {
+        smsSent = false;
+        smsStatusMessage = 'Failed to deliver TextBee SMS alerts to emergency contacts.';
+      }
+    } catch (textbeeErr: any) {
+      console.error('TextBee SMS gateway error:', textbeeErr);
+      smsSent = false;
+      smsStatusMessage = `TextBee SMS gateway error: ${textbeeErr.message}`;
+    }
+  } else if (isTwilioConfigured && twilioClient) {
+    // Twilio Fallback
     try {
       const promises = contacts.map(async (contact) => {
         if (!contact.phone) return null;
@@ -243,8 +297,14 @@ app.post('/api/scan', async (req, res) => {
       console.log(`SMS dispatched to ${contacts.length} contacts for profile ${profileId}.`);
     } catch (twilioError: any) {
       console.error('Twilio SMS sending failed:', twilioError);
-      smsStatusMessage = `Failed to dispatch SMS: ${twilioError.message}. Real database logged.`;
+      smsSent = false;
+      smsStatusMessage = `Failed to dispatch SMS: ${twilioError.message}.`;
     }
+  } else {
+    // Graceful fallback - simulated SMS
+    smsSent = true; // Mark true for simulation visualizer purposes
+    smsStatusMessage = `[Local Demo Mode] Simulated SMS alerts sent successfully to ${contacts.length} contact(s): ${contacts.map(c => `${c.name} (${c.phone})`).join(', ')}`;
+    console.log(`SMS Gateway not configured. Simulated alert message: "${alertText}"`);
   }
 
   // 3. Always log scan to Supabase (even if cooldownActive is true)
@@ -266,16 +326,18 @@ app.post('/api/scan', async (req, res) => {
     }
   }
 
+  const isAlertSent = cooldownActive ? false : smsSent;
+
   res.json({
     success: true,
+    alertSent: isAlertSent,
+    smsSent: isAlertSent,
     cooldownActive,
-    smsSent: cooldownActive ? false : smsSent,
     message: smsStatusMessage,
-    contacts: contacts,
     loggedDetails: {
       ip: clientIp,
       userAgent: clientUA,
-      smsSent: cooldownActive ? false : smsSent,
+      alertSent: isAlertSent,
       timestamp: new Date().toISOString()
     }
   });

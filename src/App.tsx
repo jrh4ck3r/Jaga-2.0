@@ -270,21 +270,32 @@ export default function App() {
       }
 
       if (res.ok && data.success) {
-        if (data.cooldownActive || data.cooldown) {
+        const isAlertSent = !!(data.alertSent ?? data.smsSent);
+        const isCooldown = !!(data.cooldownActive || data.cooldown);
+
+        if (isCooldown) {
           setScanStatus({
             sending: false,
             sent: false,
             success: true,
             cooldown: true,
-            message: data.message || 'SMS amaran telah dihantar baru-baru ini (Tempoh cooldown aktif).'
+            message: data.message || 'SMS amaran telah dihantar baru-baru ini (Tempoh bertenang 30 minit aktif).'
           });
-        } else {
+        } else if (isAlertSent) {
           setScanStatus({
             sending: false,
             sent: true,
             success: true,
             cooldown: false,
             message: data.message || 'SMS amaran kecemasan berjaya dihantar kepada waris terdekat!'
+          });
+        } else {
+          setScanStatus({
+            sending: false,
+            sent: false,
+            success: true,
+            cooldown: false,
+            message: data.message || 'Imbasan dirakam. Tiada SMS dihantar.'
           });
         }
       } else {
