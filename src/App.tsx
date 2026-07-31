@@ -1612,13 +1612,13 @@ export default function App() {
                       {t.alertStatusSending}
                     </span>
                   ) : scanStatus.cooldown ? (
-                    <span className="font-semibold text-amber-200 flex items-center justify-center gap-1.5">
-                      <Clock size={14} />
-                      {t.cooldownNotice}
+                    <span className="font-medium text-slate-200 flex items-center justify-center gap-1.5 bg-black/40 py-1.5 px-3 rounded-xl border border-white/10 text-center">
+                      <Clock size={14} className="text-amber-300 shrink-0" />
+                      <span>{t.cooldownNotice}</span>
                     </span>
-                  ) : scanStatus.success ? (
+                  ) : scanStatus.sent ? (
                     <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
-                      <CheckCircle size={14} className="animate-bounce" />
+                      <CheckCircle size={14} className="animate-bounce text-emerald-400" />
                       {t.alertStatusSent}
                     </span>
                   ) : (

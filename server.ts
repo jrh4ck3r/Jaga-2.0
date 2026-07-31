@@ -101,20 +101,17 @@ app.post('/api/scan', async (req, res) => {
           .eq('profile_id', profileId);
         contacts = dbContacts || [];
 
-        // Check 30-minute cooldown from DB scans
+        // Check 30-minute cooldown window from DB scans before inserting new log
+        const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
         const { data: recentScans } = await supabase
           .from('scans')
           .select('*')
           .eq('profile_id', profileId)
-          .order('scanned_at', { ascending: false })
-          .limit(1);
+          .gte('scanned_at', thirtyMinutesAgo)
+          .order('scanned_at', { ascending: false });
 
         if (recentScans && recentScans.length > 0) {
-          const lastScanTime = new Date(recentScans[0].scanned_at).getTime();
-          const minutesPassed = (Date.now() - lastScanTime) / 60000;
-          if (minutesPassed < 30) {
-            cooldownActive = true;
-          }
+          cooldownActive = true;
         }
       }
     } catch (dbError: any) {
@@ -147,8 +144,9 @@ app.post('/api/scan', async (req, res) => {
   const alertText = `Jaga Alert: Someone scanned ${ownerName}'s emergency profile. Please check on them. Time: ${timestamp}. Details: ${process.env.APP_URL || 'https://jaga.my'}/p/${profileId}`;
 
   if (cooldownActive) {
-    smsStatusMessage = 'Alert on cooldown (30-minute lock to prevent spam). Scan logged without resending SMS.';
-    console.log(`Scan for ${profileId} is on cooldown. Skipping SMS.`);
+    smsSent = false;
+    smsStatusMessage = 'Recent scan logged. Alert system is on a 30-minute cooldown (no new SMS sent).';
+    console.log(`Scan for ${profileId} is within 30-min window. Cooldown active. Skipping SMS.`);
   } else if (contacts.length === 0) {
     smsStatusMessage = 'No emergency contacts found for this profile. Scan logged without SMS.';
     console.log(`No contacts found for profile ${profileId}.`);
@@ -179,7 +177,7 @@ app.post('/api/scan', async (req, res) => {
     }
   }
 
-  // 3. Log scan to Supabase (if database is configured)
+  // 3. Always log scan to Supabase (even if cooldownActive is true)
   if (supabase && profileData) {
     try {
       const { error: logError } = await supabase
@@ -190,7 +188,7 @@ app.post('/api/scan', async (req, res) => {
           scanned_at: new Date().toISOString(),
           ip_address: clientIp,
           user_agent: clientUA,
-          sms_sent: smsSent
+          sms_sent: cooldownActive ? false : smsSent
         }]);
       if (logError) console.error('Failed to log scan inside server DB:', logError);
     } catch (logException) {
@@ -201,12 +199,12 @@ app.post('/api/scan', async (req, res) => {
   res.json({
     success: true,
     cooldownActive,
-    smsSent,
+    smsSent: cooldownActive ? false : smsSent,
     message: smsStatusMessage,
     loggedDetails: {
       ip: clientIp,
       userAgent: clientUA,
-      smsSent,
+      smsSent: cooldownActive ? false : smsSent,
       timestamp: new Date().toISOString()
     }
   });

@@ -453,25 +453,57 @@ export const db = {
     }
   },
 
-  async logScan(profileId: string, ip: string, userAgent: string, smsSent: boolean): Promise<Scan> {
-    const newScan: Scan = {
-      id: crypto.randomUUID(),
-      profile_id: profileId,
-      scanned_at: new Date().toISOString(),
-      ip_address: ip || '127.0.0.1',
-      user_agent: userAgent || 'Mozilla/5.0',
-      sms_sent: smsSent
-    };
+  async logScan(profileId: string, ip: string, userAgent: string, smsSent: boolean): Promise<{ scan: Scan; cooldownActive: boolean }> {
+    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    let cooldownActive = false;
 
     const supabase = getSupabase();
     if (supabase) {
+      const { data: recent } = await supabase
+        .from('scans')
+        .select('*')
+        .eq('profile_id', profileId)
+        .gte('scanned_at', thirtyMinutesAgo)
+        .limit(1);
+
+      if (recent && recent.length > 0) {
+        cooldownActive = true;
+      }
+
+      const newScan: Scan = {
+        id: crypto.randomUUID(),
+        profile_id: profileId,
+        scanned_at: new Date().toISOString(),
+        ip_address: ip || '127.0.0.1',
+        user_agent: userAgent || 'Mozilla/5.0',
+        sms_sent: cooldownActive ? false : smsSent
+      };
+
       await supabase.from('scans').insert([newScan]);
+      return { scan: newScan, cooldownActive };
     } else {
       const local = getLocalStorageData();
+      const existingScans = local.scans.filter(s => s.profile_id === profileId);
+      if (existingScans.length > 0) {
+        const lastScanTime = new Date(existingScans[0].scanned_at).getTime();
+        if (Date.now() - lastScanTime < 30 * 60 * 1000) {
+          cooldownActive = true;
+        }
+      }
+
+      const newScan: Scan = {
+        id: crypto.randomUUID(),
+        profile_id: profileId,
+        scanned_at: new Date().toISOString(),
+        ip_address: ip || '127.0.0.1',
+        user_agent: userAgent || 'Mozilla/5.0',
+        sms_sent: cooldownActive ? false : smsSent
+      };
+
       local.scans.unshift(newScan);
       saveLocalStorageData(local);
+      return { scan: newScan, cooldownActive };
     }
-    return newScan;
   },
 
   // Utility to find the name of the user belonging to a profile
