@@ -201,7 +201,34 @@ export default function App() {
     setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: 'Mengesan lokasi & menghantar amaran...' });
     
     try {
-      const targetProfile = await db.getProfileById(profileId);
+      let targetProfile: Profile | null = null;
+      let targetUser: User | null = null;
+      let targetContacts: EmergencyContact[] = [];
+
+      // 1. Fetch via server-side service-role API route (/api/profile/:id) to safely load emergency contacts without requiring client auth
+      try {
+        const apiRes = await fetch(`/api/profile/${profileId}`, { cache: 'no-store' });
+        if (apiRes.ok) {
+          const apiData = await apiRes.json();
+          if (apiData.success && apiData.profile) {
+            targetProfile = apiData.profile;
+            targetUser = apiData.user;
+            targetContacts = apiData.contacts || [];
+          }
+        }
+      } catch (apiErr) {
+        console.warn('API profile fetch fallback to client helper:', apiErr);
+      }
+
+      // 2. Client fallback if API route is unavailable (e.g., local demo mode)
+      if (!targetProfile) {
+        targetProfile = await db.getProfileById(profileId);
+        if (targetProfile) {
+          targetUser = await db.getUserForProfile(profileId);
+          targetContacts = await db.getContactsByProfileId(targetProfile.id);
+        }
+      }
+
       if (!targetProfile) {
         setViewingProfile(null);
         setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: 'Profil kecemasan tidak dijumpai.' });
@@ -210,12 +237,8 @@ export default function App() {
       }
 
       setViewingProfile(targetProfile);
-
-      const targetContacts = await db.getContactsByProfileId(targetProfile.id);
-      setViewingContacts(targetContacts);
-
-      const targetUser = await db.getUserForProfile(profileId);
       setViewingUser(targetUser);
+      setViewingContacts(targetContacts);
 
       // Trigger automatic SMS alert dispatch with fallback info for local/simulation mode
       const res = await fetch('/api/scan', {

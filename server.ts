@@ -52,6 +52,74 @@ app.get('/api/config', (req, res) => {
   });
 });
 
+// API Route: Secure Server-Side Public Emergency Profile & Contacts Fetch
+app.get('/api/profile/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const profileId = req.params.id;
+
+  if (!profileId) {
+    return res.status(400).json({ error: 'Profile ID is required' });
+  }
+
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      // 1. Fetch Profile
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', profileId)
+        .single();
+
+      if (profileError || !profile) {
+        return res.status(404).json({ error: 'Emergency profile not found' });
+      }
+
+      // 2. Fetch Owner Info
+      const { data: user } = await supabase
+        .from('users')
+        .select('id, full_name, phone, email, created_at')
+        .eq('id', profile.user_id)
+        .single();
+
+      // 3. Fetch Emergency Contacts (Service Role Key bypasses RLS securely server-side)
+      const { data: contacts } = await supabase
+        .from('emergency_contacts')
+        .select('*')
+        .eq('profile_id', profileId)
+        .order('priority_order', { ascending: true });
+
+      return res.json({
+        success: true,
+        profile: {
+          id: profile.id,
+          user_id: profile.user_id,
+          blood_type: profile.blood_type,
+          allergies: profile.allergies,
+          conditions: profile.conditions,
+          medications: profile.medications,
+          language_preference: profile.language_preference,
+          organ_donor: profile.organ_donor,
+          doctor_contact: profile.doctor_contact,
+          created_at: profile.created_at,
+          updated_at: profile.updated_at
+        },
+        user: user || null,
+        contacts: contacts || []
+      });
+    } catch (err: any) {
+      console.error('Error fetching public emergency profile server-side:', err);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  return res.json({
+    success: false,
+    message: 'Supabase not configured server-side.'
+  });
+});
+
 // API Route: Scan Logger and Twilio SMS Alert Trigger
 app.post('/api/scan', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
