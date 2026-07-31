@@ -117,7 +117,7 @@ export default function App() {
       let profileId = '';
 
       if (pIndex !== -1 && pathSegments[pIndex + 1]) {
-        profileId = pathSegments[pIndex + 1];
+        profileId = pathSegments[pIndex + 1].split('?')[0].replace(/\/$/, '');
       } else {
         const urlParams = new URLSearchParams(window.location.search);
         profileId = urlParams.get('p') || '';
