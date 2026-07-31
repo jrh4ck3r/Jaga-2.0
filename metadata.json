@@ -1,0 +1,6 @@
+{
+  "name": "Jaga",
+  "description": "Jaga is an emergency medical identity and QR contact platform for Malaysian motorcyclists. It provides quick access to critical medical conditions, drug allergies, and instant Twilio SMS notifications to family on scan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

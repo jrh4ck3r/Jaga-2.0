@@ -1,0 +1,486 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { User, Profile, EmergencyContact, Scan } from '../types';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+
+// Check if keys are actually supplied and not just placeholders
+export const isSupabaseConfigured = 
+  supabaseUrl && 
+  supabaseAnonKey && 
+  !supabaseUrl.includes('placeholder') && 
+  !supabaseUrl.includes('MY_SUPABASE_URL') &&
+  supabaseUrl !== '';
+
+let supabaseInstance: SupabaseClient | null = null;
+
+export function getSupabase(): SupabaseClient | null {
+  if (!isSupabaseConfigured) return null;
+  if (!supabaseInstance) {
+    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey);
+  }
+  return supabaseInstance;
+}
+
+// Pre-populated local demo data
+const DEFAULT_DEMO_USER_ID = 'demo-user-123';
+const DEFAULT_DEMO_PROFILE_ID = 'demo-profile-789';
+
+const defaultDemoUser: User = {
+  id: DEFAULT_DEMO_USER_ID,
+  full_name: 'Ahmad Ridzuan bin Kassim',
+  phone: '+60123456789',
+  email: 'ridzuan.kassim@example.com',
+  created_at: new Date().toISOString()
+};
+
+const defaultDemoProfile: Profile = {
+  id: DEFAULT_DEMO_PROFILE_ID,
+  user_id: DEFAULT_DEMO_USER_ID,
+  blood_type: 'O+',
+  allergies: 'Penicillin, Ibuprofen (NSAIDs) - causes severe facial swelling and rash.',
+  conditions: 'Asthma (uses inhaler daily), Mild Hypertension.',
+  medications: 'Ventolin Inhaler (100mcg as needed), Amlodipine (5mg daily).',
+  language_preference: 'bm',
+  organ_donor: true,
+  doctor_contact: 'Dr. Hazim (Klinik Kesihatan Kampung Baru) - +603-26914444',
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString()
+};
+
+const defaultDemoContacts: EmergencyContact[] = [
+  {
+    id: 'contact-1',
+    profile_id: DEFAULT_DEMO_PROFILE_ID,
+    name: 'Siti Aminah (Isteri)',
+    phone: '+60172345678',
+    relationship: 'Wife',
+    priority_order: 1
+  },
+  {
+    id: 'contact-2',
+    profile_id: DEFAULT_DEMO_PROFILE_ID,
+    name: 'Kassim bin Ali (Bapa)',
+    phone: '+60198765432',
+    relationship: 'Father',
+    priority_order: 2
+  },
+  {
+    id: 'contact-3',
+    profile_id: DEFAULT_DEMO_PROFILE_ID,
+    name: 'Rahmat Kassim (Abang)',
+    phone: '+60134445555',
+    relationship: 'Brother',
+    priority_order: 3
+  }
+];
+
+// Initialize local storage if not existing
+function getLocalStorageData() {
+  const users = localStorage.getItem('jaga_users');
+  const profiles = localStorage.getItem('jaga_profiles');
+  const contacts = localStorage.getItem('jaga_contacts');
+  const scans = localStorage.getItem('jaga_scans');
+  const currentUser = localStorage.getItem('jaga_current_user');
+
+  if (!users || !profiles || !contacts) {
+    // Populate default demo data
+    const initialUsers = { [DEFAULT_DEMO_USER_ID]: defaultDemoUser };
+    const initialProfiles = { [DEFAULT_DEMO_PROFILE_ID]: defaultDemoProfile };
+    const initialContacts = { [DEFAULT_DEMO_PROFILE_ID]: defaultDemoContacts };
+    const initialScans: Scan[] = [];
+
+    localStorage.setItem('jaga_users', JSON.stringify(initialUsers));
+    localStorage.setItem('jaga_profiles', JSON.stringify(initialProfiles));
+    localStorage.setItem('jaga_contacts', JSON.stringify(initialContacts));
+    localStorage.setItem('jaga_scans', JSON.stringify(initialScans));
+    localStorage.setItem('jaga_current_user', JSON.stringify(defaultDemoUser));
+
+    return {
+      users: initialUsers,
+      profiles: initialProfiles,
+      contacts: initialContacts,
+      scans: initialScans,
+      currentUser: defaultDemoUser
+    };
+  }
+
+  return {
+    users: JSON.parse(users),
+    profiles: JSON.parse(profiles),
+    contacts: JSON.parse(contacts),
+    scans: JSON.parse(scans || '[]'),
+    currentUser: currentUser ? JSON.parse(currentUser) : null
+  };
+}
+
+function saveLocalStorageData(data: {
+  users: Record<string, User>;
+  profiles: Record<string, Profile>;
+  contacts: Record<string, EmergencyContact[]>;
+  scans: Scan[];
+  currentUser: User | null;
+}) {
+  localStorage.setItem('jaga_users', JSON.stringify(data.users));
+  localStorage.setItem('jaga_profiles', JSON.stringify(data.profiles));
+  localStorage.setItem('jaga_contacts', JSON.stringify(data.contacts));
+  localStorage.setItem('jaga_scans', JSON.stringify(data.scans));
+  if (data.currentUser) {
+    localStorage.setItem('jaga_current_user', JSON.stringify(data.currentUser));
+  } else {
+    localStorage.removeItem('jaga_current_user');
+  }
+}
+
+// Unified Database and Auth actions
+export const db = {
+  // Authentication
+  async getSessionUser(): Promise<User | null> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        // Fetch custom user profile info
+        const { data } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', user.id)
+          .single();
+        if (data) return data as User;
+        return {
+          id: user.id,
+          full_name: user.user_metadata.full_name || '',
+          phone: user.phone || '',
+          email: user.email || '',
+          created_at: user.created_at
+        };
+      }
+      return null;
+    } else {
+      const local = getLocalStorageData();
+      return local.currentUser;
+    }
+  },
+
+  async signUp(email: string, password: string, fullName: string, phone: string): Promise<{ user: User | null; error: string | null }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+          }
+        }
+      });
+      if (error) return { user: null, error: error.message };
+      if (data.user) {
+        const newUser: User = {
+          id: data.user.id,
+          full_name: fullName,
+          phone,
+          email,
+          created_at: new Date().toISOString()
+        };
+        // Save to users table
+        const { error: insertError } = await supabase
+          .from('users')
+          .insert([newUser]);
+        if (insertError) console.error('Error inserting user to DB:', insertError);
+
+        // Pre-create blank profile
+        const newProfileId = crypto.randomUUID();
+        const newProfile: Profile = {
+          id: newProfileId,
+          user_id: data.user.id,
+          blood_type: 'Unknown',
+          allergies: '',
+          conditions: '',
+          medications: '',
+          language_preference: 'bm',
+          organ_donor: false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await supabase.from('profiles').insert([newProfile]);
+
+        return { user: newUser, error: null };
+      }
+      return { user: null, error: 'Registration failed.' };
+    } else {
+      const local = getLocalStorageData();
+      // Check if user already exists
+      const exists = Object.values(local.users).some((u: any) => u.email === email);
+      if (exists) return { user: null, error: 'Email sudah berdaftar / Email already registered.' };
+
+      const newUserId = 'user-' + Math.random().toString(36).substr(2, 9);
+      const newUser: User = {
+        id: newUserId,
+        full_name: fullName,
+        phone,
+        email,
+        created_at: new Date().toISOString()
+      };
+
+      const newProfileId = 'profile-' + Math.random().toString(36).substr(2, 9);
+      const newProfile: Profile = {
+        id: newProfileId,
+        user_id: newUserId,
+        blood_type: 'Unknown',
+        allergies: '',
+        conditions: '',
+        medications: '',
+        language_preference: 'bm',
+        organ_donor: false,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+
+      local.users[newUserId] = newUser;
+      local.profiles[newProfileId] = newProfile;
+      local.contacts[newProfileId] = [];
+      local.currentUser = newUser;
+      saveLocalStorageData(local);
+
+      return { user: newUser, error: null };
+    }
+  },
+
+  async login(email: string, password: string): Promise<{ user: User | null; error: string | null }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+      if (error) return { user: null, error: error.message };
+      if (data.user) {
+        const { data: dbUser } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', data.user.id)
+          .single();
+        if (dbUser) return { user: dbUser as User, error: null };
+        return {
+          user: {
+            id: data.user.id,
+            full_name: data.user.user_metadata.full_name || '',
+            phone: data.user.phone || '',
+            email: data.user.email || '',
+            created_at: data.user.created_at
+          },
+          error: null
+        };
+      }
+      return { user: null, error: 'Login failed.' };
+    } else {
+      const local = getLocalStorageData();
+      const user = Object.values(local.users).find((u: any) => u.email === email);
+      if (user) {
+        // Accept any password for local dev ease, but require matches in UI
+        local.currentUser = user as User;
+        saveLocalStorageData(local);
+        return { user: user as User, error: null };
+      }
+      return { user: null, error: 'Email tidak ditemui. Gunakan email sebarang atau daftar akaun baru.' };
+    }
+  },
+
+  async logout(): Promise<void> {
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase.auth.signOut();
+    } else {
+      const local = getLocalStorageData();
+      local.currentUser = null;
+      saveLocalStorageData(local);
+    }
+  },
+
+  // Profiles & Contacts
+  async getProfileByUserId(userId: string): Promise<Profile | null> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', userId);
+      if (data && data.length > 0) return data[0] as Profile;
+
+      // Auto-heal: Create profile for user if missing
+      const newProfileId = crypto.randomUUID();
+      const newProfile: Profile = {
+        id: newProfileId,
+        user_id: userId,
+        blood_type: 'Unknown',
+        allergies: '',
+        conditions: '',
+        medications: '',
+        language_preference: 'bm',
+        organ_donor: false,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      await supabase.from('profiles').insert([newProfile]);
+      return newProfile;
+    } else {
+      const local = getLocalStorageData();
+      let profile = Object.values(local.profiles).find((p: any) => p.user_id === userId);
+      if (!profile) {
+        const newProfileId = 'profile-' + Math.random().toString(36).substr(2, 9);
+        profile = {
+          id: newProfileId,
+          user_id: userId,
+          blood_type: 'Unknown',
+          allergies: '',
+          conditions: '',
+          medications: '',
+          language_preference: 'bm',
+          organ_donor: false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        local.profiles[newProfileId] = profile as Profile;
+        saveLocalStorageData(local);
+      }
+      return profile as Profile;
+    }
+  },
+
+  async getProfileById(profileId: string): Promise<Profile | null> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', profileId)
+        .single();
+      return data as Profile;
+    } else {
+      const local = getLocalStorageData();
+      const profile = local.profiles[profileId];
+      return profile ? (profile as Profile) : null;
+    }
+  },
+
+  async getContactsByProfileId(profileId: string): Promise<EmergencyContact[]> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase
+        .from('emergency_contacts')
+        .select('*')
+        .eq('profile_id', profileId)
+        .order('priority_order', { ascending: true });
+      return (data || []) as EmergencyContact[];
+    } else {
+      const local = getLocalStorageData();
+      return local.contacts[profileId] || [];
+    }
+  },
+
+  async updateProfileAndContacts(
+    profile: Profile,
+    contacts: EmergencyContact[]
+  ): Promise<{ success: boolean; error: string | null }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      // Update profile
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .upsert(profile);
+      if (profileError) return { success: false, error: profileError.message };
+
+      // Update emergency contacts: first clear old ones, then insert new
+      const { error: deleteError } = await supabase
+        .from('emergency_contacts')
+        .delete()
+        .eq('profile_id', profile.id);
+      if (deleteError) return { success: false, error: deleteError.message };
+
+      if (contacts.length > 0) {
+        const insertPayload = contacts.map(({ id, ...c }) => {
+          if (id && id.trim() !== '') {
+            return { id, ...c, profile_id: profile.id };
+          }
+          return { ...c, profile_id: profile.id };
+        });
+        const { error: insertError } = await supabase
+          .from('emergency_contacts')
+          .insert(insertPayload);
+        if (insertError) return { success: false, error: insertError.message };
+      }
+
+      return { success: true, error: null };
+    } else {
+      const local = getLocalStorageData();
+      local.profiles[profile.id] = {
+        ...profile,
+        updated_at: new Date().toISOString()
+      };
+      local.contacts[profile.id] = contacts.map((c, i) => ({
+        ...c,
+        id: c.id || `contact-${profile.id}-${i}`,
+        profile_id: profile.id,
+        priority_order: i + 1
+      }));
+      saveLocalStorageData(local);
+      return { success: true, error: null };
+    }
+  },
+
+  // Scan Logs
+  async getScansByProfileId(profileId: string): Promise<Scan[]> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase
+        .from('scans')
+        .select('*')
+        .eq('profile_id', profileId)
+        .order('scanned_at', { ascending: false });
+      return (data || []) as Scan[];
+    } else {
+      const local = getLocalStorageData();
+      return local.scans.filter(s => s.profile_id === profileId);
+    }
+  },
+
+  async logScan(profileId: string, ip: string, userAgent: string, smsSent: boolean): Promise<Scan> {
+    const newScan: Scan = {
+      id: crypto.randomUUID(),
+      profile_id: profileId,
+      scanned_at: new Date().toISOString(),
+      ip_address: ip || '127.0.0.1',
+      user_agent: userAgent || 'Mozilla/5.0',
+      sms_sent: smsSent
+    };
+
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase.from('scans').insert([newScan]);
+    } else {
+      const local = getLocalStorageData();
+      local.scans.unshift(newScan);
+      saveLocalStorageData(local);
+    }
+    return newScan;
+  },
+
+  // Utility to find the name of the user belonging to a profile
+  async getUserForProfile(profileId: string): Promise<User | null> {
+    const profile = await this.getProfileById(profileId);
+    if (!profile) return null;
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', profile.user_id)
+        .single();
+      return data as User;
+    } else {
+      const local = getLocalStorageData();
+      return local.users[profile.user_id] || null;
+    }
+  }
+};

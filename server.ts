@@ -1,0 +1,238 @@
+import express from 'express';
+import path from 'path';
+import dotenv from 'dotenv';
+import { createClient } from '@supabase/supabase-js';
+import twilio from 'twilio';
+
+// Load environment variables
+dotenv.config();
+
+const app = express();
+app.use(express.json());
+
+const PORT = 3000;
+
+// Supabase server-side client config
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const isSupabaseConfigured = supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('placeholder') && !supabaseUrl.includes('MY_');
+
+// Twilio config
+const twilioSid = process.env.TWILIO_ACCOUNT_SID || '';
+const twilioAuthToken = process.env.TWILIO_AUTH_TOKEN || '';
+const twilioPhone = process.env.TWILIO_PHONE_NUMBER || '';
+const isTwilioConfigured = twilioSid && twilioAuthToken && twilioPhone && !twilioSid.includes('placeholder') && !twilioSid.includes('MY_');
+
+// Initialize lazy server-side Supabase if configured
+const getSupabaseServer = () => {
+  if (!isSupabaseConfigured) return null;
+  return createClient(supabaseUrl, supabaseAnonKey);
+};
+
+// Initialize lazy Twilio client
+const getTwilioClient = () => {
+  if (!isTwilioConfigured) return null;
+  try {
+    return twilio(twilioSid, twilioAuthToken);
+  } catch (error) {
+    console.error('Twilio init error:', error);
+    return null;
+  }
+};
+
+// API Route: Configuration & Connection Status Check
+app.get('/api/config', (req, res) => {
+  res.json({
+    supabaseConfigured: !!isSupabaseConfigured,
+    twilioConfigured: !!isTwilioConfigured,
+    environment: process.env.NODE_ENV || 'development'
+  });
+});
+
+// API Route: Scan Logger and Twilio SMS Alert Trigger
+app.post('/api/scan', async (req, res) => {
+  const { profileId, ip, userAgent } = req.body;
+
+  if (!profileId) {
+    return res.status(400).json({ error: 'Profile ID is required' });
+  }
+
+  const clientIp = ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
+  const clientUA = userAgent || req.headers['user-agent'] || 'Unknown';
+
+  console.log(`Scan request received for profile: ${profileId} from IP: ${clientIp}`);
+
+  let profileData: any = null;
+  let userOwner: any = null;
+  let contacts: any[] = [];
+  let cooldownActive = false;
+  let smsSent = false;
+  let smsStatusMessage = '';
+
+  // 1. Fetch info either from Supabase (if configured) or handle local simulation mode
+  const supabase = getSupabaseServer();
+  const { fallbackName, fallbackContacts, clientLastScanTime } = req.body;
+
+  if (supabase) {
+    try {
+      // Fetch profile
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', profileId)
+        .single();
+
+      if (profile) {
+        profileData = profile;
+        // Fetch owner user details
+        const { data: user } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', profile.user_id)
+          .single();
+        userOwner = user;
+
+        // Fetch contacts
+        const { data: dbContacts } = await supabase
+          .from('emergency_contacts')
+          .select('*')
+          .eq('profile_id', profileId);
+        contacts = dbContacts || [];
+
+        // Check 30-minute cooldown from DB scans
+        const { data: recentScans } = await supabase
+          .from('scans')
+          .select('*')
+          .eq('profile_id', profileId)
+          .order('scanned_at', { ascending: false })
+          .limit(1);
+
+        if (recentScans && recentScans.length > 0) {
+          const lastScanTime = new Date(recentScans[0].scanned_at).getTime();
+          const minutesPassed = (Date.now() - lastScanTime) / 60000;
+          if (minutesPassed < 30) {
+            cooldownActive = true;
+          }
+        }
+      }
+    } catch (dbError: any) {
+      console.error('Supabase fetch error inside /api/scan:', dbError);
+    }
+  }
+  
+  // If profile/user not found in Supabase or running in local mode, use fallback values passed from client
+  if (!userOwner && fallbackName) {
+    userOwner = { full_name: fallbackName };
+  }
+  if ((!contacts || contacts.length === 0) && fallbackContacts && fallbackContacts.length > 0) {
+    contacts = fallbackContacts;
+  }
+  if (!supabase) {
+    if (clientLastScanTime) {
+      const minutesPassed = (Date.now() - clientLastScanTime) / 60000;
+      if (minutesPassed < 30) {
+        cooldownActive = true;
+      }
+    }
+  }
+
+  // 2. Twilio SMS firing logic
+  const twilioClient = getTwilioClient();
+  const ownerName = userOwner?.full_name || 'A Jaga User';
+  const timestamp = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString('ms-MY');
+  
+  // Format the alert message
+  const alertText = `Jaga Alert: Someone scanned ${ownerName}'s emergency profile. Please check on them. Time: ${timestamp}. Details: ${process.env.APP_URL || 'https://jaga.my'}/p/${profileId}`;
+
+  if (cooldownActive) {
+    smsStatusMessage = 'Alert on cooldown (30-minute lock to prevent spam). Scan logged without resending SMS.';
+    console.log(`Scan for ${profileId} is on cooldown. Skipping SMS.`);
+  } else if (contacts.length === 0) {
+    smsStatusMessage = 'No emergency contacts found for this profile. Scan logged without SMS.';
+    console.log(`No contacts found for profile ${profileId}.`);
+  } else if (!isTwilioConfigured || !twilioClient) {
+    // Graceful fallback - simulated SMS
+    smsSent = true; // Mark true for simulation visualizer purposes
+    smsStatusMessage = `[Local Demo Mode] Simulated Twilio SMS alerts sent successfully to ${contacts.length} contact(s): ${contacts.map(c => `${c.name} (${c.phone})`).join(', ')}`;
+    console.log(`Twilio not configured. Simulated alert message: "${alertText}"`);
+  } else {
+    // Send actual SMS
+    try {
+      const promises = contacts.map(async (contact) => {
+        if (!contact.phone) return null;
+        return twilioClient.messages.create({
+          body: alertText,
+          from: twilioPhone,
+          to: contact.phone
+        });
+      });
+
+      await Promise.all(promises);
+      smsSent = true;
+      smsStatusMessage = `Real Twilio SMS alerts dispatched successfully to ${contacts.length} emergency contacts!`;
+      console.log(`SMS dispatched to ${contacts.length} contacts for profile ${profileId}.`);
+    } catch (twilioError: any) {
+      console.error('Twilio SMS sending failed:', twilioError);
+      smsStatusMessage = `Failed to dispatch SMS: ${twilioError.message}. Real database logged.`;
+    }
+  }
+
+  // 3. Log scan to Supabase (if database is configured)
+  if (supabase && profileData) {
+    try {
+      const { error: logError } = await supabase
+        .from('scans')
+        .insert([{
+          id: crypto.randomUUID(),
+          profile_id: profileId,
+          scanned_at: new Date().toISOString(),
+          ip_address: clientIp,
+          user_agent: clientUA,
+          sms_sent: smsSent
+        }]);
+      if (logError) console.error('Failed to log scan inside server DB:', logError);
+    } catch (logException) {
+      console.error('Exception writing scan to DB:', logException);
+    }
+  }
+
+  res.json({
+    success: true,
+    cooldownActive,
+    smsSent,
+    message: smsStatusMessage,
+    loggedDetails: {
+      ip: clientIp,
+      userAgent: clientUA,
+      smsSent,
+      timestamp: new Date().toISOString()
+    }
+  });
+});
+
+// Vite Middleware for Development
+async function startServer() {
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    // Serve production static assets
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Jaga Full-Stack Server running on port ${PORT}`);
+    console.log(`Supabase state: ${isSupabaseConfigured ? 'CONNECTED' : 'LOCAL FALLBACK DEMO'}`);
+    console.log(`Twilio SMS state: ${isTwilioConfigured ? 'ACTIVE' : 'SIMULATION MOCK'}`);
+  });
+}
+
+startServer();
