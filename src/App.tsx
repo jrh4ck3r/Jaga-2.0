@@ -33,7 +33,10 @@ import {
   CheckCircle2,
   Twitter,
   Linkedin,
-  Instagram
+  Instagram,
+  Shield,
+  Zap,
+  Award
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
@@ -148,7 +151,7 @@ export default function App() {
       }
 
       if (profileId) {
-        // We are on the Public Emergency Page!
+        // Public Emergency Response Page
         setViewingProfileId(profileId);
         setPage('emergency');
         await loadPublicProfile(profileId);
@@ -209,7 +212,7 @@ export default function App() {
           width: 400,
           margin: 2,
           color: {
-            dark: '#0f172a',
+            dark: '#070A12',
             light: '#ffffff'
           }
         });
@@ -477,7 +480,6 @@ export default function App() {
       showToast('Akaun anda berjaya dicipta! Selamat datang ke Jaga.', 'success');
       await loadUserData(registeredUser.id);
 
-      // Check pending activation PIN
       const pendingPin = localStorage.getItem('pending_activation_pin');
       if (pendingPin) {
         setPinInput(pendingPin);
@@ -507,7 +509,6 @@ export default function App() {
       await loadUserData(loggedInUser.id);
       showToast('Selamat kembali / Welcome back!', 'success');
 
-      // Check pending activation PIN
       const pendingPin = localStorage.getItem('pending_activation_pin');
       if (pendingPin) {
         setPinInput(pendingPin);
@@ -620,9 +621,9 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen font-sans flex flex-col selection:bg-[#E8231A] selection:text-white relative bg-[#0A0F1A] text-white ${page === 'emergency' ? 'emergency-bg' : ''}`}>
+    <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-[#070A12] text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
       
-      {/* 1. Full-screen Background */}
+      {/* 1. Autoplay Background Video */}
       {page !== 'emergency' && (
         <>
           <video 
@@ -630,11 +631,11 @@ export default function App() {
             loop 
             muted 
             playsInline 
-            className="fixed inset-0 w-full h-full object-cover z-0 opacity-40 pointer-events-none filter brightness-90 saturate-125"
+            className="fixed inset-0 w-full h-full object-cover z-0 opacity-30 pointer-events-none filter brightness-90 saturate-125"
           >
             <source src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260315_073750_51473149-4350-4920-ae24-c8214286f323.mp4" type="video/mp4" />
           </video>
-          <div className="fixed inset-0 bg-gradient-to-b from-[#0A0F1A]/80 via-[#0A0F1A]/60 to-[#0A0F1A]/90 z-0 pointer-events-none"></div>
+          <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/90 via-[#070A12]/70 to-[#070A12]/95 z-0 pointer-events-none"></div>
         </>
       )}
       
@@ -645,14 +646,14 @@ export default function App() {
             initial={{ opacity: 0, y: -50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -50 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full shadow-2xl flex items-center gap-3 text-xs font-semibold tracking-wide border transition-all duration-300 liquid-glass-strong"
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-full shadow-2xl flex items-center gap-3 text-xs font-bold tracking-wide border transition-all duration-300 liquid-glass-strong"
             style={{
-              borderColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(232, 35, 26, 0.6)',
-              backgroundColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(232, 35, 26, 0.25)',
+              borderColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.5)' : 'rgba(255, 42, 42, 0.7)',
+              backgroundColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255, 42, 42, 0.3)',
               color: '#FFFFFF'
             }}
           >
-            {toast.type === 'success' ? <CheckCircle size={18} className="text-emerald-400" /> : <AlertTriangle size={18} className="text-[#E8231A]" />}
+            {toast.type === 'success' ? <CheckCircle size={20} className="text-emerald-400" /> : <AlertTriangle size={20} className="text-[#FF2A2A]" />}
             {toast.message}
           </motion.div>
         )}
@@ -664,18 +665,18 @@ export default function App() {
         {/* Floating Top Nav Bar */}
         {page !== 'emergency' && (
           <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
-            <div className="max-w-7xl mx-auto liquid-glass rounded-full px-6 h-16 flex items-center justify-between shadow-2xl">
+            <div className="max-w-7xl mx-auto liquid-glass rounded-full px-6 h-16 flex items-center justify-between shadow-2xl border border-white/15">
               
               {/* Brand Logo */}
               <button 
                 onClick={() => setPage('home')}
                 className="flex items-center gap-3 group focus:outline-none"
               >
-                <div className="w-9 h-9 bg-[#E8231A] text-white font-black flex items-center justify-center text-xl rounded-lg shadow-lg shadow-red-950/40 group-hover:scale-105 transition-transform duration-300">
+                <div className="w-9 h-9 bg-[#FF2A2A] text-white font-black flex items-center justify-center text-xl rounded-xl shadow-lg neon-red-glow group-hover:scale-105 transition-transform duration-300">
                   J
                 </div>
                 <span className="font-display font-extrabold text-xl tracking-tighter text-white">
-                  JAGA<span className="text-[#E8231A]">.MY</span>
+                  JAGA<span className="text-[#FF2A2A]">.MY</span>
                 </span>
               </button>
 
@@ -687,21 +688,21 @@ export default function App() {
                   className="liquid-glass-pill px-3.5 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-2 hover:scale-105 transition-all"
                   title={t.toggleLanguage}
                 >
-                  <Globe size={14} className="text-[#E8231A]" />
+                  <Globe size={14} className="text-[#FF2A2A]" />
                   <span>{lang.toUpperCase()}</span>
                 </button>
 
                 <nav className="flex items-center gap-2">
                   <button 
                     onClick={() => setPage('home')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${page === 'home' ? 'bg-white/15 text-white font-semibold' : 'text-white/70 hover:text-white'}`}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                   >
                     {t.home}
                   </button>
 
                   <button 
                     onClick={() => setPage('shop')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 ${page === 'shop' ? 'bg-[#E8231A] text-white font-bold' : 'text-amber-300 hover:text-amber-200'}`}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
                   >
                     <ShoppingBag size={14} />
                     <span>Kedai QR (RM5)</span>
@@ -709,7 +710,7 @@ export default function App() {
 
                   <button 
                     onClick={() => setPage('activate')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 ${page === 'activate' ? 'bg-emerald-600 text-white font-bold' : 'text-emerald-300 hover:text-emerald-200'}`}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
                   >
                     <Tag size={14} />
                     <span>Aktifkan PIN</span>
@@ -719,7 +720,7 @@ export default function App() {
                     <>
                       <button 
                         onClick={() => setPage('dashboard')}
-                        className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${page === 'dashboard' ? 'bg-white/15 text-white font-semibold' : 'text-white/70 hover:text-white'}`}
+                        className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                       >
                         {t.dashboard}
                       </button>
@@ -730,7 +731,7 @@ export default function App() {
                         </span>
                         <button 
                           onClick={handleSignOut}
-                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#E8231A] transition"
+                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#FF2A2A] transition"
                           title={t.logout}
                         >
                           <LogOut size={14} />
@@ -747,7 +748,7 @@ export default function App() {
                       </button>
                       <button 
                         onClick={() => setPage('register')}
-                        className="bg-[#E8231A] hover:bg-red-600 text-white text-xs font-bold py-2 px-5 rounded-full shadow-lg hover:shadow-red-900/30 transition-all hover:scale-105"
+                        className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-2 px-5 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105"
                       >
                         {t.register}
                       </button>
@@ -764,7 +765,7 @@ export default function App() {
                   className="liquid-glass-pill p-2 rounded-full text-xs text-white/90"
                   title={t.toggleLanguage}
                 >
-                  <Globe size={16} className="text-[#E8231A]" />
+                  <Globe size={16} className="text-[#FF2A2A]" />
                 </button>
                 <button 
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -784,7 +785,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="md:hidden mt-2 max-w-7xl mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3"
+                  className="md:hidden mt-2 max-w-7xl mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
                 >
                   <button 
                     onClick={() => { setPage('home'); setMobileMenuOpen(false); }}
@@ -824,7 +825,7 @@ export default function App() {
                         <span className="text-xs text-white/60">{user.full_name}</span>
                         <button 
                           onClick={() => { handleSignOut(); setMobileMenuOpen(false); }}
-                          className="flex items-center gap-1 text-[#E8231A] font-medium py-1 px-2 text-xs"
+                          className="flex items-center gap-1 text-[#FF2A2A] font-medium py-1 px-2 text-xs"
                         >
                           <LogOut size={14} />
                           {t.logout}
@@ -841,7 +842,7 @@ export default function App() {
                       </button>
                       <button 
                         onClick={() => { setPage('register'); setMobileMenuOpen(false); }}
-                        className="w-full py-2.5 text-center text-white bg-[#E8231A] font-bold text-xs rounded-xl"
+                        className="w-full py-2.5 text-center text-white bg-[#FF2A2A] font-bold text-xs rounded-xl"
                       >
                         {t.register}
                       </button>
@@ -856,9 +857,9 @@ export default function App() {
 
         {/* Global Loading Overlay */}
         {isLoading && (
-          <div className="fixed inset-0 bg-[#0A0F1A]/80 backdrop-blur-md z-50 flex flex-col items-center justify-center gap-4">
-            <div className="w-12 h-12 border-4 border-white/20 border-t-[#E8231A] rounded-full animate-spin"></div>
-            <p className="text-xs font-mono tracking-widest uppercase text-white/60">Memuatkan Platform Jaga...</p>
+          <div className="fixed inset-0 bg-[#070A12]/90 backdrop-blur-md z-50 flex flex-col items-center justify-center gap-4">
+            <div className="w-12 h-12 border-4 border-white/20 border-t-[#FF2A2A] rounded-full animate-spin"></div>
+            <p className="text-xs font-mono tracking-widest uppercase text-white/70">Memuatkan Platform Jaga...</p>
           </div>
         )}
 
@@ -872,13 +873,13 @@ export default function App() {
                 <div className="w-full lg:w-[54%] liquid-glass-strong rounded-[2.5rem] p-8 lg:p-12 flex flex-col justify-between space-y-8 glass-border-gradient">
                   <div className="space-y-6">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-[#E8231A] flex items-center justify-center font-bold text-xl rounded-lg text-white shadow-lg shadow-red-950/40">
+                      <div className="w-10 h-10 bg-[#FF2A2A] flex items-center justify-center font-bold text-xl rounded-xl text-white shadow-lg neon-red-glow">
                         J
                       </div>
-                      <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#E8231A]">.MY</span></span>
+                      <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">.MY</span></span>
                     </div>
 
-                    <p className="text-[#E8231A] font-serif text-xs tracking-widest uppercase italic">
+                    <p className="text-[#FF2A2A] font-serif text-xs tracking-widest uppercase italic font-bold">
                       {lang === 'bm' ? 'Sistem Identiti Kecemasan Penunggang Motor' : 'Motorcyclist Emergency Identity System'}
                     </p>
 
@@ -887,18 +888,18 @@ export default function App() {
                         <>
                           <span className="block">Kalau kemalangan,</span>
                           <span className="block font-normal">siapa tahu anda ada</span>
-                          <span className="block font-serif italic text-[#E8231A]">alahan ubat?</span>
+                          <span className="block text-gradient-red font-extrabold italic">alahan ubat?</span>
                         </>
                       ) : (
                         <>
                           <span className="block">In an accident,</span>
                           <span className="block font-normal">who knows you have</span>
-                          <span className="block font-serif italic text-[#E8231A]">drug allergies?</span>
+                          <span className="block text-gradient-red font-extrabold italic">drug allergies?</span>
                         </>
                       )}
                     </h1>
 
-                    <p className="text-white/70 text-sm sm:text-base max-w-lg leading-relaxed">
+                    <p className="text-white/80 text-sm sm:text-base max-w-lg leading-relaxed">
                       {t.heroSubtitle}
                     </p>
                   </div>
@@ -907,7 +908,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-4">
                       <button 
                         onClick={() => setPage(user ? 'dashboard' : 'register')}
-                        className="bg-[#E8231A] hover:bg-red-600 text-white font-bold text-sm px-8 py-4 rounded-full shadow-xl shadow-red-950/40 transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-3"
+                        className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-8 py-4 rounded-full shadow-xl neon-red-glow transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-3"
                       >
                         <QrCode size={18} />
                         <span>{t.getStarted}</span>
@@ -915,7 +916,7 @@ export default function App() {
 
                       <button 
                         onClick={() => setPage('activate')}
-                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-sm px-6 py-4 rounded-full transition-all duration-300 hover:scale-105 flex items-center gap-2 border border-emerald-500/30"
+                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-extrabold text-sm px-6 py-4 rounded-full transition-all duration-300 hover:scale-105 flex items-center gap-2 border border-emerald-500/40"
                       >
                         <Tag size={16} />
                         <span>Aktifkan PIN Pelekat</span>
@@ -927,10 +928,10 @@ export default function App() {
                 <div className="w-full lg:w-[46%] liquid-glass rounded-[2.5rem] p-8 lg:p-10 flex flex-col justify-between space-y-8 relative overflow-hidden">
                   <div className="space-y-6">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono tracking-widest text-[#E8231A] font-bold uppercase">
+                      <span className="text-xs font-mono tracking-widest text-[#FF2A2A] font-bold uppercase">
                         KAPASITI PERLINDUNGAN
                       </span>
-                      <span className="liquid-glass-pill text-[11px] px-3 py-1 rounded-full text-emerald-400 font-medium">
+                      <span className="liquid-glass-pill text-[11px] px-3 py-1 rounded-full text-emerald-400 font-bold border border-emerald-500/30">
                         Aktif 24/7
                       </span>
                     </div>
@@ -940,8 +941,8 @@ export default function App() {
                     </h2>
 
                     <div className="space-y-4 text-xs text-white/80">
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-red-500/20 text-[#E8231A] flex items-center justify-center shrink-0">
+                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
+                        <div className="w-10 h-10 rounded-xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center shrink-0 border border-red-500/30">
                           <Activity size={20} />
                         </div>
                         <div>
@@ -950,8 +951,8 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
                           <PhoneCall size={20} />
                         </div>
                         <div>
@@ -960,8 +961,8 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
+                        <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/30">
                           <MapPin size={20} />
                         </div>
                         <div>
@@ -974,7 +975,7 @@ export default function App() {
 
                   <button 
                     onClick={() => setPage('shop')}
-                    className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 hover:scale-[1.02] transition"
+                    className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl neon-amber-glow flex items-center justify-center gap-2 hover:scale-[1.02] transition"
                   >
                     <ShoppingBag size={18} />
                     <span>Dapatkan Pelekat QR Fizikal (RM 5.00)</span>
@@ -989,22 +990,22 @@ export default function App() {
                 </span>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-red-500/20">
-                    <h3 className="text-5xl lg:text-6xl font-black text-[#E8231A]">18 Nyawa</h3>
+                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-red-500/30">
+                    <h3 className="text-5xl lg:text-6xl font-black text-[#FF2A2A]">18 Nyawa</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
                       Kematian purata setiap hari akibat kemalangan jalan raya.
                     </p>
-                    <span className="text-[11px] text-white/40 block font-mono">
+                    <span className="text-[11px] text-white/50 block font-mono">
                       Sumber: Laporan Polis Diraja Malaysia (PDRM)
                     </span>
                   </div>
 
-                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-white/10">
+                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-white/15">
                     <h3 className="text-5xl lg:text-6xl font-black text-white">66%</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
                       Daripada jumlah kemalangan maut melibatkan penunggang motosikal.
                     </p>
-                    <span className="text-[11px] text-white/40 block">
+                    <span className="text-[11px] text-white/50 block">
                       Daripada jumlah kemalangan maut adalah penunggang & pembonceng motosikal.
                     </span>
                   </div>
@@ -1017,12 +1018,12 @@ export default function App() {
                   <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
                     Bagaimana Ia Berfungsi?
                   </h2>
-                  <div className="w-12 h-1 bg-[#E8231A] mx-auto rounded-full"></div>
+                  <div className="w-12 h-1.5 bg-[#FF2A2A] mx-auto rounded-full neon-red-glow"></div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/30 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#E8231A] flex items-center justify-center border border-red-500/30">
+                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
+                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <FileText size={24} />
                     </div>
                     <h3 className="text-lg font-bold text-white">1. Daftar & Isi Maklumat</h3>
@@ -1031,8 +1032,8 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/30 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#E8231A] flex items-center justify-center border border-red-500/30">
+                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
+                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <QrCode size={24} />
                     </div>
                     <h3 className="text-lg font-bold text-white">2. Dapatkan QR Unik</h3>
@@ -1041,8 +1042,8 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/30 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#E8231A] flex items-center justify-center border border-red-500/30">
+                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
+                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <MapPin size={24} />
                     </div>
                     <h3 className="text-lg font-bold text-white">3. Tampal Di Mana-mana</h3>
@@ -1056,7 +1057,7 @@ export default function App() {
               {/* HOMEPAGE PRICING SECTION */}
               <div className="pt-8 space-y-8">
                 <div className="text-center space-y-2 max-w-xl mx-auto">
-                  <span className="text-xs font-mono font-bold text-[#E8231A] tracking-widest uppercase bg-red-500/10 px-4 py-1.5 rounded-full border border-red-500/20">
+                  <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase bg-red-500/10 px-4 py-1.5 rounded-full border border-red-500/30">
                     PELAN & HARGA TRANSPARAN
                   </span>
                   <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
@@ -1070,7 +1071,7 @@ export default function App() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
                   {/* Card 1: Physical Sticker */}
                   <div className="liquid-glass rounded-3xl p-8 border border-amber-500/30 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400 transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl">
+                    <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
                       Pelekat Fizikal
                     </div>
 
@@ -1085,7 +1086,7 @@ export default function App() {
                       </div>
 
                       <div className="pt-2 flex items-baseline gap-1">
-                        <span className="text-4xl font-black text-amber-400">RM 5.00</span>
+                        <span className="text-4xl font-black text-gradient-amber">RM 5.00</span>
                         <span className="text-xs text-white/50 font-medium">/ keping (Sekali Bayar)</span>
                       </div>
 
@@ -1107,7 +1108,7 @@ export default function App() {
 
                     <button 
                       onClick={() => setPage('shop')}
-                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
                     >
                       <ShoppingBag size={16} />
                       <span>Beli Pelekat QR Sekarang</span>
@@ -1115,13 +1116,13 @@ export default function App() {
                   </div>
 
                   {/* Card 2: Digital Protection Subscription */}
-                  <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#E8231A] transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-[#E8231A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl">
+                  <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#FF2A2A] transition-all duration-300">
+                    <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
                       Pelan Bulanan
                     </div>
 
                     <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#E8231A] flex items-center justify-center border border-red-500/30">
+                      <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                         <ShieldAlert size={24} />
                       </div>
 
@@ -1157,7 +1158,7 @@ export default function App() {
 
                     <button 
                       onClick={() => setPage(user ? 'dashboard' : 'register')}
-                      className="w-full bg-[#E8231A] hover:bg-red-600 text-white font-bold text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
+                      className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
                     >
                       <QrCode size={16} />
                       <span>{user ? 'Urus Langganan' : 'Daftar Perlindungan Jaga'}</span>
@@ -1199,7 +1200,7 @@ export default function App() {
                   <button 
                     type="submit"
                     disabled={isActivating}
-                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {isActivating ? (
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
@@ -1243,7 +1244,7 @@ export default function App() {
                           key={qty}
                           type="button"
                           onClick={() => setShopQuantity(qty)}
-                          className={`py-3 rounded-2xl text-sm font-bold border transition ${shopQuantity === qty ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg' : 'liquid-glass text-white border-white/10 hover:bg-white/10'}`}
+                          className={`py-3 rounded-2xl text-sm font-bold border transition ${shopQuantity === qty ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg font-black' : 'liquid-glass text-white border-white/10 hover:bg-white/10'}`}
                         >
                           {qty} {qty === 1 ? 'keping' : 'keping'}
                         </button>
@@ -1268,7 +1269,7 @@ export default function App() {
                   <div className="liquid-glass p-5 rounded-2xl flex items-center justify-between border border-white/10">
                     <div>
                       <span className="text-xs text-white/60">Jumlah Keseluruhan</span>
-                      <h3 className="text-3xl font-black text-amber-400">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
+                      <h3 className="text-3xl font-black text-gradient-amber">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
                     </div>
                     <button 
                       type="submit"
@@ -1326,7 +1327,7 @@ export default function App() {
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="nama@email.com"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
@@ -1338,21 +1339,21 @@ export default function App() {
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <button 
                     type="submit"
-                    className="w-full bg-[#E8231A] hover:bg-red-600 text-white font-bold text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
+                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
                   >
                     {t.login}
                   </button>
                 </form>
 
                 <p className="text-xs text-center text-white/60 pt-2">
-                  Belum ada akaun? <button onClick={() => setPage('register')} className="text-[#E8231A] font-bold underline">Daftar sekarang</button>
+                  Belum ada akaun? <button onClick={() => setPage('register')} className="text-[#FF2A2A] font-bold underline">Daftar sekarang</button>
                 </p>
               </div>
             </div>
@@ -1375,7 +1376,7 @@ export default function App() {
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
                       placeholder="Ahmad Bin Ali"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
@@ -1387,7 +1388,7 @@ export default function App() {
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
                       placeholder="+60123456789"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
@@ -1399,7 +1400,7 @@ export default function App() {
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
                       placeholder="nama@email.com"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
@@ -1411,7 +1412,7 @@ export default function App() {
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
@@ -1423,21 +1424,21 @@ export default function App() {
                       value={regConfirmPassword}
                       onChange={(e) => setRegConfirmPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <button 
                     type="submit"
-                    className="w-full bg-[#E8231A] hover:bg-red-600 text-white font-bold text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
+                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
                   >
                     {t.register}
                   </button>
                 </form>
 
                 <p className="text-xs text-center text-white/60 pt-2">
-                  Sudah ada akaun? <button onClick={() => setPage('login')} className="text-[#E8231A] font-bold underline">Log masuk</button>
+                  Sudah ada akaun? <button onClick={() => setPage('login')} className="text-[#FF2A2A] font-bold underline">Log masuk</button>
                 </p>
               </div>
             </div>
@@ -1461,7 +1462,7 @@ export default function App() {
                   </button>
                   <button 
                     onClick={handleTestScan}
-                    className="bg-[#E8231A] hover:bg-red-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-lg transition hover:scale-105 flex items-center gap-2"
+                    className="bg-[#FF2A2A] hover:bg-red-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-lg transition hover:scale-105 flex items-center gap-2 neon-red-glow"
                   >
                     <ExternalLink size={14} />
                     <span>Uji Imbasan QR</span>
@@ -1545,7 +1546,7 @@ export default function App() {
                 {/* QR Code Card */}
                 <div className="liquid-glass rounded-3xl p-8 space-y-6 text-center border border-white/10 flex flex-col items-center justify-between">
                   <div className="space-y-2">
-                    <span className="text-xs font-mono font-bold text-[#E8231A] uppercase tracking-widest">KOD QR KECEMASAN ANDA</span>
+                    <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">KOD QR KECEMASAN ANDA</span>
                     <p className="text-xs text-white/60">Cetak atau tampal QR ini pada topi keledar anda.</p>
                   </div>
 
@@ -1572,21 +1573,21 @@ export default function App() {
                   {/* Medical Info Summary */}
                   <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10">
                     <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <Activity size={16} className="text-[#E8231A]" />
+                      <Activity size={16} className="text-[#FF2A2A]" />
                       <span>Ringkasan Perubatan</span>
                     </h3>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
                       <div className="bg-white/5 p-3 rounded-2xl">
                         <span className="text-white/50 text-[10px] block">JENIS DARAH</span>
-                        <span className="font-bold text-lg text-[#E8231A]">{profile.blood_type}</span>
+                        <span className="font-bold text-lg text-[#FF2A2A]">{profile.blood_type}</span>
                       </div>
                       <div className="bg-white/5 p-3 rounded-2xl">
                         <span className="text-white/50 text-[10px] block">ALAHAN UBAT</span>
                         <span className="font-semibold text-white truncate block">{profile.allergies || 'Tiada'}</span>
                       </div>
                       <div className="bg-white/5 p-3 rounded-2xl">
-                        <span className="text-[#E8231A] text-[10px] block">PENDERMA ORGAN</span>
+                        <span className="text-[#FF2A2A] text-[10px] block">PENDERMA ORGAN</span>
                         <span className="font-semibold text-white">{profile.organ_donor ? 'YA' : 'TIDAK'}</span>
                       </div>
                     </div>
@@ -1645,7 +1646,7 @@ export default function App() {
                     <select 
                       value={editBloodType}
                       onChange={(e) => setEditBloodType(e.target.value as any)}
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     >
                       {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'].map(bt => (
                         <option key={bt} value={bt} className="bg-slate-900 text-white">{bt}</option>
@@ -1661,7 +1662,7 @@ export default function App() {
                       value={editAllergies}
                       onChange={(e) => setEditAllergies(e.target.value)}
                       placeholder="Cth: Penicillin, Asprin, Kacang"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
 
@@ -1673,7 +1674,7 @@ export default function App() {
                       value={editConditions}
                       onChange={(e) => setEditConditions(e.target.value)}
                       placeholder="Cth: Asma, Darah Tinggi, Diabetes"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
 
@@ -1685,7 +1686,7 @@ export default function App() {
                       value={editMedications}
                       onChange={(e) => setEditMedications(e.target.value)}
                       placeholder="Cth: Inhaler, Insulin"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
 
@@ -1696,7 +1697,7 @@ export default function App() {
                       id="organ_donor"
                       checked={editOrganDonor}
                       onChange={(e) => setEditOrganDonor(e.target.checked)}
-                      className="w-5 h-5 accent-[#E8231A]"
+                      className="w-5 h-5 accent-[#FF2A2A]"
                     />
                     <label htmlFor="organ_donor" className="text-sm font-bold text-white cursor-pointer">
                       Saya Penderma Organ Berdaftar
@@ -1711,7 +1712,7 @@ export default function App() {
                       value={editDoctorContact}
                       onChange={(e) => setEditDoctorContact(e.target.value)}
                       placeholder="Klinik Dr. Tan (03-12345678)"
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#E8231A]"
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
 
@@ -1759,7 +1760,7 @@ export default function App() {
 
                   <button 
                     type="submit"
-                    className="w-full bg-[#E8231A] hover:bg-red-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
+                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
                   >
                     Simpan Profil
                   </button>
@@ -1781,7 +1782,7 @@ export default function App() {
                   }}
                   className="text-xs text-white/70 hover:text-white flex items-center gap-1.5 liquid-glass-pill px-4 py-2 rounded-full transition"
                 >
-                  <ArrowRight size={14} className="rotate-180 text-[#E8231A]" />
+                  <ArrowRight size={14} className="rotate-180 text-[#FF2A2A]" />
                   <span>Portal Jaga.my</span>
                 </button>
 
@@ -1789,7 +1790,7 @@ export default function App() {
                   onClick={toggleLanguage}
                   className="text-xs text-white/70 hover:text-white flex items-center gap-1.5 liquid-glass-pill px-3.5 py-2 rounded-full transition"
                 >
-                  <Globe size={14} className="text-[#E8231A]" />
+                  <Globe size={14} className="text-[#FF2A2A]" />
                   <span>{lang.toUpperCase()}</span>
                 </button>
               </div>
@@ -1822,7 +1823,7 @@ export default function App() {
               )}
 
               {/* Emergency Visual Banner */}
-              <div className="bg-[#E8231A] text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
+              <div className="bg-[#FF2A2A] neon-red-glow text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
                 <div className="flex items-center justify-center gap-2">
                   <ShieldAlert size={28} className="animate-pulse" />
                   <h1 className="font-display font-black text-xl sm:text-2xl tracking-widest uppercase">
@@ -1836,7 +1837,7 @@ export default function App() {
                   </p>
                 )}
 
-                {/* Clean Status Banner Indicator (PIECE 4) */}
+                {/* Clean Status Banner Indicator */}
                 <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-1 inline-block w-full backdrop-blur-md">
                   <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
                     <CheckCircle size={14} className="text-emerald-400" />
@@ -1846,26 +1847,26 @@ export default function App() {
               </div>
 
               {/* CORE MEDICAL DATA CARD */}
-              <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#E8231A] overflow-hidden text-slate-900">
+              <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#FF2A2A] overflow-hidden text-slate-900">
                 
-                {/* BLOOD TYPE */}
+                {/* BLOOD TYPE (GIANT HIGH IMPACT BADGE) */}
                 <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
                   <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
                     {t.bloodTypeHeader}
                   </span>
-                  <p className="text-8xl font-display font-black text-[#E8231A] tracking-tighter leading-none">
+                  <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
                     {viewingProfile.blood_type}
                   </p>
                 </div>
 
                 <div className="p-6 sm:p-8 space-y-6">
                   
-                  {/* ALLERGIES */}
+                  {/* CRITICAL ALLERGIES WARNING BOX */}
                   <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
-                    <span className="text-[10px] font-mono font-black text-[#E8231A] tracking-wider uppercase">
+                    <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
                       {t.allergiesHeader}
                     </span>
-                    <p className="text-xl font-black text-[#E8231A] leading-relaxed select-all">
+                    <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
                       {viewingProfile.allergies || t.noAllergies}
                     </p>
                   </div>
@@ -1892,7 +1893,7 @@ export default function App() {
 
                   {/* Organ Donor status */}
                   <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
-                    <Heart size={18} className={viewingProfile.organ_donor ? "text-[#E8231A] fill-[#E8231A]" : "text-slate-300"} />
+                    <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
                     <span className="text-xs font-bold text-slate-800">
                       {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
                     </span>
@@ -1913,7 +1914,7 @@ export default function App() {
 
               {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
               <div className="space-y-4">
-                <span className="text-xs font-mono font-black tracking-widest text-[#E8231A] uppercase block text-center">
+                <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
                   {t.emergencyContactsHeader}
                 </span>
 
@@ -1929,17 +1930,18 @@ export default function App() {
                         <a 
                           key={contact.id || index}
                           href={`tel:${cleanPhone}`}
-                          className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group"
+                          aria-label={`Hubungi waris ${contact.name} (${contact.relationship || 'Waris Terdekat'})`}
+                          className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
                         >
                           <div className="space-y-1 text-left">
-                            <span className="text-[10px] font-mono font-bold text-[#E8231A] uppercase">
+                            <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
                               WARIS {index + 1}
                             </span>
                             <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
                             <p className="text-xs font-bold text-slate-500">{contact.relationship || 'Waris Terdekat'}</p>
                           </div>
                           
-                          <div className="bg-[#E8231A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                          <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
                             <PhoneCall size={18} className="animate-pulse" />
                             <span>Hubungi Waris</span>
                           </div>
@@ -1971,7 +1973,7 @@ export default function App() {
           <footer className="liquid-glass border-t border-white/10 py-8 mt-16 text-center text-xs text-white/50 font-medium">
             <div className="max-w-7xl mx-auto px-4 space-y-3">
               <p className="text-white font-display font-extrabold text-sm tracking-tight flex items-center justify-center gap-2">
-                <span className="bg-[#E8231A] text-white px-2 py-0.5 rounded text-xs font-black">J</span>
+                <span className="bg-[#FF2A2A] text-white px-2 py-0.5 rounded text-xs font-black">J</span>
                 JAGA MALAYSIA
               </p>
               <p>Copyright © 2026 Jaga.my — Emergency Medical Identity & Contact Tags for Motorcyclists. Made in Malaysia.</p>
