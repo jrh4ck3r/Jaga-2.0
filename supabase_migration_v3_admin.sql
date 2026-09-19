@@ -17,13 +17,18 @@ CREATE OR REPLACE FUNCTION public.protect_user_admin_flag()
 RETURNS TRIGGER AS $$
 BEGIN
   IF NEW.is_admin IS DISTINCT FROM OLD.is_admin THEN
-    IF current_user != 'service_role' AND COALESCE(auth.jwt() ->> 'role', '') != 'service_role' THEN
-      IF NOT EXISTS (
-        SELECT 1 FROM public.users 
-        WHERE id = auth.uid() AND is_admin = true
-      ) THEN
-        RAISE EXCEPTION 'Unauthorized: You cannot alter admin privileges.';
-      END IF;
+    -- Allow database owners/superusers (postgres, supabase_admin) and service_role API keys
+    IF current_user IN ('postgres', 'service_role', 'supabase_admin', 'dashboard_user')
+       OR COALESCE(auth.jwt() ->> 'role', '') = 'service_role' THEN
+      RETURN NEW;
+    END IF;
+
+    -- For client-initiated requests, require an existing admin session
+    IF NOT EXISTS (
+      SELECT 1 FROM public.users 
+      WHERE id = auth.uid() AND is_admin = true
+    ) THEN
+      RAISE EXCEPTION 'Unauthorized: You cannot alter admin privileges.';
     END IF;
   END IF;
   RETURN NEW;
