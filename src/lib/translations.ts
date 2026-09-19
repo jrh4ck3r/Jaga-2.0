@@ -243,6 +243,7 @@ export const translations = {
     toastFillRequired: "Sila isi semua maklumat yang diperlukan.",
     toastOrderSuccess: "Pesanan pelekat berjaya dibuat!",
     toastPinsGenerated: "Pelekat baharu berjaya dijana!",
+    toastAdminStickerUpdated: "Status pelekat berjaya dikemas kini oleh admin!",
 
     // Footer
     footerSlogan: "Platform identiti perubatan kecemasan Malaysia khas untuk penunggang motosikal.",
@@ -496,6 +497,7 @@ export const translations = {
     toastFillRequired: "Please fill in all required fields.",
     toastOrderSuccess: "Sticker order placed successfully!",
     toastPinsGenerated: "New stickers generated successfully!",
+    toastAdminStickerUpdated: "Sticker status successfully updated by admin!",
 
     // Footer
     footerSlogan: "Malaysia's emergency medical identity platform designed for motorcyclists.",

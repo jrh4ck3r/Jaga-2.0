@@ -285,4 +285,9 @@ Enabled features:
 2. **Individual Physical Sticker Deactivation**:
    - Motorcyclists can independently deactivate or reactivate linked physical sticker PINs.
    - Powered by PostgreSQL RPC procedures: `public.toggle_profile_status()`, `public.deactivate_sticker()`, and `public.reactivate_sticker()`.
+3. **Admin Sticker Management & Deactivation**:
+   - Authorized administrators can view, filter (`unclaimed`, `activated`, `disabled`), and deactivate or reactivate any physical sticker directly from the Admin Panel (`/admin/stickers`).
+   - Admins can also manage stickers from within the User Detail inspect modal.
+   - Supported by serverless endpoint `PUT /api/admin/stickers/:id/status` secured with server-side admin verification.
+
 

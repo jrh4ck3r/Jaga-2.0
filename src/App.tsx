@@ -434,6 +434,35 @@ export default function App() {
     }
   };
 
+  const handleAdminUpdateStickerStatus = async (stickerId: string, newStatus: string) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`/api/admin/stickers/${stickerId}/status`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': user.id 
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminStickers(prev => prev.map(s => s.id === stickerId ? { ...s, status: newStatus as any } : s));
+        if (selectedAdminUserModal) {
+          setSelectedAdminUserModal({
+            ...selectedAdminUserModal,
+            stickers: selectedAdminUserModal.stickers?.map((st: any) => st.id === stickerId ? { ...st, status: newStatus } : st)
+          });
+        }
+        showToast(t.toastAdminStickerUpdated, 'success');
+      } else {
+        showToast(data.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err) {
+      showToast(t.toastErrorGeneric, 'error');
+    }
+  };
+
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     if (!user) return;
     try {
@@ -1863,8 +1892,32 @@ export default function App() {
                         <div className="space-y-2">
                           {selectedAdminUserModal.stickers.map((st: any) => (
                             <div key={st.id} className="bg-black/30 p-3 rounded-xl flex items-center justify-between border border-white/10 text-xs">
-                              <span className="font-mono font-bold text-amber-300">{st.pin}</span>
-                              <span className="text-[10px] text-emerald-400 font-bold uppercase">{st.status}</span>
+                              <div>
+                                <span className="font-mono font-bold text-amber-300 block">{st.pin}</span>
+                                <span className={`text-[10px] font-bold uppercase ${st.status === 'activated' ? 'text-emerald-400' : st.status === 'disabled' ? 'text-red-400' : 'text-amber-400'}`}>
+                                  {st.status}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {st.status === 'activated' && (
+                                  <button 
+                                    onClick={() => handleAdminUpdateStickerStatus(st.id, 'disabled')}
+                                    className="liquid-glass hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
+                                  >
+                                    <ShieldOff size={11} />
+                                    <span>{lang === 'bm' ? 'Nyahaktif' : 'Deactivate'}</span>
+                                  </button>
+                                )}
+                                {st.status === 'disabled' && (
+                                  <button 
+                                    onClick={() => handleAdminUpdateStickerStatus(st.id, 'activated')}
+                                    className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
+                                  >
+                                    <ShieldCheck size={11} />
+                                    <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -1912,6 +1965,7 @@ export default function App() {
                             <th className="py-4 px-6">{t.colLinkedProfile}</th>
                             <th className="py-4 px-6">{lang === 'bm' ? 'Pesanan Dipautkan' : 'Linked Order'}</th>
                             <th className="py-4 px-6">{t.colCreatedAt}</th>
+                            <th className="py-4 px-6 text-right">{t.colActions}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
@@ -1928,6 +1982,33 @@ export default function App() {
                                 <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.profile_id || '-'}</td>
                                 <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.order_id || '-'}</td>
                                 <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
+                                <td className="py-4 px-6 text-right">
+                                  <div className="flex items-center justify-end gap-2">
+                                    {s.status === 'activated' && (
+                                      <button 
+                                        onClick={() => handleAdminUpdateStickerStatus(s.id, 'disabled')}
+                                        className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                                      >
+                                        <ShieldOff size={13} />
+                                        <span>{lang === 'bm' ? 'Nyahaktifkan' : 'Deactivate'}</span>
+                                      </button>
+                                    )}
+                                    {s.status === 'disabled' && (
+                                      <button 
+                                        onClick={() => handleAdminUpdateStickerStatus(s.id, 'activated')}
+                                        className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                                      >
+                                        <ShieldCheck size={13} />
+                                        <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
+                                      </button>
+                                    )}
+                                    {s.status === 'unclaimed' && (
+                                      <span className="text-[11px] font-mono text-white/40 italic">
+                                        {lang === 'bm' ? 'Belum dituntut' : 'Unclaimed'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
                               </tr>
                             ))}
                         </tbody>

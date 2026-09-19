@@ -867,6 +867,39 @@ api.post('/admin/stickers/generate', verifyAdminServer, async (req, res) => {
   });
 });
 
+api.put('/admin/stickers/:id/status', verifyAdminServer, async (req, res) => {
+  const stickerId = req.params.id;
+  const { status } = req.body;
+  const supabase = getSupabaseServer();
+
+  if (!['unclaimed', 'activated', 'disabled'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid sticker status' });
+  }
+
+  if (supabase) {
+    try {
+      const updateData: any = { status: status };
+      if (status === 'activated') {
+        updateData.activated_at = new Date().toISOString();
+      }
+
+      const { data: updated, error } = await supabase
+        .from('stickers')
+        .update(updateData)
+        .eq('id', stickerId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return res.json({ success: true, sticker: updated });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Sticker status updated (Demo Mode)' });
+});
+
 api.get('/admin/orders', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
 
