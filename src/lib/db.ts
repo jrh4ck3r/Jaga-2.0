@@ -2,12 +2,15 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { User, Profile, EmergencyContact, Scan } from '../types';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const supabasePublishableKey = 
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
+  import.meta.env.VITE_SUPABASE_ANON_KEY || 
+  '';
 
 // Check if keys are actually supplied and not just placeholders
 export const isSupabaseConfigured = 
   supabaseUrl && 
-  supabaseAnonKey && 
+  supabasePublishableKey && 
   !supabaseUrl.includes('placeholder') && 
   !supabaseUrl.includes('MY_SUPABASE_URL') &&
   supabaseUrl !== '';
@@ -17,7 +20,7 @@ let supabaseInstance: SupabaseClient | null = null;
 export function getSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
   if (!supabaseInstance) {
-    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey);
+    supabaseInstance = createClient(supabaseUrl, supabasePublishableKey);
   }
   return supabaseInstance;
 }

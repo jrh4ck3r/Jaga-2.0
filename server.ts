@@ -11,18 +11,63 @@ app.use(express.json());
 
 const PORT = 3000;
 
-// Supabase server-side client config (Uses SUPABASE_SERVICE_ROLE_KEY to bypass RLS for server API routes)
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-const isSupabaseConfigured = supabaseUrl && supabaseServiceKey && !supabaseUrl.includes('placeholder') && !supabaseUrl.includes('MY_');
+// Supabase server-side client config
+// Supports both Modern API Keys (Publishable Key / Secret Key) and Legacy Keys (Anon / Service Role)
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+
+// Secret Key (Server-side privileged access)
+const rawSecretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+// Publishable Key (Public client access fallback)
+const rawPublishableKey = 
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
+  process.env.SUPABASE_PUBLISHABLE_KEY || 
+  process.env.VITE_SUPABASE_ANON_KEY || 
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 
+  '';
+
+// Helper: Check if token is a valid modern API key or well-formed legacy JWT
+function isValidApiKey(token: string): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const trimmed = token.trim();
+  // Modern Supabase Publishable / Secret key formats
+  if (
+    trimmed.startsWith('sb_publishable_') || 
+    trimmed.startsWith('sb_secret_') || 
+    trimmed.startsWith('sbp_') || 
+    trimmed.startsWith('sbs_') || 
+    trimmed.startsWith('pk_') || 
+    trimmed.startsWith('sk_')
+  ) {
+    return trimmed.length > 15;
+  }
+  // Legacy JWT token format (header.payload.signature)
+  const parts = trimmed.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+      return typeof payload?.iat === 'number';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+const supabaseServerKey = isValidApiKey(rawSecretKey) ? rawSecretKey : rawPublishableKey;
+const isSupabaseConfigured = !!(supabaseUrl && supabaseServerKey && !supabaseUrl.includes('placeholder'));
+
+if (rawSecretKey && !isValidApiKey(rawSecretKey)) {
+  console.warn('[Supabase Warning] Secret Key in .env is malformed. Safely falling back to Publishable/Anon Key.');
+}
 
 const resendApiKey = process.env.RESEND_API_KEY || '';
 const isResendConfigured = resendApiKey && !resendApiKey.includes('placeholder') && !resendApiKey.includes('your_resend_key');
 
-// Initialize lazy server-side Supabase if configured (bypasses RLS safely on server-side)
+// Initialize lazy server-side Supabase with resilient key resolution
 const getSupabaseServer = () => {
   if (!isSupabaseConfigured) return null;
-  return createClient(supabaseUrl, supabaseServiceKey, {
+  return createClient(supabaseUrl, supabaseServerKey, {
     auth: { persistSession: false }
   });
 };
@@ -146,7 +191,7 @@ app.get('/api/profile/:id', async (req, res) => {
   });
 });
 
-// PIECE 1 — Server-Side PIN Activation Route for Physical Stickers
+// PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
 app.post('/api/activate-sticker', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const { pin, userId } = req.body;
@@ -247,7 +292,7 @@ app.post('/api/activate-sticker', async (req, res) => {
   });
 });
 
-// PIECE 2 — Shop Purchase / Order Creation & PIN Generation
+// PIECE 2 - Shop Purchase / Order Creation & PIN Generation
 app.post('/api/shop/checkout', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const { userId, quantity = 1, shippingAddress = '', channel = 'website' } = req.body;
@@ -325,7 +370,7 @@ app.post('/api/shop/checkout', async (req, res) => {
   });
 });
 
-// PIECE 5 — Subscription State & Phone Verification Route
+// PIECE 5 - Subscription State & Phone Verification Route
 app.get('/api/subscription/:userId', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const userId = req.params.userId;
@@ -362,37 +407,12 @@ app.get('/api/subscription/:userId', async (req, res) => {
     subscription: {
       user_id: userId,
       status: 'active',
-      current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      phone_verified: true
+      current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
     }
   });
 });
 
-app.post('/api/subscription/verify-phone', async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { userId, phone, otpCode } = req.body;
-
-  if (!userId) return res.status(400).json({ success: false, error: 'User ID is required' });
-
-  const supabase = getSupabaseServer();
-  if (supabase) {
-    try {
-      await supabase
-        .from('subscriptions')
-        .upsert({
-          user_id: userId,
-          phone_verified: true,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id' });
-    } catch (err) {
-      console.error('Verify phone DB error:', err);
-    }
-  }
-
-  return res.json({ success: true, message: 'Nombor telefon berjaya disahkan!' });
-});
-
-// PIECE 3 — Scan Logger & Resend Email Alert Route
+// PIECE 3 - Scan Logger & Resend Email Alert Route
 app.post('/api/scan', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const { profileId, ip, userAgent, latitude, longitude, locationShared } = req.body;
@@ -556,6 +576,365 @@ app.post('/api/scan', async (req, res) => {
   });
 });
 
+// ============================================================================
+// INTERNAL ADMIN PANEL API ROUTES (PROTECTED SERVER-SIDE)
+// ============================================================================
+
+// Helper Middleware: Verify Admin Status via Supabase Service Role Key
+async function verifyAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const userId = (req.headers['x-user-id'] || req.query.userId || req.body?.userId) as string;
+
+  if (!userId || typeof userId !== 'string') {
+    return res.status(404).json({ success: false, error: 'Not Found' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const { data: user, error } = await supabase
+        .from('users')
+        .select('is_admin')
+        .eq('id', userId)
+        .single();
+
+      if (!error && user && user.is_admin === true) {
+        return next();
+      }
+
+      console.warn(`Admin access denied for user: ${userId}. Reason:`, error?.message || 'is_admin is not true in DB');
+      return res.status(404).json({ success: false, error: 'Akaun anda belum mempunyai akses admin. Sila jalankan SQL migration V3.' });
+    } catch (err: any) {
+      return res.status(404).json({ success: false, error: 'Not Found' });
+    }
+  }
+
+  // Development / Local Fallback Demo Mode: Allow admin requests when Supabase URL is not configured
+  return next();
+}
+
+// 1. Check Admin Access Status
+app.get('/api/admin/check-access', verifyAdminServer, (req, res) => {
+  res.json({ success: true, isAdmin: true });
+});
+
+// 2. Admin Dashboard Overview Counts
+app.get('/api/admin/overview', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const [
+        { count: totalUsers },
+        { count: totalProfiles },
+        { data: stickers },
+        { data: orders },
+        { data: subscriptions },
+        { data: recentScans }
+      ] = await Promise.all([
+        supabase.from('users').select('*', { count: 'exact', head: true }),
+        supabase.from('profiles').select('*', { count: 'exact', head: true }),
+        supabase.from('stickers').select('status'),
+        supabase.from('orders').select('status'),
+        supabase.from('subscriptions').select('status'),
+        supabase.from('scans').select('scanned_at').gte('scanned_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
+      ]);
+
+      const stickerCounts = {
+        total: stickers?.length || 0,
+        unclaimed: stickers?.filter(s => s.status === 'unclaimed').length || 0,
+        activated: stickers?.filter(s => s.status === 'activated').length || 0,
+        disabled: stickers?.filter(s => s.status === 'disabled').length || 0
+      };
+
+      const orderCounts = {
+        total: orders?.length || 0,
+        pending: orders?.filter(o => o.status === 'pending').length || 0,
+        paid: orders?.filter(o => o.status === 'paid').length || 0,
+        shipped: orders?.filter(o => o.status === 'shipped').length || 0,
+        delivered: orders?.filter(o => o.status === 'delivered').length || 0,
+        cancelled: orders?.filter(o => o.status === 'cancelled').length || 0
+      };
+
+      const subCounts = {
+        total: subscriptions?.length || 0,
+        active: subscriptions?.filter(s => s.status === 'active').length || 0,
+        past_due: subscriptions?.filter(s => s.status === 'past_due').length || 0,
+        cancelled: subscriptions?.filter(s => s.status === 'cancelled').length || 0
+      };
+
+      return res.json({
+        success: true,
+        stats: {
+          totalUsers: totalUsers || 0,
+          totalProfiles: totalProfiles || 0,
+          stickers: stickerCounts,
+          orders: orderCounts,
+          subscriptions: subCounts,
+          scansLast7Days: recentScans?.length || 0
+        }
+      });
+    } catch (err: any) {
+      console.error('Error fetching admin overview:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  // Demo Fallback
+  return res.json({
+    success: true,
+    stats: {
+      totalUsers: 42,
+      totalProfiles: 38,
+      stickers: { total: 100, unclaimed: 60, activated: 38, disabled: 2 },
+      orders: { total: 25, pending: 3, paid: 10, shipped: 7, delivered: 4, cancelled: 1 },
+      subscriptions: { total: 38, active: 32, past_due: 4, cancelled: 2 },
+      scansLast7Days: 145
+    }
+  });
+});
+
+// 3. Admin Users Table Endpoint
+app.get('/api/admin/users', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+  const search = ((req.query.search as string) || '').trim().toLowerCase();
+
+  if (supabase) {
+    try {
+      let query = supabase
+        .from('users')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (search) {
+        query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`);
+      }
+
+      const { data: users, error } = await query;
+      if (error) throw error;
+
+      // Attach profiles, subscriptions, and stickers for each user
+      const userIds = users.map(u => u.id);
+      const { data: profiles } = await supabase.from('profiles').select('*').in('user_id', userIds);
+      const profileIds = profiles?.map(p => p.id) || [];
+
+      const [{ data: subs }, { data: stickers }] = await Promise.all([
+        supabase.from('subscriptions').select('*').in('user_id', userIds),
+        supabase.from('stickers').select('*').in('profile_id', profileIds.length ? profileIds : ['00000000-0000-0000-0000-000000000000'])
+      ]);
+
+      const enrichedUsers = users.map(user => {
+        const prof = profiles?.find(p => p.user_id === user.id);
+        const sub = subs?.find(s => s.user_id === user.id);
+        const userStickers = stickers?.filter(s => s.profile_id === prof?.id) || [];
+        return {
+          ...user,
+          profile: prof || null,
+          subscription: sub || null,
+          stickers: userStickers
+        };
+      });
+
+      return res.json({ success: true, users: enrichedUsers });
+    } catch (err: any) {
+      console.error('Error fetching admin users:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, users: [] });
+});
+
+// 4. Admin Stickers Table Endpoint
+app.get('/api/admin/stickers', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: stickers, error } = await supabase
+        .from('stickers')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return res.json({ success: true, stickers: stickers || [] });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, stickers: [] });
+});
+
+// 5. Admin Action: Batch Generate Manual Stickers (Offline Distribution)
+app.post('/api/admin/stickers/generate', verifyAdminServer, async (req, res) => {
+  const { quantity = 10 } = req.body;
+  const qty = Math.max(1, Math.min(500, parseInt(quantity, 10) || 10));
+  const supabase = getSupabaseServer();
+
+  const generatedList: { pin: string }[] = [];
+  const payload = [];
+
+  for (let i = 0; i < qty; i++) {
+    const pin = generateStickerPin();
+    payload.push({
+      pin: pin,
+      status: 'unclaimed'
+    });
+    generatedList.push({ pin });
+  }
+
+  if (supabase) {
+    try {
+      const { data: inserted, error } = await supabase
+        .from('stickers')
+        .insert(payload)
+        .select('*');
+
+      if (error) throw error;
+      return res.json({
+        success: true,
+        count: qty,
+        stickers: inserted || generatedList,
+        pins: (inserted || generatedList).map(s => s.pin)
+      });
+    } catch (err: any) {
+      console.error('Error generating stickers in database:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({
+    success: true,
+    count: qty,
+    stickers: generatedList,
+    pins: generatedList.map(s => s.pin)
+  });
+});
+
+// 6. Admin Orders Endpoint & Status Update
+app.get('/api/admin/orders', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: orders, error } = await supabase
+        .from('orders')
+        .select('*, users(full_name, email, phone)')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return res.json({ success: true, orders: orders || [] });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, orders: [] });
+});
+
+app.put('/api/admin/orders/:id/status', verifyAdminServer, async (req, res) => {
+  const orderId = req.params.id;
+  const { status } = req.body;
+  const supabase = getSupabaseServer();
+
+  if (!['pending', 'paid', 'shipped', 'delivered', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid order status' });
+  }
+
+  if (supabase) {
+    try {
+      const { data: updated, error } = await supabase
+        .from('orders')
+        .update({ status: status, updated_at: new Date().toISOString() })
+        .eq('id', orderId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return res.json({ success: true, order: updated });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Status updated (Demo Mode)' });
+});
+
+// 7. Admin Subscriptions Endpoint & Status Update
+app.get('/api/admin/subscriptions', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: subs, error } = await supabase
+        .from('subscriptions')
+        .select('*, users(full_name, email, phone)')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return res.json({ success: true, subscriptions: subs || [] });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, subscriptions: [] });
+});
+
+app.put('/api/admin/subscriptions/:userId/status', verifyAdminServer, async (req, res) => {
+  const targetUserId = req.params.userId;
+  const { status } = req.body;
+  const supabase = getSupabaseServer();
+
+  if (!['active', 'past_due', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid subscription status' });
+  }
+
+  if (supabase) {
+    try {
+      const { data: updated, error } = await supabase
+        .from('subscriptions')
+        .update({ status: status, updated_at: new Date().toISOString() })
+        .eq('user_id', targetUserId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return res.json({ success: true, subscription: updated });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Subscription status updated (Demo Mode)' });
+});
+
+// 8. Admin Action: Toggle Admin Rights on User
+app.put('/api/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) => {
+  const targetUserId = req.params.userId;
+  const { isAdmin } = req.body;
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: updated, error } = await supabase
+        .from('users')
+        .update({ is_admin: !!isAdmin })
+        .eq('id', targetUserId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return res.json({ success: true, user: updated });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Admin status updated (Demo Mode)' });
+});
+
 // Vite Middleware for Development & Production Static Fallback
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -576,6 +955,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Jaga Full-Stack Server running on port ${PORT}`);
     console.log(`Supabase state: ${isSupabaseConfigured ? 'CONNECTED' : 'LOCAL FALLBACK DEMO'}`);
+    console.log(`Supabase Key mode: ${isValidApiKey(rawSecretKey) ? 'SECRET KEY (Admin Bypass RLS)' : 'PUBLISHABLE KEY (RLS Restricted)'}`);
     console.log(`Resend Email state: ${isResendConfigured ? 'ACTIVE' : 'SIMULATION DEMO'}`);
   });
 }

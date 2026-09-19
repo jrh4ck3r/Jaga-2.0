@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.stickers (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Create SUBSCRIPTIONS table (User subscription state and phone verification)
+-- 3. Create SUBSCRIPTIONS table (User subscription state)
 CREATE TABLE IF NOT EXISTS public.subscriptions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
@@ -64,6 +64,8 @@ ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
 -- ============================================================================
 
 -- ORDERS POLICIES
+-- Owner can view and insert their own orders.
+-- NO client-side UPDATE policy exists (prevents unauthorized status flipping).
 DROP POLICY IF EXISTS "Users can view own orders" ON public.orders;
 CREATE POLICY "Users can view own orders" ON public.orders 
   FOR SELECT USING (auth.uid() = user_id);
@@ -73,13 +75,11 @@ CREATE POLICY "Users can insert own orders" ON public.orders
   FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can update own orders" ON public.orders;
-CREATE POLICY "Users can update own orders" ON public.orders 
-  FOR UPDATE USING (auth.uid() = user_id);
 
 -- STICKERS POLICIES
--- SECURITY CRITICAL: PIN lookups & unclaimed sticker queries are strictly prohibited via client RLS.
--- No public SELECT policy by PIN is created to prevent PIN enumeration/guessing attacks.
--- All PIN verification & activation happens via server API routes using the service role key.
+-- PIN lookups & unclaimed sticker queries are strictly prohibited via client RLS.
+-- No public SELECT policy by PIN is created to prevent PIN enumeration attacks.
+-- All PIN verification & activation happens via server API routes using the secret key.
 -- Authenticated users may ONLY view their own activated stickers via linked profile.
 DROP POLICY IF EXISTS "Users can view own activated stickers" ON public.stickers;
 CREATE POLICY "Users can view own activated stickers" ON public.stickers 
@@ -92,17 +92,14 @@ CREATE POLICY "Users can view own activated stickers" ON public.stickers
   );
 
 -- SUBSCRIPTIONS POLICIES
+-- Owner can read their own subscription status.
+-- NO client-side UPDATE or INSERT policy exists to prevent self-granting active subscriptions.
 DROP POLICY IF EXISTS "Users can view own subscription" ON public.subscriptions;
 CREATE POLICY "Users can view own subscription" ON public.subscriptions 
   FOR SELECT USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can insert own subscription" ON public.subscriptions;
-CREATE POLICY "Users can insert own subscription" ON public.subscriptions 
-  FOR INSERT WITH CHECK (auth.uid() = user_id);
-
 DROP POLICY IF EXISTS "Users can update own subscription" ON public.subscriptions;
-CREATE POLICY "Users can update own subscription" ON public.subscriptions 
-  FOR UPDATE USING (auth.uid() = user_id);
 
 -- ============================================================================
 -- AUTOMATIC TRIGGERS & FUNCTIONS

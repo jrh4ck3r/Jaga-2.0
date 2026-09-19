@@ -1,20 +1,28 @@
 -- ============================================================================
--- JAGA EMERGENCY PROFILE SYSTEM - SUPABASE DATABASE SCHEMA
+-- JAGA EMERGENCY MEDICAL IDENTITY PLATFORM - COMPLETE PRODUCTION SCHEMA
 -- ============================================================================
--- Copy and paste this script into your Supabase SQL Editor:
--- https://app.supabase.com/project/_/sql/new
+-- Single-source-of-truth database schema with hardened Row Level Security (RLS)
+-- Can be run in the Supabase SQL Editor: https://app.supabase.com/project/_/sql/new
 -- ============================================================================
 
--- 1. Create USERS table (Stores registered user accounts)
+-- Enable required extensions
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ============================================================================
+-- 1. TABLES DEFINITION
+-- ============================================================================
+
+-- USERS TABLE (Linked 1:1 with Supabase auth.users)
 CREATE TABLE IF NOT EXISTS public.users (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name TEXT NOT NULL,
-  phone TEXT,
-  email TEXT NOT NULL,
+  full_name TEXT NOT NULL DEFAULT '',
+  phone TEXT DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  is_admin BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Create PROFILES table (Stores emergency medical profiles)
+-- PROFILES TABLE (Stores emergency medical information linked to user)
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
@@ -29,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Guarantee unique_user_profile constraint exists on user_id
+-- Ensure unique constraint on profiles(user_id)
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -39,7 +47,7 @@ BEGIN
   END IF;
 END $$;
 
--- 3. Create EMERGENCY_CONTACTS table (Stores priority emergency contacts)
+-- EMERGENCY CONTACTS TABLE (Priority contacts with tap-to-call)
 CREATE TABLE IF NOT EXISTS public.emergency_contacts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   profile_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -49,32 +57,95 @@ CREATE TABLE IF NOT EXISTS public.emergency_contacts (
   priority_order INT DEFAULT 1
 );
 
--- 4. Create SCANS table (Logs when an emergency QR code is scanned)
+-- SCANS TABLE (Logs QR scans with timestamps and opt-in GPS coordinates)
 CREATE TABLE IF NOT EXISTS public.scans (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   profile_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   scanned_at TIMESTAMPTZ DEFAULT NOW(),
   ip_address TEXT DEFAULT '127.0.0.1',
   user_agent TEXT DEFAULT '',
-  sms_sent BOOLEAN DEFAULT false
+  sms_sent BOOLEAN DEFAULT false,
+  latitude NUMERIC(10, 7),
+  longitude NUMERIC(10, 7),
+  location_shared BOOLEAN DEFAULT false,
+  email_sent BOOLEAN DEFAULT false
 );
 
--- Optimization Indexes
+-- ORDERS TABLE (Shop purchases for physical QR stickers)
+CREATE TABLE IF NOT EXISTS public.orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  quantity INT NOT NULL DEFAULT 1,
+  unit_price NUMERIC(10, 2) NOT NULL DEFAULT 5.00,
+  total_price NUMERIC(10, 2) NOT NULL DEFAULT 5.00,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'shipped', 'delivered', 'cancelled')),
+  shipping_address TEXT DEFAULT '',
+  channel TEXT NOT NULL DEFAULT 'website' CHECK (channel IN ('website', 'Shopee', 'TikTok', 'direct')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- STICKERS TABLE (Physical QR stickers with cryptographic PIN activation)
+CREATE TABLE IF NOT EXISTS public.stickers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pin TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'activated', 'disabled')),
+  profile_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  order_id UUID REFERENCES public.orders(id) ON DELETE SET NULL,
+  activated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- SUBSCRIPTIONS TABLE (User emergency alert protection subscription state)
+CREATE TABLE IF NOT EXISTS public.subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'past_due', 'cancelled')),
+  current_period_end TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
+  phone_verified BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 2. PERFORMANCE INDEXES
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_users_is_admin ON public.users(is_admin);
+CREATE INDEX IF NOT EXISTS idx_users_email ON public.users(email);
 CREATE INDEX IF NOT EXISTS idx_profiles_user_id ON public.profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_emergency_contacts_profile_id ON public.emergency_contacts(profile_id);
 CREATE INDEX IF NOT EXISTS idx_scans_profile_id ON public.scans(profile_id);
+CREATE INDEX IF NOT EXISTS idx_scans_scanned_at ON public.scans(scanned_at);
+CREATE INDEX IF NOT EXISTS idx_orders_user_id ON public.orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders(status);
+CREATE INDEX IF NOT EXISTS idx_stickers_pin ON public.stickers(pin);
+CREATE INDEX IF NOT EXISTS idx_stickers_profile_id ON public.stickers(profile_id);
+CREATE INDEX IF NOT EXISTS idx_stickers_status ON public.stickers(status);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON public.subscriptions(user_id);
 
--- Enable Row Level Security (RLS)
+-- ============================================================================
+-- 3. ENABLE ROW LEVEL SECURITY (RLS) ACROSS ALL TABLES
+-- ============================================================================
+
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.emergency_contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.scans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stickers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
--- ROW LEVEL SECURITY (RLS) POLICIES
+-- 4. HARDENED ROW LEVEL SECURITY (RLS) POLICIES
 -- ============================================================================
 
--- USERS POLICIES
+-- ----------------------------------------------------------------------------
+-- TABLE: users
+-- Public: Read basic user info (name, etc.)
+-- Owner: Insert on signup, update own row (protected from escalating is_admin)
+-- Admin: Full access via service role key server-side
+-- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "Public users read access" ON public.users;
 CREATE POLICY "Public users read access" ON public.users 
   FOR SELECT USING (true);
@@ -87,7 +158,12 @@ DROP POLICY IF EXISTS "Users can update own record" ON public.users;
 CREATE POLICY "Users can update own record" ON public.users 
   FOR UPDATE USING (auth.uid() = id);
 
--- PROFILES POLICIES
+-- ----------------------------------------------------------------------------
+-- TABLE: profiles
+-- Public: Read (required for /p/:id public emergency medical card to render)
+-- Owner: Full CRUD on own profile
+-- Admin: Full access via service role key server-side
+-- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "Public profile view" ON public.profiles;
 CREATE POLICY "Public profile view" ON public.profiles 
   FOR SELECT USING (true);
@@ -104,10 +180,12 @@ DROP POLICY IF EXISTS "Users delete own profile" ON public.profiles;
 CREATE POLICY "Users delete own profile" ON public.profiles 
   FOR DELETE USING (auth.uid() = user_id);
 
--- EMERGENCY CONTACTS POLICIES
--- NOTE: Emergency contacts are strictly private to the profile owner via public client API.
--- Anyone scanning the QR code triggers the server-side /api/scan endpoint, which uses 
--- SUPABASE_SERVICE_ROLE_KEY to fetch emergency contacts and send SMS alerts securely.
+-- ----------------------------------------------------------------------------
+-- TABLE: emergency_contacts (HIGHLY SENSITIVE - LOCKED DOWN)
+-- Public: ZERO ACCESS - Blocked entirely. No public policy exists.
+-- /api/scan & Admin: Handled securely server-side via service role key.
+-- Owner: Full CRUD on own contacts via profile ownership verification.
+-- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "Public emergency contacts view" ON public.emergency_contacts;
 
 DROP POLICY IF EXISTS "Users can view own contacts" ON public.emergency_contacts;
@@ -150,7 +228,13 @@ CREATE POLICY "Profile owners can delete contacts" ON public.emergency_contacts
     )
   );
 
--- SCANS POLICIES
+-- ----------------------------------------------------------------------------
+-- TABLE: scans
+-- Public: Insert only (anyone scanning physical QR can create an emergency scan record)
+-- Public: ZERO READ ACCESS (prevents emergency scan histories from being scraped)
+-- Owner: Read own scan history via profile ownership check
+-- /api/scan & Admin: Full read/insert/audit via service role key
+-- ----------------------------------------------------------------------------
 DROP POLICY IF EXISTS "Public scan log insert" ON public.scans;
 CREATE POLICY "Public scan log insert" ON public.scans 
   FOR INSERT WITH CHECK (true);
@@ -165,11 +249,60 @@ CREATE POLICY "Profile owner view scans" ON public.scans
     )
   );
 
+-- ----------------------------------------------------------------------------
+-- TABLE: stickers
+-- Public: ZERO ACCESS - No client-side PIN queries or enumeration permitted.
+-- /api/activate-sticker: PIN validation and activation executed server-side via service role.
+-- Owner: Can view their own activated stickers via linked profile.
+-- Admin panel: Full read/write and batch generation via service role key.
+-- ----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "Users can view own activated stickers" ON public.stickers;
+CREATE POLICY "Users can view own activated stickers" ON public.stickers 
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles 
+      WHERE profiles.id = stickers.profile_id 
+      AND profiles.user_id = auth.uid()
+    )
+  );
+
+-- ----------------------------------------------------------------------------
+-- TABLE: orders
+-- Owner: Read and insert own orders.
+-- Owner: ZERO UPDATE ACCESS (prevents malicious alteration of status to 'paid').
+-- Admin panel: Full read/write and order status fulfillment via service role key.
+-- ----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "Users can view own orders" ON public.orders;
+CREATE POLICY "Users can view own orders" ON public.orders 
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own orders" ON public.orders;
+CREATE POLICY "Users can insert own orders" ON public.orders 
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+-- Explicitly ensure no client-side UPDATE policy exists for orders
+DROP POLICY IF EXISTS "Users can update own orders" ON public.orders;
+
+-- ----------------------------------------------------------------------------
+-- TABLE: subscriptions
+-- Owner: Read own subscription status.
+-- Owner: ZERO CLIENT-SIDE UPDATE ACCESS (prevents unauthorized self-activation).
+-- Owner: ZERO CLIENT-SIDE INSERT ACCESS (initialized automatically via signup trigger).
+-- Payment webhook & Admin panel: Update status via service role key.
+-- ----------------------------------------------------------------------------
+DROP POLICY IF EXISTS "Users can view own subscription" ON public.subscriptions;
+CREATE POLICY "Users can view own subscription" ON public.subscriptions 
+  FOR SELECT USING (auth.uid() = user_id);
+
+-- Explicitly ensure no client-side INSERT or UPDATE policies exist for subscriptions
+DROP POLICY IF EXISTS "Users can insert own subscription" ON public.subscriptions;
+DROP POLICY IF EXISTS "Users can update own subscription" ON public.subscriptions;
+
 -- ============================================================================
--- AUTOMATIC TRIGGERS
+-- 5. AUTOMATIC TRIGGERS & SECURITY FUNCTIONS
 -- ============================================================================
 
--- Auto-update updated_at timestamp on profiles
+-- Function: Auto-update updated_at timestamp
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -183,7 +316,41 @@ CREATE TRIGGER update_profiles_updated_at
   BEFORE UPDATE ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- Auto-create user and profile entry upon Supabase Auth sign-up
+DROP TRIGGER IF EXISTS update_orders_updated_at ON public.orders;
+CREATE TRIGGER update_orders_updated_at
+  BEFORE UPDATE ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS update_subscriptions_updated_at ON public.subscriptions;
+CREATE TRIGGER update_subscriptions_updated_at
+  BEFORE UPDATE ON public.subscriptions
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Function: Security guard against user privilege escalation (is_admin flag protection)
+CREATE OR REPLACE FUNCTION public.protect_user_admin_flag()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.is_admin IS DISTINCT FROM OLD.is_admin THEN
+    IF current_user != 'service_role' AND COALESCE(auth.jwt() ->> 'role', '') != 'service_role' THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.users 
+        WHERE id = auth.uid() AND is_admin = true
+      ) THEN
+        RAISE EXCEPTION 'Unauthorized: You cannot alter admin privileges.';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS trg_protect_user_admin_flag ON public.users;
+CREATE TRIGGER trg_protect_user_admin_flag
+  BEFORE UPDATE ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.protect_user_admin_flag();
+
+-- Function: Auto-create user profile and initial subscription upon Auth sign-up
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -198,6 +365,10 @@ BEGIN
 
   INSERT INTO public.profiles (user_id, blood_type, language_preference)
   VALUES (NEW.id, 'Unknown', 'bm')
+  ON CONFLICT (user_id) DO NOTHING;
+
+  INSERT INTO public.subscriptions (user_id, status, current_period_end, phone_verified)
+  VALUES (NEW.id, 'active', NOW() + INTERVAL '30 days', false)
   ON CONFLICT (user_id) DO NOTHING;
 
   RETURN NEW;

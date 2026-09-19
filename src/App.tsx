@@ -36,16 +36,29 @@ import {
   Instagram,
   Shield,
   Zap,
-  Award
+  Award,
+  Users,
+  Search,
+  PlusCircle,
+  PackageCheck,
+  CreditCard,
+  Layers,
+  Settings,
+  Eye,
+  Filter,
+  RefreshCw
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
 import { getT, Language } from './lib/translations';
-import { User, Profile, EmergencyContact, Scan } from './types';
+import { User, Profile, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
 
 export default function App() {
   const [lang, setLang] = useState<Language>('bm');
-  const [page, setPage] = useState<'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop'>('home');
+  const [page, setPage] = useState<
+    'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' |
+    'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions'
+  >('home');
   
   // Auth state
   const [user, setUser] = useState<User | null>(null);
@@ -90,11 +103,8 @@ export default function App() {
   const [gpsPromptVisible, setGpsPromptVisible] = useState<boolean>(false);
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
 
-  // PIECE 5 State (Subscriptions & Verification)
-  const [subscription, setSubscription] = useState<{ status: string; current_period_end: string; phone_verified: boolean } | null>(null);
-  const [showOtpModal, setShowOtpModal] = useState<boolean>(false);
-  const [otpInput, setOtpInput] = useState<string>('');
-  const [isVerifyingPhone, setIsVerifyingPhone] = useState<boolean>(false);
+  // PIECE 5 State (Subscriptions)
+  const [subscription, setSubscription] = useState<{ status: string; current_period_end: string; phone_verified?: boolean } | null>(null);
 
   // Emergency Profile Viewing State (Public scanning page)
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -114,6 +124,22 @@ export default function App() {
     cooldown: false,
     message: ''
   });
+
+  // ADMIN PANEL STATES
+  const [adminStats, setAdminStats] = useState<AdminOverviewStats | null>(null);
+  const [adminUsers, setAdminUsers] = useState<any[]>([]);
+  const [adminUserSearch, setAdminUserSearch] = useState<string>('');
+  const [selectedAdminUserModal, setSelectedAdminUserModal] = useState<any | null>(null);
+  
+  const [adminStickers, setAdminStickers] = useState<Sticker[]>([]);
+  const [stickerFilter, setStickerFilter] = useState<'all' | 'unclaimed' | 'activated' | 'disabled'>('all');
+  const [showGenerateStickersModal, setShowGenerateStickersModal] = useState<boolean>(false);
+  const [generateStickersQty, setGenerateStickersQty] = useState<number>(10);
+  const [generatedPinsList, setGeneratedPinsList] = useState<string[] | null>(null);
+
+  const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [adminSubscriptions, setAdminSubscriptions] = useState<Subscription[]>([]);
+  const [isAdminLoading, setIsAdminLoading] = useState<boolean>(false);
   
   // Global Notification Alerts
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -150,6 +176,12 @@ export default function App() {
         profileId = urlParams.get('p') || '';
       }
 
+      const currentUser = await db.getSessionUser();
+      if (currentUser) {
+        setUser(currentUser);
+        await loadUserData(currentUser.id);
+      }
+
       if (profileId) {
         // Public Emergency Response Page
         setViewingProfileId(profileId);
@@ -160,12 +192,25 @@ export default function App() {
         setPage('activate');
       } else if (window.location.pathname.includes('/shop')) {
         setPage('shop');
-      } else {
-        // Standard user session load
-        const currentUser = await db.getSessionUser();
+      } else if (window.location.pathname.includes('/admin')) {
         if (currentUser) {
-          setUser(currentUser);
-          await loadUserData(currentUser.id);
+          const verifiedAdmin = await checkAdminAccessServer(currentUser.id);
+          if (verifiedAdmin) {
+            if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
+            else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
+            else if (window.location.pathname.includes('/admin/orders')) setPage('admin-orders');
+            else if (window.location.pathname.includes('/admin/subscriptions')) setPage('admin-subscriptions');
+            else setPage('admin-dashboard');
+
+            await loadAdminOverview(currentUser.id);
+          } else {
+            setPage('home');
+          }
+        } else {
+          setPage('home');
+        }
+      } else {
+        if (currentUser) {
           setPage('dashboard');
         } else {
           setPage('home');
@@ -176,6 +221,19 @@ export default function App() {
 
     handleUrlRouting();
   }, []);
+
+  // Server-side Admin Verification Check
+  const checkAdminAccessServer = async (userId: string): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/admin/check-access', {
+        headers: { 'x-user-id': userId },
+        cache: 'no-store'
+      });
+      return res.ok;
+    } catch (err) {
+      return false;
+    }
+  };
 
   // Quick helper to display visual notifications
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -236,6 +294,212 @@ export default function App() {
     } catch (err) {
       console.error('Error loading user profile:', err);
     }
+  };
+
+  // ADMIN DATA FETCHERS
+  const loadAdminOverview = async (userId: string) => {
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/overview', {
+        headers: { 'x-user-id': userId },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminStats(data.stats);
+      }
+    } catch (err) {
+      console.error('Admin overview load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const loadAdminUsers = async (searchQuery: string = '') => {
+    if (!user) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch(`/api/admin/users?search=${encodeURIComponent(searchQuery)}`, {
+        headers: { 'x-user-id': user.id },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminUsers(data.users || []);
+      }
+    } catch (err) {
+      console.error('Admin users load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const loadAdminStickers = async () => {
+    if (!user) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/stickers', {
+        headers: { 'x-user-id': user.id },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminStickers(data.stickers || []);
+      }
+    } catch (err) {
+      console.error('Admin stickers load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const loadAdminOrders = async () => {
+    if (!user) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/orders', {
+        headers: { 'x-user-id': user.id },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminOrders(data.orders || []);
+      }
+    } catch (err) {
+      console.error('Admin orders load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const loadAdminSubscriptions = async () => {
+    if (!user) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/subscriptions', {
+        headers: { 'x-user-id': user.id },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminSubscriptions(data.subscriptions || []);
+      }
+    } catch (err) {
+      console.error('Admin subscriptions load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  // ADMIN ACTIONS
+  const handleGenerateStickersSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/stickers/generate', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': user.id 
+        },
+        body: JSON.stringify({ userId: user.id, quantity: generateStickersQty })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setGeneratedPinsList(data.pins || []);
+        showToast(`${data.count || generateStickersQty} pelekat baharu berjaya dijana!`, 'success');
+        await loadAdminStickers();
+      } else {
+        showToast(data.error || 'Gagal menjana pelekat.', 'error');
+      }
+    } catch (err) {
+      showToast('Ralat semasa menjana pelekat.', 'error');
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': user.id 
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus as any } : o));
+        showToast('Status pesanan berjaya dikemas kini!', 'success');
+      } else {
+        showToast(data.error || 'Gagal mengemas kini pesanan.', 'error');
+      }
+    } catch (err) {
+      showToast('Ralat kemaskini pesanan.', 'error');
+    }
+  };
+
+  const handleUpdateSubStatus = async (targetUserId: string, newStatus: string) => {
+    if (!user) return;
+    try {
+      const res = await fetch(`/api/admin/subscriptions/${targetUserId}/status`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': user.id 
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminSubscriptions(prev => prev.map(s => s.user_id === targetUserId ? { ...s, status: newStatus as any } : s));
+        showToast('Status langganan dikemas kini!', 'success');
+      } else {
+        showToast(data.error || 'Gagal mengemas kini langganan.', 'error');
+      }
+    } catch (err) {
+      showToast('Ralat kemaskini langganan.', 'error');
+    }
+  };
+
+  const handleToggleAdminFlag = async (targetUserId: string, currentFlag: boolean) => {
+    if (!user) return;
+    const newFlag = !currentFlag;
+    try {
+      const res = await fetch(`/api/admin/users/${targetUserId}/admin-flag`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': user.id 
+        },
+        body: JSON.stringify({ isAdmin: newFlag })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, is_admin: newFlag } : u));
+        showToast(`Status admin pengguna dikemas kini! (${newFlag ? 'ADMIN' : 'USER'})`, 'success');
+      } else {
+        showToast(data.error || 'Gagal mengemas kini peranan admin.', 'error');
+      }
+    } catch (err) {
+      showToast('Ralat kemaskini peranan admin.', 'error');
+    }
+  };
+
+  const downloadPinsCSV = () => {
+    if (!generatedPinsList) return;
+    const csvContent = "data:text/csv;charset=utf-8,PIN\n" + generatedPinsList.join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `Jaga_Sticker_PINs_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // Load public profile when scanned
@@ -431,32 +695,6 @@ export default function App() {
     }
   };
 
-  // PIECE 5: Handle Mock OTP Phone Verification
-  const handleVerifyPhoneSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    setIsVerifyingPhone(true);
-    try {
-      const res = await fetch('/api/subscription/verify-phone', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.id, phone: user.phone || regPhone, otpCode: otpInput })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSubscription(prev => prev ? { ...prev, phone_verified: true } : null);
-        setShowOtpModal(false);
-        showToast('Nombor telefon anda berjaya disahkan!', 'success');
-      } else {
-        showToast(data.error || 'Pengesahan gagal.', 'error');
-      }
-    } catch (err) {
-      showToast('Ralat pengesahan OTP.', 'error');
-    } finally {
-      setIsVerifyingPhone(false);
-    }
-  };
-
   // Authentication: Register
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -509,12 +747,19 @@ export default function App() {
       await loadUserData(loggedInUser.id);
       showToast('Selamat kembali / Welcome back!', 'success');
 
-      const pendingPin = localStorage.getItem('pending_activation_pin');
-      if (pendingPin) {
-        setPinInput(pendingPin);
-        setPage('activate');
+      // Check admin status server-side
+      const isAdminUser = await checkAdminAccessServer(loggedInUser.id);
+      if (isAdminUser) {
+        setPage('admin-dashboard');
+        await loadAdminOverview(loggedInUser.id);
       } else {
-        setPage('dashboard');
+        const pendingPin = localStorage.getItem('pending_activation_pin');
+        if (pendingPin) {
+          setPinInput(pendingPin);
+          setPage('activate');
+        } else {
+          setPage('dashboard');
+        }
       }
     }
   };
@@ -672,9 +917,11 @@ export default function App() {
                 onClick={() => setPage('home')}
                 className="flex items-center gap-3 group focus:outline-none"
               >
-                <div className="w-9 h-9 bg-[#FF2A2A] text-white font-black flex items-center justify-center text-xl rounded-xl shadow-lg neon-red-glow group-hover:scale-105 transition-transform duration-300">
-                  J
-                </div>
+                <img 
+                  src="/logo.png" 
+                  alt="Jaga.my Logo" 
+                  className="h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.4)]"
+                />
                 <span className="font-display font-extrabold text-xl tracking-tighter text-white">
                   JAGA<span className="text-[#FF2A2A]">.MY</span>
                 </span>
@@ -715,6 +962,20 @@ export default function App() {
                     <Tag size={14} />
                     <span>Aktifkan PIN</span>
                   </button>
+
+                  {/* ADMIN PANEL LINK (Visible if is_admin is true) */}
+                  {user?.is_admin && (
+                    <button 
+                      onClick={async () => {
+                        setPage('admin-dashboard');
+                        await loadAdminOverview(user.id);
+                      }}
+                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page.startsWith('admin') ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
+                    >
+                      <Shield size={14} />
+                      <span>Panel Admin</span>
+                    </button>
+                  )}
 
                   {user ? (
                     <>
@@ -806,6 +1067,19 @@ export default function App() {
                     <Tag size={16} /> Aktifkan PIN Pelekat
                   </button>
                   
+                  {user?.is_admin && (
+                    <button 
+                      onClick={async () => {
+                        setPage('admin-dashboard');
+                        setMobileMenuOpen(false);
+                        await loadAdminOverview(user.id);
+                      }}
+                      className="block w-full text-left py-2 text-amber-400 font-black text-sm flex items-center gap-2"
+                    >
+                      <Shield size={16} /> Panel Admin
+                    </button>
+                  )}
+
                   {user ? (
                     <>
                       <button 
@@ -873,9 +1147,11 @@ export default function App() {
                 <div className="w-full lg:w-[54%] liquid-glass-strong rounded-[2.5rem] p-8 lg:p-12 flex flex-col justify-between space-y-8 glass-border-gradient">
                   <div className="space-y-6">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-[#FF2A2A] flex items-center justify-center font-bold text-xl rounded-xl text-white shadow-lg neon-red-glow">
-                        J
-                      </div>
+                      <img 
+                        src="/logo.png" 
+                        alt="Jaga.my Logo" 
+                        className="h-10 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
+                      />
                       <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">.MY</span></span>
                     </div>
 
@@ -1169,6 +1445,526 @@ export default function App() {
             </div>
           )}
 
+          {/* INTERNAL ADMIN PANEL PAGES */}
+          {page.startsWith('admin') && user?.is_admin && (
+            <div className="space-y-8 py-4">
+              
+              {/* Admin Header & Nav Tabs */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <span className="bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-3 py-1 rounded-full shadow-md">
+                      INTERNAL ADMIN
+                    </span>
+                    <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Panel Kawalan Jaga</h1>
+                  </div>
+                  <p className="text-xs text-white/60 mt-1">Pengurusan Pengguna, Pelekat QR, Pesanan, & Langganan.</p>
+                </div>
+
+                <button 
+                  onClick={async () => {
+                    if (user) {
+                      if (page === 'admin-dashboard') await loadAdminOverview(user.id);
+                      else if (page === 'admin-users') await loadAdminUsers(adminUserSearch);
+                      else if (page === 'admin-stickers') await loadAdminStickers();
+                      else if (page === 'admin-orders') await loadAdminOrders();
+                      else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
+                    }
+                  }}
+                  disabled={isAdminLoading}
+                  className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
+                >
+                  <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
+                  <span>Segarkan Data</span>
+                </button>
+              </div>
+
+              {/* Admin Navigation Pill Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-white/10">
+                <button 
+                  onClick={async () => { setPage('admin-dashboard'); if (user) await loadAdminOverview(user.id); }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-dashboard' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Activity size={16} /> Ringkasan (Overview)
+                </button>
+                <button 
+                  onClick={async () => { setPage('admin-users'); await loadAdminUsers(); }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-users' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Users size={16} /> Pengguna
+                </button>
+                <button 
+                  onClick={async () => { setPage('admin-stickers'); await loadAdminStickers(); }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-stickers' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Tag size={16} /> Pelekat QR
+                </button>
+                <button 
+                  onClick={async () => { setPage('admin-orders'); await loadAdminOrders(); }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-orders' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <PackageCheck size={16} /> Pesanan Kedai
+                </button>
+                <button 
+                  onClick={async () => { setPage('admin-subscriptions'); await loadAdminSubscriptions(); }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-subscriptions' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <CreditCard size={16} /> Langganan
+                </button>
+              </div>
+
+              {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
+              {page === 'admin-dashboard' && adminStats && (
+                <div className="space-y-8">
+                  
+                  {/* Top Key Metric Stat Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                      <span className="text-[11px] font-mono text-white/50 font-bold uppercase">PENGGUNA BERDAFTAR</span>
+                      <h3 className="text-4xl font-black text-white">{adminStats.totalUsers}</h3>
+                      <p className="text-xs text-emerald-400 font-semibold">{adminStats.totalProfiles} Profil Medikal Aktif</p>
+                    </div>
+
+                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                      <span className="text-[11px] font-mono text-amber-400 font-bold uppercase">PELEKAT QR</span>
+                      <h3 className="text-4xl font-black text-amber-400">{adminStats.stickers.total}</h3>
+                      <p className="text-xs text-white/60">
+                        <span className="text-emerald-400 font-bold">{adminStats.stickers.activated} Aktif</span> • {adminStats.stickers.unclaimed} Belum Dituntut
+                      </p>
+                    </div>
+
+                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                      <span className="text-[11px] font-mono text-blue-400 font-bold uppercase">PESANAN KEDAI</span>
+                      <h3 className="text-4xl font-black text-blue-400">{adminStats.orders.total}</h3>
+                      <p className="text-xs text-white/60">
+                        {adminStats.orders.paid} Dibayar • {adminStats.orders.shipped} Dihantar
+                      </p>
+                    </div>
+
+                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                      <span className="text-[11px] font-mono text-[#FF2A2A] font-bold uppercase">IMBASAN (7 HARI TERAKHIR)</span>
+                      <h3 className="text-4xl font-black text-[#FF2A2A]">{adminStats.scansLast7Days}</h3>
+                      <p className="text-xs text-white/60">{adminStats.subscriptions.active} Langganan Aktif</p>
+                    </div>
+                  </div>
+
+                  {/* Secondary Summary Breakdown Split */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    
+                    {/* Orders Status Breakdown */}
+                    <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                      <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        <PackageCheck size={18} className="text-amber-400" />
+                        <span>Status Pesanan Kedai</span>
+                      </h3>
+
+                      <div className="grid grid-cols-2 gap-4 text-xs">
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">PENDING</span>
+                          <span className="text-2xl font-black text-amber-400">{adminStats.orders.pending}</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">DIBAYAR (PAID)</span>
+                          <span className="text-2xl font-black text-emerald-400">{adminStats.orders.paid}</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">DIHANTAR (SHIPPED)</span>
+                          <span className="text-2xl font-black text-blue-400">{adminStats.orders.shipped}</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">SELSEAI (DELIVERED)</span>
+                          <span className="text-2xl font-black text-purple-400">{adminStats.orders.delivered}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Subscriptions Status Breakdown */}
+                    <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                      <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        <CreditCard size={18} className="text-emerald-400" />
+                        <span>Status Langganan Jaga Protection</span>
+                      </h3>
+
+                      <div className="grid grid-cols-3 gap-4 text-xs">
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">AKTIF</span>
+                          <span className="text-2xl font-black text-emerald-400">{adminStats.subscriptions.active}</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">PAST DUE</span>
+                          <span className="text-2xl font-black text-amber-400">{adminStats.subscriptions.past_due}</span>
+                        </div>
+                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                          <span className="text-white/50 text-[10px] block">BATAL</span>
+                          <span className="text-2xl font-black text-red-400">{adminStats.subscriptions.cancelled}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                  </div>
+
+                </div>
+              )}
+
+              {/* ADMIN PAGE 2: USERS MANAGEMENT TABLE */}
+              {page === 'admin-users' && (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="relative w-full sm:w-80">
+                      <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
+                      <input 
+                        type="text" 
+                        value={adminUserSearch}
+                        onChange={(e) => {
+                          setAdminUserSearch(e.target.value);
+                          loadAdminUsers(e.target.value);
+                        }}
+                        placeholder="Cari emel, nama atau telefon..."
+                        className="w-full bg-white/10 border border-white/20 rounded-2xl pl-11 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <span className="text-xs text-white/50">{adminUsers.length} Pengguna Dijumpai</span>
+                  </div>
+
+                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs text-white">
+                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                          <tr>
+                            <th className="py-4 px-6">Nama & Emel</th>
+                            <th className="py-4 px-6">Telefon</th>
+                            <th className="py-4 px-6">Tarikh Daftar</th>
+                            <th className="py-4 px-6">Langganan</th>
+                            <th className="py-4 px-6">Status Admin</th>
+                            <th className="py-4 px-6 text-right">Tindakan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {adminUsers.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="py-8 text-center text-white/40">Tiada pengguna dijumpai.</td>
+                            </tr>
+                          ) : (
+                            adminUsers.map((u) => (
+                              <tr key={u.id} className="hover:bg-white/5 transition">
+                                <td className="py-4 px-6">
+                                  <span className="font-bold text-white block">{u.full_name || '-'}</span>
+                                  <span className="text-white/50 text-[11px] font-mono">{u.email}</span>
+                                </td>
+                                <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6">
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${u.subscription?.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+                                    {u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS'}
+                                  </span>
+                                </td>
+                                <td className="py-4 px-6">
+                                  <button 
+                                    onClick={() => handleToggleAdminFlag(u.id, !!u.is_admin)}
+                                    className={`px-3 py-1 rounded-full text-[10px] font-bold border transition ${u.is_admin ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/60 border-white/10 hover:bg-white/10'}`}
+                                  >
+                                    {u.is_admin ? '✓ ADMIN' : 'USER'}
+                                  </button>
+                                </td>
+                                <td className="py-4 px-6 text-right">
+                                  <button 
+                                    onClick={() => setSelectedAdminUserModal(u)}
+                                    className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
+                                  >
+                                    Butiran
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* USER DETAIL MODAL (Read-Only) */}
+              {selectedAdminUserModal && (
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-lg w-full space-y-6 border border-white/20 shadow-2xl max-h-[85vh] overflow-y-auto">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                      <div>
+                        <h3 className="text-lg font-bold text-white">{selectedAdminUserModal.full_name}</h3>
+                        <p className="text-xs text-white/50 font-mono">{selectedAdminUserModal.email}</p>
+                      </div>
+                      <button onClick={() => setSelectedAdminUserModal(null)} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    {/* Profile Information */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">Profil Medikal Kecemasan</h4>
+                      {selectedAdminUserModal.profile ? (
+                        <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
+                          <p><span className="text-white/50">Jenis Darah:</span> <strong className="text-base text-[#FF2A2A]">{selectedAdminUserModal.profile.blood_type}</strong></p>
+                          <p><span className="text-white/50">Alahan Ubat:</span> <strong className="text-white">{selectedAdminUserModal.profile.allergies || 'Tiada'}</strong></p>
+                          <p><span className="text-white/50">Penyakit Kronik:</span> <strong className="text-white">{selectedAdminUserModal.profile.conditions || 'Tiada'}</strong></p>
+                          <p><span className="text-white/50">Penderma Organ:</span> <strong className="text-emerald-400">{selectedAdminUserModal.profile.organ_donor ? 'YA' : 'TIDAK'}</strong></p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-white/40">Pengguna belum melengkapkan profil medikal.</p>
+                      )}
+                    </div>
+
+                    {/* Linked Stickers */}
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">Pelekat QR Terhubung</h4>
+                      {selectedAdminUserModal.stickers?.length > 0 ? (
+                        <div className="space-y-2">
+                          {selectedAdminUserModal.stickers.map((st: any) => (
+                            <div key={st.id} className="bg-black/30 p-3 rounded-xl flex items-center justify-between border border-white/10 text-xs">
+                              <span className="font-mono font-bold text-amber-300">{st.pin}</span>
+                              <span className="text-[10px] text-emerald-400 font-bold uppercase">{st.status}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-white/40">Tiada pelekat QR dihubungkan lagi.</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ADMIN PAGE 3: STICKERS MANAGEMENT */}
+              {page === 'admin-stickers' && (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2">
+                      {(['all', 'unclaimed', 'activated', 'disabled'] as const).map(f => (
+                        <button 
+                          key={f}
+                          onClick={() => setStickerFilter(f)}
+                          className={`px-4 py-2 rounded-2xl text-xs font-bold border transition uppercase ${stickerFilter === f ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'}`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button 
+                      onClick={() => setShowGenerateStickersModal(true)}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-3 rounded-2xl shadow-lg flex items-center gap-2 transition"
+                    >
+                      <PlusCircle size={16} />
+                      <span>Jana Pelekat Baharu (Manual/Offline)</span>
+                    </button>
+                  </div>
+
+                  {/* Stickers Table */}
+                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs text-white">
+                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                          <tr>
+                            <th className="py-4 px-6">PIN Pelekat</th>
+                            <th className="py-4 px-6">Status</th>
+                            <th className="py-4 px-6">Profil Link</th>
+                            <th className="py-4 px-6">Pesanan Link</th>
+                            <th className="py-4 px-6">Tarikh Dicipta</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {adminStickers
+                            .filter(s => stickerFilter === 'all' || s.status === stickerFilter)
+                            .map(s => (
+                              <tr key={s.id} className="hover:bg-white/5 transition">
+                                <td className="py-4 px-6 font-mono font-bold text-amber-300 text-sm">{s.pin}</td>
+                                <td className="py-4 px-6">
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'activated' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : s.status === 'unclaimed' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                                    {s.status}
+                                  </span>
+                                </td>
+                                <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.profile_id || '-'}</td>
+                                <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.order_id || '-'}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString('ms-MY')}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* GENERATE STICKERS MODAL */}
+              {showGenerateStickersModal && (
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-6 border border-white/20 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                      <h3 className="text-lg font-bold text-white">Jana Pelekat QR Baharu</h3>
+                      <button onClick={() => { setShowGenerateStickersModal(false); setGeneratedPinsList(null); }} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    {!generatedPinsList ? (
+                      <form onSubmit={handleGenerateStickersSubmit} className="space-y-4">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-mono text-white/80 font-bold uppercase">Kuantiti Pelekat (1 - 500)</label>
+                          <input 
+                            type="number" 
+                            min={1} 
+                            max={500}
+                            value={generateStickersQty}
+                            onChange={(e) => setGenerateStickersQty(parseInt(e.target.value, 10) || 1)}
+                            className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-white text-lg font-bold"
+                            required
+                          />
+                        </div>
+                        <button 
+                          type="submit"
+                          disabled={isAdminLoading}
+                          className="w-full bg-amber-500 text-slate-950 font-black text-xs py-4 rounded-2xl shadow-lg hover:bg-amber-400 transition"
+                        >
+                          {isAdminLoading ? 'Menjana...' : `Jana ${generateStickersQty} Pelekat UNCLAIMED`}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-xs space-y-2">
+                          <p className="font-bold text-emerald-400">✓ {generatedPinsList.length} PIN Pelekat Berjaya Dijana!</p>
+                          <div className="max-h-40 overflow-y-auto font-mono text-white/80 space-y-1 p-2 bg-black/40 rounded-xl">
+                            {generatedPinsList.map((p, idx) => <div key={idx}>{p}</div>)}
+                          </div>
+                        </div>
+
+                        <div className="flex gap-3">
+                          <button 
+                            onClick={downloadPinsCSV}
+                            className="w-full bg-emerald-500 text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2"
+                          >
+                            <Download size={16} /> Muat Turun CSV
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ADMIN PAGE 4: ORDERS MANAGEMENT TABLE */}
+              {page === 'admin-orders' && (
+                <div className="space-y-6">
+                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs text-white">
+                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                          <tr>
+                            <th className="py-4 px-6">ID & Pelanggan</th>
+                            <th className="py-4 px-6">Kuantiti</th>
+                            <th className="py-4 px-6">Jumlah (RM)</th>
+                            <th className="py-4 px-6">Saluran</th>
+                            <th className="py-4 px-6">Status Pesanan</th>
+                            <th className="py-4 px-6">Tarikh</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {adminOrders.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="py-8 text-center text-white/40">Tiada pesanan dijumpai.</td>
+                            </tr>
+                          ) : (
+                            adminOrders.map(o => (
+                              <tr key={o.id} className="hover:bg-white/5 transition">
+                                <td className="py-4 px-6">
+                                  <span className="font-bold text-white block">{o.users?.full_name || '-'}</span>
+                                  <span className="text-white/50 text-[11px] font-mono">{o.users?.email || o.user_id}</span>
+                                </td>
+                                <td className="py-4 px-6 font-bold">{o.quantity} keping</td>
+                                <td className="py-4 px-6 font-mono font-bold text-amber-400">RM {Number(o.total_price).toFixed(2)}</td>
+                                <td className="py-4 px-6 text-white/60 font-mono">{o.channel}</td>
+                                <td className="py-4 px-6">
+                                  <select 
+                                    value={o.status}
+                                    onChange={(e) => handleUpdateOrderStatus(o.id, e.target.value)}
+                                    className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
+                                  >
+                                    {['pending', 'paid', 'shipped', 'delivered', 'cancelled'].map(st => (
+                                      <option key={st} value={st}>{st}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="py-4 px-6 text-white/60">{new Date(o.created_at).toLocaleDateString('ms-MY')}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ADMIN PAGE 5: SUBSCRIPTIONS MANAGEMENT TABLE */}
+              {page === 'admin-subscriptions' && (
+                <div className="space-y-6">
+                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs text-white">
+                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                          <tr>
+                            <th className="py-4 px-6">Pengguna</th>
+                            <th className="py-4 px-6">Status Langganan</th>
+                            <th className="py-4 px-6">No. Phone Status</th>
+                            <th className="py-4 px-6">Billing Berikutnya</th>
+                            <th className="py-4 px-6 text-right">Tukar Status Manual</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {adminSubscriptions.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-white/40">Tiada langganan dijumpai.</td>
+                            </tr>
+                          ) : (
+                            adminSubscriptions.map(s => (
+                              <tr key={s.id} className="hover:bg-white/5 transition">
+                                <td className="py-4 px-6">
+                                  <span className="font-bold text-white block">{s.users?.full_name || '-'}</span>
+                                  <span className="text-white/50 text-[11px] font-mono">{s.users?.email || s.user_id}</span>
+                                </td>
+                                <td className="py-4 px-6">
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                                    {s.status}
+                                  </span>
+                                </td>
+                                <td className="py-4 px-6">
+                                  <span className={`text-[11px] font-semibold ${s.phone_verified ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                    {s.phone_verified ? '✓ Disahkan' : 'Belum Disahkan'}
+                                  </span>
+                                </td>
+                                <td className="py-4 px-6 text-white/60">{new Date(s.current_period_end).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6 text-right">
+                                  <select 
+                                    value={s.status}
+                                    onChange={(e) => handleUpdateSubStatus(s.user_id, e.target.value)}
+                                    className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
+                                  >
+                                    {['active', 'past_due', 'cancelled'].map(st => (
+                                      <option key={st} value={st}>{st}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            </div>
+          )}
+
           {/* PIECE 1: PIN ACTIVATION PAGE */}
           {page === 'activate' && (
             <div className="max-w-md mx-auto py-8 space-y-6">
@@ -1315,6 +2111,11 @@ export default function App() {
             <div className="max-w-md mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
+                  <img 
+                    src="/logo.png" 
+                    alt="Jaga.my Logo" 
+                    className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
+                  />
                   <h2 className="text-2xl font-black text-white">{t.login}</h2>
                   <p className="text-xs text-white/60">Log masuk ke akaun Jaga anda</p>
                 </div>
@@ -1364,6 +2165,11 @@ export default function App() {
             <div className="max-w-md mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
+                  <img 
+                    src="/logo.png" 
+                    alt="Jaga.my Logo" 
+                    className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
+                  />
                   <h2 className="text-2xl font-black text-white">{t.register}</h2>
                   <p className="text-xs text-white/60">Daftar untuk dapatkan Tag QR Kecemasan anda</p>
                 </div>
@@ -1470,75 +2276,23 @@ export default function App() {
                 </div>
               </div>
 
-              {/* PIECE 5: SUBSCRIPTION & VERIFICATION CARD */}
+              {/* PIECE 5: SUBSCRIPTION CARD */}
               <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
                     <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/30">
                       PELAN PERLINDUNGAN JAGA
                     </span>
-                    {subscription?.phone_verified ? (
-                      <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                        <CheckCircle size={14} /> No. Phone Disahkan
-                      </span>
-                    ) : (
-                      <span className="text-xs text-amber-300 font-semibold flex items-center gap-1">
-                        <AlertTriangle size={14} /> No. Phone Belum Disahkan
-                      </span>
-                    )}
+                    <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                      <CheckCircle size={14} /> Aktif 24/7
+                    </span>
                   </div>
                   <h3 className="text-xl font-bold text-white">RM 3.99 / bulan</h3>
                   <p className="text-xs text-white/60">
                     Billing berikutnya: {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString('ms-MY') : '30 Hari'}
                   </p>
                 </div>
-
-                {!subscription?.phone_verified && (
-                  <button 
-                    onClick={() => setShowOtpModal(true)}
-                    className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-5 py-3 rounded-2xl shadow-lg transition flex items-center gap-2"
-                  >
-                    <Smartphone size={16} />
-                    <span>Sahkan Nombor Telefon</span>
-                  </button>
-                )}
               </div>
-
-              {/* OTP MODAL */}
-              {showOtpModal && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-sm w-full space-y-4 border border-white/20 shadow-2xl">
-                    <h3 className="text-lg font-bold text-white">Pengesahan Nombor Telefon</h3>
-                    <p className="text-xs text-white/70">Masukkan kod OTP 6-digit yang dihantar ke telefon anda (Demo: 123456).</p>
-                    <form onSubmit={handleVerifyPhoneSubmit} className="space-y-4">
-                      <input 
-                        type="text" 
-                        value={otpInput}
-                        onChange={(e) => setOtpInput(e.target.value)}
-                        placeholder="123456"
-                        className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-center text-lg font-mono text-white tracking-widest"
-                        required
-                      />
-                      <div className="flex gap-2">
-                        <button 
-                          type="button" 
-                          onClick={() => setShowOtpModal(false)}
-                          className="w-1/2 py-2.5 liquid-glass rounded-xl text-xs font-bold text-white/80"
-                        >
-                          Batal
-                        </button>
-                        <button 
-                          type="submit" 
-                          disabled={isVerifyingPhone}
-                          className="w-1/2 py-2.5 bg-emerald-500 text-white rounded-xl text-xs font-bold"
-                        >
-                          {isVerifyingPhone ? 'Memproses...' : 'Sahkan'}
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-              )}
 
               {/* Main Dashboard Cards Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -1972,11 +2726,11 @@ export default function App() {
         {page !== 'emergency' && (
           <footer className="liquid-glass border-t border-white/10 py-8 mt-16 text-center text-xs text-white/50 font-medium">
             <div className="max-w-7xl mx-auto px-4 space-y-3">
-              <p className="text-white font-display font-extrabold text-sm tracking-tight flex items-center justify-center gap-2">
-                <span className="bg-[#FF2A2A] text-white px-2 py-0.5 rounded text-xs font-black">J</span>
-                JAGA MALAYSIA
-              </p>
-              <p>Copyright © 2026 Jaga.my — Emergency Medical Identity & Contact Tags for Motorcyclists. Made in Malaysia.</p>
+              <div className="flex items-center justify-center gap-2">
+                <img src="/logo.png" alt="Jaga.my" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
+                <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGA MALAYSIA</span>
+              </div>
+              <p>Copyright © 2026 Jaga.my - Emergency Medical Identity & Contact Tags for Motorcyclists. Made in Malaysia.</p>
             </div>
           </footer>
         )}

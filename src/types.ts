@@ -3,6 +3,7 @@ export interface User {
   full_name: string;
   phone: string;
   email: string;
+  is_admin?: boolean;
   created_at: string;
 }
 
@@ -35,7 +36,55 @@ export interface Scan {
   scanned_at: string;
   ip_address: string;
   user_agent: string;
+  latitude?: number;
+  longitude?: number;
+  location_shared?: boolean;
+  email_sent?: boolean;
   sms_sent: boolean;
+}
+
+export interface Sticker {
+  id: string;
+  pin: string;
+  status: 'unclaimed' | 'activated' | 'disabled';
+  profile_id?: string;
+  order_id?: string;
+  activated_at?: string;
+  created_at: string;
+}
+
+export interface Order {
+  id: string;
+  user_id: string;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+  status: 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
+  shipping_address: string;
+  channel: string;
+  created_at: string;
+  updated_at: string;
+  users?: { full_name: string; email: string; phone: string };
+}
+
+export interface Subscription {
+  id: string;
+  user_id: string;
+  status: 'active' | 'past_due' | 'cancelled';
+  current_period_end: string;
+  phone_verified?: boolean;
+  created_at: string;
+  updated_at: string;
+  users?: { full_name: string; email: string; phone: string };
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  totalProfiles: number;
+  stickers: { total: number; unclaimed: number; activated: number; disabled: number };
+  orders: { total: number; pending: number; paid: number; shipped: number; delivered: number; cancelled: number };
+  subscriptions: { total: number; active: number; past_due: number; cancelled: number };
+  scansLast7Days: number;
 }
 
 export interface LocalStorageState {
