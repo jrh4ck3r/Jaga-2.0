@@ -46,7 +46,10 @@ import {
   Settings,
   Eye,
   Filter,
-  RefreshCw
+  RefreshCw,
+  Power,
+  ShieldOff,
+  ShieldCheck
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
@@ -54,7 +57,10 @@ import { getT, Language } from './lib/translations';
 import { User, Profile, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
 
 export default function App() {
-  const [lang, setLang] = useState<Language>('bm');
+  const [lang, setLang] = useState<Language>(() => {
+    const saved = localStorage.getItem('jaga_lang');
+    return (saved === 'en' || saved === 'bm') ? saved : 'bm';
+  });
   const [page, setPage] = useState<
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions'
@@ -66,6 +72,8 @@ export default function App() {
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [scans, setScans] = useState<Scan[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [showDeactivateModal, setShowDeactivateModal] = useState<boolean>(false);
+  const [isTogglingProfileStatus, setIsTogglingProfileStatus] = useState<boolean>(false);
   
   // Forms & Temp States
   const [loginEmail, setLoginEmail] = useState('');
@@ -414,13 +422,13 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setGeneratedPinsList(data.pins || []);
-        showToast(`${data.count || generateStickersQty} pelekat baharu berjaya dijana!`, 'success');
+        showToast(t.toastPinsGenerated, 'success');
         await loadAdminStickers();
       } else {
-        showToast(data.error || 'Gagal menjana pelekat.', 'error');
+        showToast(data.error || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
-      showToast('Ralat semasa menjana pelekat.', 'error');
+      showToast(t.toastErrorGeneric, 'error');
     } finally {
       setIsAdminLoading(false);
     }
@@ -440,12 +448,12 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setAdminOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus as any } : o));
-        showToast('Status pesanan berjaya dikemas kini!', 'success');
+        showToast(lang === 'bm' ? 'Status pesanan berjaya dikemas kini!' : 'Order status updated successfully!', 'success');
       } else {
-        showToast(data.error || 'Gagal mengemas kini pesanan.', 'error');
+        showToast(data.error || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
-      showToast('Ralat kemaskini pesanan.', 'error');
+      showToast(t.toastErrorGeneric, 'error');
     }
   };
 
@@ -463,12 +471,12 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setAdminSubscriptions(prev => prev.map(s => s.user_id === targetUserId ? { ...s, status: newStatus as any } : s));
-        showToast('Status langganan dikemas kini!', 'success');
+        showToast(lang === 'bm' ? 'Status langganan dikemas kini!' : 'Subscription status updated successfully!', 'success');
       } else {
-        showToast(data.error || 'Gagal mengemas kini langganan.', 'error');
+        showToast(data.error || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
-      showToast('Ralat kemaskini langganan.', 'error');
+      showToast(t.toastErrorGeneric, 'error');
     }
   };
 
@@ -487,12 +495,12 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setAdminUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, is_admin: newFlag } : u));
-        showToast(`Status admin pengguna dikemas kini! (${newFlag ? 'ADMIN' : 'USER'})`, 'success');
+        showToast(lang === 'bm' ? `Status pentadbir pengguna dikemas kini! (${newFlag ? 'ADMIN' : 'USER'})` : `User admin role updated! (${newFlag ? 'ADMIN' : 'USER'})`, 'success');
       } else {
-        showToast(data.error || 'Gagal mengemas kini peranan admin.', 'error');
+        showToast(data.error || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
-      showToast('Ralat kemaskini peranan admin.', 'error');
+      showToast(t.toastErrorGeneric, 'error');
     }
   };
 
@@ -510,7 +518,7 @@ export default function App() {
 
   // Load public profile when scanned
   const loadPublicProfile = async (profileId: string) => {
-    setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: 'Dimuatkan...' });
+    setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Dimuatkan...' : 'Loading...' });
     
     try {
       let targetProfile: Profile | null = null;
@@ -546,8 +554,8 @@ export default function App() {
 
       if (!targetProfile) {
         setViewingProfile(null);
-        setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: 'Profil kecemasan tidak dijumpai.' });
-        showToast('Profil kecemasan tidak dijumpai.', 'error');
+        setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Profil kecemasan tidak dijumpai.' : 'Emergency profile not found.' });
+        showToast(lang === 'bm' ? 'Profil kecemasan tidak dijumpai.' : 'Emergency profile not found.', 'error');
         return;
       }
 
@@ -562,7 +570,7 @@ export default function App() {
       await dispatchScanLog(targetProfile.id, null, false);
     } catch (err) {
       console.error('Error loading public emergency profile:', err);
-      setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: 'Maklumat profil dimuatkan.' });
+      setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Maklumat profil dimuatkan.' : 'Profile data loaded.' });
     }
   };
 
@@ -596,8 +604,8 @@ export default function App() {
           success: true,
           cooldown: !!data.cooldownActive,
           message: data.cooldownActive 
-            ? 'Imbasan dirakam. (Tempoh bertenang 30 minit aktif)' 
-            : 'Imbasan profil dirakam & maklumat perubatan dimuatkan.'
+            ? (lang === 'bm' ? 'Imbasan dirakam. (Tempoh bertenang 30 minit aktif)' : 'Scan recorded. (30-minute cooldown active)') 
+            : (lang === 'bm' ? 'Imbasan profil dirakam & maklumat perubatan dimuatkan.' : 'Profile scan recorded & medical details loaded.')
         });
       }
     } catch (err) {
@@ -614,7 +622,7 @@ export default function App() {
           const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setUserCoords(coords);
           dispatchScanLog(viewingProfile.id, coords, true);
-          showToast('Lokasi GPS dikongsi bersama responder.', 'success');
+          showToast(t.locationSharedThanks, 'success');
         },
         (err) => {
           console.warn('Geolocation error:', err);
@@ -637,7 +645,7 @@ export default function App() {
     e.preventDefault();
     const cleanPin = pinInput.trim().toUpperCase();
     if (!cleanPin) {
-      showToast('Sila masukkan PIN pelekat.', 'error');
+      showToast(t.toastFillRequired, 'error');
       return;
     }
 
@@ -663,19 +671,19 @@ export default function App() {
       if (data) {
         if (data.requireAuth) {
           localStorage.setItem('pending_activation_pin', cleanPin);
-          showToast(data.error || 'Sila log masuk untuk mengaktifkan pelekat ini.', 'error');
+          showToast(lang === 'bm' ? 'Sila log masuk untuk mengaktifkan pelekat ini.' : 'Please log in to activate this sticker.', 'error');
           setPage('login');
           return;
         } else if (data.success) {
           localStorage.removeItem('pending_activation_pin');
-          showToast(data.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+          showToast(t.toastActivateSuccess, 'success');
           if (user) {
             await loadUserData(user.id);
           }
           setPage('dashboard');
           return;
         } else {
-          showToast(data.error || 'Gagal mengaktifkan pelekat.', 'error');
+          showToast(data.error || t.toastErrorGeneric, 'error');
           return;
         }
       }
@@ -685,17 +693,17 @@ export default function App() {
         const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
         if (rpcRes.success) {
           localStorage.removeItem('pending_activation_pin');
-          showToast(rpcRes.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+          showToast(t.toastActivateSuccess, 'success');
           await loadUserData(user.id);
           setPage('dashboard');
           return;
         } else {
-          showToast(rpcRes.error || 'Gagal mengaktifkan pelekat.', 'error');
+          showToast(rpcRes.error || t.toastErrorGeneric, 'error');
           return;
         }
       } else {
         localStorage.setItem('pending_activation_pin', cleanPin);
-        showToast('Sila log masuk untuk mengaktifkan pelekat ini.', 'error');
+        showToast(lang === 'bm' ? 'Sila log masuk untuk mengaktifkan pelekat ini.' : 'Please log in to activate this sticker.', 'error');
         setPage('login');
         return;
       }
@@ -706,19 +714,19 @@ export default function App() {
           const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
           if (rpcRes.success) {
             localStorage.removeItem('pending_activation_pin');
-            showToast(rpcRes.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+            showToast(t.toastActivateSuccess, 'success');
             await loadUserData(user.id);
             setPage('dashboard');
             return;
           } else {
-            showToast(rpcRes.error || 'Gagal mengaktifkan pelekat.', 'error');
+            showToast(rpcRes.error || t.toastErrorGeneric, 'error');
             return;
           }
         } catch {
-          showToast('Ralat sambungan semasa pengaktifan. Sila pastikan sambungan internet stabil.', 'error');
+          showToast(t.toastErrorGeneric, 'error');
         }
       } else {
-        showToast('Ralat sambungan semasa pengaktifan.', 'error');
+        showToast(t.toastErrorGeneric, 'error');
       }
     } finally {
       setIsActivating(false);
@@ -729,7 +737,7 @@ export default function App() {
   const handleShopCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      showToast('Sila log masuk terlebih dahulu untuk membuat pesanan.', 'error');
+      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu untuk membuat pesanan.' : 'Please log in first to place an order.', 'error');
       setPage('login');
       return;
     }
@@ -750,12 +758,12 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setPurchasedStickers(data.stickers || []);
-        showToast('Pesanan berjaya dibuat!', 'success');
+        showToast(t.toastOrderSuccess, 'success');
       } else {
-        showToast(data.error || 'Gagal membuat pesanan.', 'error');
+        showToast(data.error || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
-      showToast('Ralat sambungan kedai.', 'error');
+      showToast(t.toastErrorGeneric, 'error');
     } finally {
       setIsPurchasing(false);
     }
@@ -765,11 +773,11 @@ export default function App() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (regPassword !== regConfirmPassword) {
-      showToast('Kata laluan tidak sepadan / Passwords do not match.', 'error');
+      showToast(lang === 'bm' ? 'Kata laluan tidak sepadan.' : 'Passwords do not match.', 'error');
       return;
     }
     if (regPassword.length < 6) {
-      showToast('Kata laluan sekurang-kurangnya 6 aksara / Password must be at least 6 characters.', 'error');
+      showToast(lang === 'bm' ? 'Kata laluan sekurang-kurangnya 6 aksara.' : 'Password must be at least 6 characters.', 'error');
       return;
     }
 
@@ -781,7 +789,7 @@ export default function App() {
       showToast(error, 'error');
     } else if (registeredUser) {
       setUser(registeredUser);
-      showToast('Akaun anda berjaya dicipta! Selamat datang ke Jaga.', 'success');
+      showToast(t.toastRegisterSuccess, 'success');
       await loadUserData(registeredUser.id);
 
       const pendingPin = localStorage.getItem('pending_activation_pin');
@@ -798,7 +806,7 @@ export default function App() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginEmail || !loginPassword) {
-      showToast('Sila masukkan emel dan kata laluan / Please enter email and password.', 'error');
+      showToast(t.toastFillRequired, 'error');
       return;
     }
 
@@ -811,7 +819,7 @@ export default function App() {
     } else if (loggedInUser) {
       setUser(loggedInUser);
       await loadUserData(loggedInUser.id);
-      showToast('Selamat kembali / Welcome back!', 'success');
+      showToast(t.toastLoginSuccess, 'success');
 
       // Check admin status server-side
       const isAdminUser = await checkAdminAccessServer(loggedInUser.id);
@@ -840,7 +848,7 @@ export default function App() {
     setSubscription(null);
     setLoginEmail('');
     setLoginPassword('');
-    showToast('Anda telah log keluar / Signed out successfully.', 'success');
+    showToast(t.toastLogoutSuccess, 'success');
     setPage('home');
   };
 
@@ -854,7 +862,7 @@ export default function App() {
     );
 
     if (hasIncomplete) {
-      showToast('Sila masukkan nama dan no. telefon waris dengan lengkap.', 'error');
+      showToast(lang === 'bm' ? 'Sila masukkan nama dan no. telefon waris dengan lengkap.' : 'Please enter complete name and phone number for all emergency contacts.', 'error');
       return;
     }
 
@@ -884,11 +892,11 @@ export default function App() {
     setIsLoading(false);
 
     if (success) {
-      showToast(t.saveSuccess, 'success');
+      showToast(t.toastSaveProfileSuccess, 'success');
       await loadUserData(user.id);
       setPage('dashboard');
     } else {
-      showToast(error || 'Failed to save.', 'error');
+      showToast(error || t.toastErrorGeneric, 'error');
     }
   };
 
@@ -899,7 +907,7 @@ export default function App() {
     
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(absoluteUrl)
-        .then(() => showToast(t.copiedLink, 'success'))
+        .then(() => showToast(t.toastCopied, 'success'))
         .catch(() => copyFallback(absoluteUrl));
     } else {
       copyFallback(absoluteUrl);
@@ -915,14 +923,66 @@ export default function App() {
       textArea.select();
       document.execCommand('copy');
       document.body.removeChild(textArea);
-      showToast(t.copiedLink, 'success');
+      showToast(t.toastCopied, 'success');
     } catch (err) {
       showToast(text, 'success');
     }
   };
 
   const toggleLanguage = () => {
-    setLang(prev => (prev === 'bm' ? 'en' : 'bm'));
+    const next: Language = lang === 'bm' ? 'en' : 'bm';
+    setLang(next);
+    localStorage.setItem('jaga_lang', next);
+  };
+
+  const handleToggleProfileStatus = async () => {
+    if (!profile) return;
+    setIsTogglingProfileStatus(true);
+    try {
+      const newStatus = profile.is_active === false ? true : false;
+      const res = await db.toggleProfileStatus(profile.id, newStatus);
+      if (res.success) {
+        setProfile({ ...profile, is_active: newStatus });
+        showToast(newStatus ? t.toastReactivateSuccess : t.toastDeactivateSuccess, 'success');
+        setShowDeactivateModal(false);
+      } else {
+        showToast(res.message || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsTogglingProfileStatus(false);
+    }
+  };
+
+  const handleDeactivateSticker = async (pin: string) => {
+    if (!profile) return;
+    try {
+      const res = await db.deactivateSticker(pin, profile.id);
+      if (res.success) {
+        setActiveStickers(prev => prev.map(s => s.pin.toUpperCase() === pin.toUpperCase() ? { ...s, status: 'disabled' } : s));
+        showToast(t.toastStickerDeactivated, 'success');
+      } else {
+        showToast(res.message || t.toastErrorGeneric, 'error');
+      }
+    } catch (err) {
+      showToast(t.toastErrorGeneric, 'error');
+    }
+  };
+
+  const handleReactivateSticker = async (pin: string) => {
+    if (!profile) return;
+    try {
+      const res = await db.reactivateSticker(pin, profile.id);
+      if (res.success) {
+        setActiveStickers(prev => prev.map(s => s.pin.toUpperCase() === pin.toUpperCase() ? { ...s, status: 'activated' } : s));
+        showToast(t.toastStickerReactivated, 'success');
+      } else {
+        showToast(res.message || t.toastErrorGeneric, 'error');
+      }
+    } catch (err) {
+      showToast(t.toastErrorGeneric, 'error');
+    }
   };
 
   const handleTestScan = () => {
@@ -1018,7 +1078,7 @@ export default function App() {
                     className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
                   >
                     <ShoppingBag size={14} />
-                    <span>Kedai QR (RM5)</span>
+                    <span>{t.shop}</span>
                   </button>
 
                   <button 
@@ -1026,7 +1086,7 @@ export default function App() {
                     className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
                   >
                     <Tag size={14} />
-                    <span>Aktifkan PIN</span>
+                    <span>{t.activate}</span>
                   </button>
 
                   {/* ADMIN PANEL LINK (Visible if is_admin is true) */}
@@ -1039,7 +1099,7 @@ export default function App() {
                       className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page.startsWith('admin') ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
                     >
                       <Shield size={14} />
-                      <span>Panel Admin</span>
+                      <span>{t.adminPanel}</span>
                     </button>
                   )}
 
@@ -1124,13 +1184,13 @@ export default function App() {
                     onClick={() => { setPage('shop'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-amber-300 font-bold text-sm flex items-center gap-2"
                   >
-                    <ShoppingBag size={16} /> Kedai QR (RM5)
+                    <ShoppingBag size={16} /> {t.shop}
                   </button>
                   <button 
                     onClick={() => { setPage('activate'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-emerald-300 font-bold text-sm flex items-center gap-2"
                   >
-                    <Tag size={16} /> Aktifkan PIN Pelekat
+                    <Tag size={16} /> {t.activate}
                   </button>
                   
                   {user?.is_admin && (
@@ -1142,7 +1202,7 @@ export default function App() {
                       }}
                       className="block w-full text-left py-2 text-amber-400 font-black text-sm flex items-center gap-2"
                     >
-                      <Shield size={16} /> Panel Admin
+                      <Shield size={16} /> {t.adminPanel}
                     </button>
                   )}
 
@@ -1253,7 +1313,7 @@ export default function App() {
                         className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-8 py-4 rounded-full shadow-xl neon-red-glow transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-3"
                       >
                         <QrCode size={18} />
-                        <span>{t.getStarted}</span>
+                        <span>{t.heroCtaPrimary}</span>
                       </button>
 
                       <button 
@@ -1261,7 +1321,7 @@ export default function App() {
                         className="liquid-glass hover:bg-white/10 text-emerald-300 font-extrabold text-sm px-6 py-4 rounded-full transition-all duration-300 hover:scale-105 flex items-center gap-2 border border-emerald-500/40"
                       >
                         <Tag size={16} />
-                        <span>Aktifkan PIN Pelekat</span>
+                        <span>{t.activate}</span>
                       </button>
                     </div>
                   </div>
@@ -1271,15 +1331,15 @@ export default function App() {
                   <div className="space-y-6">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-mono tracking-widest text-[#FF2A2A] font-bold uppercase">
-                        KAPASITI PERLINDUNGAN
+                        {lang === 'bm' ? 'KAPASITI PERLINDUNGAN' : 'PROTECTION CAPACITY'}
                       </span>
                       <span className="liquid-glass-pill text-[11px] px-3 py-1 rounded-full text-emerald-400 font-bold border border-emerald-500/30">
-                        Aktif 24/7
+                        {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
                       </span>
                     </div>
 
                     <h2 className="text-2xl font-bold text-white tracking-tight">
-                      Satu Imbasan QR Boleh Menyelamatkan Nyawa Anda
+                      {lang === 'bm' ? 'Satu Imbasan QR Boleh Menyelamatkan Nyawa Anda' : 'A Single QR Scan Can Save Your Life'}
                     </h2>
 
                     <div className="space-y-4 text-xs text-white/80">
@@ -1288,8 +1348,12 @@ export default function App() {
                           <Activity size={20} />
                         </div>
                         <div>
-                          <h4 className="font-bold text-white text-sm">Profil Medikal Lengkap</h4>
-                          <p className="text-white/60">Jenis darah, alahan ubat, dan penyakit kronik dipaparkan secara langsung.</p>
+                          <h4 className="font-bold text-white text-sm">
+                            {lang === 'bm' ? 'Profil Medikal Lengkap' : 'Complete Medical Profile'}
+                          </h4>
+                          <p className="text-white/60">
+                            {lang === 'bm' ? 'Jenis darah, alahan ubat, dan penyakit kronik dipaparkan secara langsung.' : 'Blood type, drug allergies, and chronic conditions displayed instantly.'}
+                          </p>
                         </div>
                       </div>
 
@@ -1298,8 +1362,12 @@ export default function App() {
                           <PhoneCall size={20} />
                         </div>
                         <div>
-                          <h4 className="font-bold text-white text-sm">Tap-to-Call Waris Terdekat</h4>
-                          <p className="text-white/60">Paramedik boleh menghubungi keluarga anda dengan serta-merta.</p>
+                          <h4 className="font-bold text-white text-sm">
+                            {lang === 'bm' ? 'Tap-to-Call Waris Terdekat' : 'One-Tap Emergency Calling'}
+                          </h4>
+                          <p className="text-white/60">
+                            {lang === 'bm' ? 'Paramedik boleh menghubungi keluarga anda dengan serta-merta.' : 'First responders can call your emergency contacts immediately.'}
+                          </p>
                         </div>
                       </div>
 
@@ -1308,8 +1376,12 @@ export default function App() {
                           <MapPin size={20} />
                         </div>
                         <div>
-                          <h4 className="font-bold text-white text-sm">Notifikasi Lokasi GPS</h4>
-                          <p className="text-white/60">Notifikasi email automatik dihantar apabila QR anda diimbas.</p>
+                          <h4 className="font-bold text-white text-sm">
+                            {lang === 'bm' ? 'Notifikasi Lokasi GPS' : 'GPS Location Alerts'}
+                          </h4>
+                          <p className="text-white/60">
+                            {lang === 'bm' ? 'Notifikasi e-mel automatik dihantar apabila QR anda diimbas.' : 'Automated email alerts dispatched whenever your QR is scanned.'}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -1320,7 +1392,7 @@ export default function App() {
                     className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl neon-amber-glow flex items-center justify-center gap-2 hover:scale-[1.02] transition"
                   >
                     <ShoppingBag size={18} />
-                    <span>Dapatkan Pelekat QR Fizikal (RM 5.00)</span>
+                    <span>{lang === 'bm' ? 'Dapatkan Pelekat QR Fizikal (RM 5.00)' : 'Get Official Helmet Stickers (RM 5.00)'}</span>
                   </button>
                 </div>
               </div>
@@ -1328,27 +1400,27 @@ export default function App() {
               {/* STATISTIK JALAN RAYA MALAYSIA */}
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 lg:p-10 border border-white/15 space-y-6 shadow-2xl">
                 <span className="text-[11px] font-mono font-bold tracking-widest text-white/50 uppercase block text-center">
-                  STATISTIK JALAN RAYA MALAYSIA
+                  {lang === 'bm' ? 'STATISTIK JALAN RAYA MALAYSIA' : 'MALAYSIA ROAD ACCIDENT STATISTICS'}
                 </span>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-red-500/30">
-                    <h3 className="text-5xl lg:text-6xl font-black text-[#FF2A2A]">18 Nyawa</h3>
+                    <h3 className="text-5xl lg:text-6xl font-black text-[#FF2A2A]">{t.heroStatAccidents}</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
-                      Kematian purata setiap hari akibat kemalangan jalan raya.
+                      {t.heroStatAccidentsDesc}
                     </p>
                     <span className="text-[11px] text-white/50 block font-mono">
-                      Sumber: Laporan Polis Diraja Malaysia (PDRM)
+                      {lang === 'bm' ? 'Sumber: Laporan Polis Diraja Malaysia (PDRM)' : 'Source: Royal Malaysia Police (PDRM) Reports'}
                     </span>
                   </div>
 
                   <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-white/15">
-                    <h3 className="text-5xl lg:text-6xl font-black text-white">66%</h3>
+                    <h3 className="text-5xl lg:text-6xl font-black text-white">{t.heroStatBikers}</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
-                      Daripada jumlah kemalangan maut melibatkan penunggang motosikal.
+                      {t.heroStatBikersDesc}
                     </p>
                     <span className="text-[11px] text-white/50 block">
-                      Daripada jumlah kemalangan maut adalah penunggang & pembonceng motosikal.
+                      {lang === 'bm' ? 'Daripada jumlah kemalangan maut adalah penunggang & pembonceng motosikal.' : 'Fatalities primarily involve motorcycle riders and pillion passengers.'}
                     </span>
                   </div>
                 </div>
@@ -1358,7 +1430,7 @@ export default function App() {
               <div className="space-y-8 pt-4">
                 <div className="text-center space-y-2">
                   <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                    Bagaimana Ia Berfungsi?
+                    {t.howItWorks}
                   </h2>
                   <div className="w-12 h-1.5 bg-[#FF2A2A] mx-auto rounded-full neon-red-glow"></div>
                 </div>
@@ -1368,9 +1440,9 @@ export default function App() {
                     <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <FileText size={24} />
                     </div>
-                    <h3 className="text-lg font-bold text-white">1. Daftar & Isi Maklumat</h3>
+                    <h3 className="text-lg font-bold text-white">{t.step1Title}</h3>
                     <p className="text-xs text-white/60 leading-relaxed">
-                      Isi jenis darah, alahan ubat, keadaan kronik dan 3 nombor waris terdekat.
+                      {t.step1Desc}
                     </p>
                   </div>
 
@@ -1378,9 +1450,9 @@ export default function App() {
                     <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <QrCode size={24} />
                     </div>
-                    <h3 className="text-lg font-bold text-white">2. Dapatkan QR Unik</h3>
+                    <h3 className="text-lg font-bold text-white">{t.step2Title}</h3>
                     <p className="text-xs text-white/60 leading-relaxed">
-                      Sistem akan menjana kod QR peribadi khas untuk profil perubatan kecemasan anda.
+                      {t.step2Desc}
                     </p>
                   </div>
 
@@ -1388,9 +1460,9 @@ export default function App() {
                     <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
                       <MapPin size={24} />
                     </div>
-                    <h3 className="text-lg font-bold text-white">3. Tampal Di Mana-mana</h3>
+                    <h3 className="text-lg font-bold text-white">{t.step3Title}</h3>
                     <p className="text-xs text-white/60 leading-relaxed">
-                      Tampal pelekat kod QR pada topi keledar (helmet), motosikal, atau jaket keselamatan anda.
+                      {t.step3Desc}
                     </p>
                   </div>
                 </div>
@@ -1400,13 +1472,13 @@ export default function App() {
               <div className="pt-8 space-y-8">
                 <div className="text-center space-y-2 max-w-xl mx-auto">
                   <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase bg-red-500/10 px-4 py-1.5 rounded-full border border-red-500/30">
-                    PELAN & HARGA TRANSPARAN
+                    {lang === 'bm' ? 'PELAN & HARGA TRANSPARAN' : 'TRANSPARENT PLANS & PRICING'}
                   </span>
                   <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                    Perlindungan Keselamatan Mampu Milik
+                    {lang === 'bm' ? 'Perlindungan Keselamatan Mampu Milik' : 'Affordable Rider Protection'}
                   </h2>
                   <p className="text-xs sm:text-sm text-white/70">
-                    Pilih pelekat fizikal atau aktifkan pelan perlindungan digital untuk tunggangan yang selamat.
+                    {lang === 'bm' ? 'Pilih pelekat fizikal atau aktifkan pelan perlindungan digital untuk tunggangan yang selamat.' : 'Choose physical stickers or activate digital protection for peace of mind.'}
                   </p>
                 </div>
 
@@ -1414,7 +1486,7 @@ export default function App() {
                   {/* Card 1: Physical Sticker */}
                   <div className="liquid-glass rounded-3xl p-8 border border-amber-500/30 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400 transition-all duration-300">
                     <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      Pelekat Fizikal
+                      {lang === 'bm' ? 'Pelekat Fizikal' : 'Physical Sticker'}
                     </div>
 
                     <div className="space-y-4">
@@ -1423,27 +1495,27 @@ export default function App() {
                       </div>
 
                       <div>
-                        <h3 className="text-xl font-bold text-white">Tag QR Helmet Fizikal</h3>
-                        <p className="text-xs text-white/60 mt-1">Pelekat QR kalis air berkualiti tinggi dengan kod PIN pengaktifan tersendiri.</p>
+                        <h3 className="text-xl font-bold text-white">{t.stickerProductTitle}</h3>
+                        <p className="text-xs text-white/60 mt-1">{t.stickerProductDesc}</p>
                       </div>
 
                       <div className="pt-2 flex items-baseline gap-1">
                         <span className="text-4xl font-black text-gradient-amber">RM 5.00</span>
-                        <span className="text-xs text-white/50 font-medium">/ keping (Sekali Bayar)</span>
+                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ keping (Sekali Bayar)' : '/ piece (One-time payment)'}</span>
                       </div>
 
                       <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>Kalis air, haba & cuaca ekstrem</span>
+                          <span>{t.productFeature1}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>Penaip QR tahan calar & tahan lama</span>
+                          <span>{t.productFeature2}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>Pelekat sedia PIN untuk pengaktifan akaun</span>
+                          <span>{t.productFeature3}</span>
                         </li>
                       </ul>
                     </div>
@@ -1453,14 +1525,14 @@ export default function App() {
                       className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
                     >
                       <ShoppingBag size={16} />
-                      <span>Beli Pelekat QR Sekarang</span>
+                      <span>{t.orderNowBtn}</span>
                     </button>
                   </div>
 
                   {/* Card 2: Digital Protection Subscription */}
                   <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#FF2A2A] transition-all duration-300">
                     <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      Pelan Bulanan
+                      {lang === 'bm' ? 'Pelan Bulanan' : 'Monthly Plan'}
                     </div>
 
                     <div className="space-y-4">
@@ -1469,31 +1541,35 @@ export default function App() {
                       </div>
 
                       <div>
-                        <h3 className="text-xl font-bold text-white">Langganan Perlindungan Jaga</h3>
-                        <p className="text-xs text-white/60 mt-1">Akses penuh ke sistem amaran kecemasan, notifikasi email GPS, dan profil perubatan 24/7.</p>
+                        <h3 className="text-xl font-bold text-white">
+                          {lang === 'bm' ? 'Langganan Perlindungan Jaga' : 'Jaga Active Protection'}
+                        </h3>
+                        <p className="text-xs text-white/60 mt-1">
+                          {lang === 'bm' ? 'Akses penuh ke sistem amaran kecemasan, notifikasi e-mel GPS, dan profil perubatan 24/7.' : 'Full access to emergency alert dispatch, GPS email notifications, and 24/7 medical profile.'}
+                        </p>
                       </div>
 
                       <div className="pt-2 flex items-baseline gap-1">
                         <span className="text-4xl font-black text-white">RM 3.99</span>
-                        <span className="text-xs text-white/50 font-medium">/ bulan</span>
+                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
                       </div>
 
                       <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>Imbasan QR tanpa had 24/7</span>
+                          <span>{lang === 'bm' ? 'Imbasan QR tanpa had 24/7' : 'Unlimited 24/7 QR scanning'}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>Notifikasi email amaran imbasan automatik</span>
+                          <span>{lang === 'bm' ? 'Notifikasi e-mel amaran imbasan automatik' : 'Automated emergency scan email alerts'}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>Perkongsian lokasi GPS opt-in untuk responder</span>
+                          <span>{lang === 'bm' ? 'Perkongsian lokasi GPS opt-in untuk responder' : 'Opt-in GPS coordinates dispatch'}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>Kemaskini profil & waris terdekat pada bila-bila masa</span>
+                          <span>{lang === 'bm' ? 'Kemaskini profil & waris terdekat pada bila-bila masa' : 'Unlimited medical profile & contact updates'}</span>
                         </li>
                       </ul>
                     </div>
@@ -1516,15 +1592,16 @@ export default function App() {
             <div className="space-y-8 py-4">
               
               {/* Admin Header & Nav Tabs */}
+              {/* Top Navigation & Status Bar */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
                 <div>
                   <div className="flex items-center gap-3">
                     <span className="bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-3 py-1 rounded-full shadow-md">
                       INTERNAL ADMIN
                     </span>
-                    <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Panel Kawalan Jaga</h1>
+                    <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{t.adminTitle}</h1>
                   </div>
-                  <p className="text-xs text-white/60 mt-1">Pengurusan Pengguna, Pelekat QR, Pesanan, & Langganan.</p>
+                  <p className="text-xs text-white/60 mt-1">{t.adminSubtitle}</p>
                 </div>
 
                 <button 
@@ -1541,7 +1618,7 @@ export default function App() {
                   className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
                 >
                   <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
-                  <span>Segarkan Data</span>
+                  <span>{lang === 'bm' ? 'Segarkan Data' : 'Refresh Data'}</span>
                 </button>
               </div>
 
@@ -1551,31 +1628,31 @@ export default function App() {
                   onClick={async () => { setPage('admin-dashboard'); if (user) await loadAdminOverview(user.id); }}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-dashboard' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
-                  <Activity size={16} /> Ringkasan (Overview)
+                  <Activity size={16} /> {t.tabOverview}
                 </button>
                 <button 
                   onClick={async () => { setPage('admin-users'); await loadAdminUsers(); }}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-users' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
-                  <Users size={16} /> Pengguna
+                  <Users size={16} /> {t.tabUsers}
                 </button>
                 <button 
                   onClick={async () => { setPage('admin-stickers'); await loadAdminStickers(); }}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-stickers' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
-                  <Tag size={16} /> Pelekat QR
+                  <Tag size={16} /> {t.tabStickers}
                 </button>
                 <button 
                   onClick={async () => { setPage('admin-orders'); await loadAdminOrders(); }}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-orders' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
-                  <PackageCheck size={16} /> Pesanan Kedai
+                  <PackageCheck size={16} /> {t.tabOrders}
                 </button>
                 <button 
                   onClick={async () => { setPage('admin-subscriptions'); await loadAdminSubscriptions(); }}
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-subscriptions' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
-                  <CreditCard size={16} /> Langganan
+                  <CreditCard size={16} /> {t.tabSubs}
                 </button>
               </div>
 
@@ -1586,31 +1663,31 @@ export default function App() {
                   {/* Top Key Metric Stat Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                     <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-white/50 font-bold uppercase">PENGGUNA BERDAFTAR</span>
+                      <span className="text-[11px] font-mono text-white/50 font-bold uppercase">{t.metricTotalUsers}</span>
                       <h3 className="text-4xl font-black text-white">{adminStats.totalUsers}</h3>
-                      <p className="text-xs text-emerald-400 font-semibold">{adminStats.totalProfiles} Profil Medikal Aktif</p>
+                      <p className="text-xs text-emerald-400 font-semibold">{adminStats.totalProfiles} {lang === 'bm' ? 'Profil Medikal Aktif' : 'Active Medical Profiles'}</p>
                     </div>
 
                     <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-amber-400 font-bold uppercase">PELEKAT QR</span>
+                      <span className="text-[11px] font-mono text-amber-400 font-bold uppercase">{t.tabStickers}</span>
                       <h3 className="text-4xl font-black text-amber-400">{adminStats.stickers.total}</h3>
                       <p className="text-xs text-white/60">
-                        <span className="text-emerald-400 font-bold">{adminStats.stickers.activated} Aktif</span> • {adminStats.stickers.unclaimed} Belum Dituntut
+                        <span className="text-emerald-400 font-bold">{adminStats.stickers.activated} {t.filterActivated}</span> • {adminStats.stickers.unclaimed} {t.filterUnclaimed}
                       </p>
                     </div>
 
                     <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-blue-400 font-bold uppercase">PESANAN KEDAI</span>
+                      <span className="text-[11px] font-mono text-blue-400 font-bold uppercase">{t.metricTotalOrders}</span>
                       <h3 className="text-4xl font-black text-blue-400">{adminStats.orders.total}</h3>
                       <p className="text-xs text-white/60">
-                        {adminStats.orders.paid} Dibayar • {adminStats.orders.shipped} Dihantar
+                        {adminStats.orders.paid} {lang === 'bm' ? 'Dibayar' : 'Paid'} • {adminStats.orders.shipped} {lang === 'bm' ? 'Dihantar' : 'Shipped'}
                       </p>
                     </div>
 
                     <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-[#FF2A2A] font-bold uppercase">IMBASAN (7 HARI TERAKHIR)</span>
+                      <span className="text-[11px] font-mono text-[#FF2A2A] font-bold uppercase">{t.metricTotalScans} (7D)</span>
                       <h3 className="text-4xl font-black text-[#FF2A2A]">{adminStats.scansLast7Days}</h3>
-                      <p className="text-xs text-white/60">{adminStats.subscriptions.active} Langganan Aktif</p>
+                      <p className="text-xs text-white/60">{adminStats.subscriptions.active} {t.metricActiveSubs}</p>
                     </div>
                   </div>
 
@@ -1621,7 +1698,7 @@ export default function App() {
                     <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
                       <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
                         <PackageCheck size={18} className="text-amber-400" />
-                        <span>Status Pesanan Kedai</span>
+                        <span>{lang === 'bm' ? 'Status Pesanan Kedai' : 'Shop Order Status'}</span>
                       </h3>
 
                       <div className="grid grid-cols-2 gap-4 text-xs">
@@ -1630,15 +1707,15 @@ export default function App() {
                           <span className="text-2xl font-black text-amber-400">{adminStats.orders.pending}</span>
                         </div>
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">DIBAYAR (PAID)</span>
+                          <span className="text-white/50 text-[10px] block">PAID</span>
                           <span className="text-2xl font-black text-emerald-400">{adminStats.orders.paid}</span>
                         </div>
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">DIHANTAR (SHIPPED)</span>
+                          <span className="text-white/50 text-[10px] block">SHIPPED</span>
                           <span className="text-2xl font-black text-blue-400">{adminStats.orders.shipped}</span>
                         </div>
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">SELSEAI (DELIVERED)</span>
+                          <span className="text-white/50 text-[10px] block">DELIVERED</span>
                           <span className="text-2xl font-black text-purple-400">{adminStats.orders.delivered}</span>
                         </div>
                       </div>
@@ -1648,12 +1725,12 @@ export default function App() {
                     <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
                       <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
                         <CreditCard size={18} className="text-emerald-400" />
-                        <span>Status Langganan Jaga Protection</span>
+                        <span>{lang === 'bm' ? 'Status Langganan Jaga Protection' : 'Jaga Protection Subscription Status'}</span>
                       </h3>
 
                       <div className="grid grid-cols-3 gap-4 text-xs">
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">AKTIF</span>
+                          <span className="text-white/50 text-[10px] block">ACTIVE</span>
                           <span className="text-2xl font-black text-emerald-400">{adminStats.subscriptions.active}</span>
                         </div>
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
@@ -1661,7 +1738,7 @@ export default function App() {
                           <span className="text-2xl font-black text-amber-400">{adminStats.subscriptions.past_due}</span>
                         </div>
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">BATAL</span>
+                          <span className="text-white/50 text-[10px] block">CANCELLED</span>
                           <span className="text-2xl font-black text-red-400">{adminStats.subscriptions.cancelled}</span>
                         </div>
                       </div>
@@ -1685,11 +1762,11 @@ export default function App() {
                           setAdminUserSearch(e.target.value);
                           loadAdminUsers(e.target.value);
                         }}
-                        placeholder="Cari emel, nama atau telefon..."
+                        placeholder={t.searchPlaceholder}
                         className="w-full bg-white/10 border border-white/20 rounded-2xl pl-11 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
                       />
                     </div>
-                    <span className="text-xs text-white/50">{adminUsers.length} Pengguna Dijumpai</span>
+                    <span className="text-xs text-white/50">{adminUsers.length} {lang === 'bm' ? 'Pengguna Dijumpai' : 'Users Found'}</span>
                   </div>
 
                   <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
@@ -1697,18 +1774,18 @@ export default function App() {
                       <table className="w-full text-left text-xs text-white">
                         <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
                           <tr>
-                            <th className="py-4 px-6">Nama & Emel</th>
-                            <th className="py-4 px-6">Telefon</th>
-                            <th className="py-4 px-6">Tarikh Daftar</th>
-                            <th className="py-4 px-6">Langganan</th>
-                            <th className="py-4 px-6">Status Admin</th>
-                            <th className="py-4 px-6 text-right">Tindakan</th>
+                            <th className="py-4 px-6">{t.colName} & {t.colEmail}</th>
+                            <th className="py-4 px-6">{t.colPhone}</th>
+                            <th className="py-4 px-6">{t.colCreatedAt}</th>
+                            <th className="py-4 px-6">{t.tabSubs}</th>
+                            <th className="py-4 px-6">{t.colRole}</th>
+                            <th className="py-4 px-6 text-right">{t.colActions}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                           {adminUsers.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="py-8 text-center text-white/40">Tiada pengguna dijumpai.</td>
+                              <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pengguna dijumpai.' : 'No users found.'}</td>
                             </tr>
                           ) : (
                             adminUsers.map((u) => (
@@ -1718,7 +1795,7 @@ export default function App() {
                                   <span className="text-white/50 text-[11px] font-mono">{u.email}</span>
                                 </td>
                                 <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
-                                <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                                 <td className="py-4 px-6">
                                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${u.subscription?.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
                                     {u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS'}
@@ -1737,7 +1814,7 @@ export default function App() {
                                     onClick={() => setSelectedAdminUserModal(u)}
                                     className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
                                   >
-                                    Butiran
+                                    {lang === 'bm' ? 'Butiran' : 'Details'}
                                   </button>
                                 </td>
                               </tr>
@@ -1766,22 +1843,22 @@ export default function App() {
 
                     {/* Profile Information */}
                     <div className="space-y-3">
-                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">Profil Medikal Kecemasan</h4>
+                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{lang === 'bm' ? 'Profil Medikal Kecemasan' : 'Emergency Medical Profile'}</h4>
                       {selectedAdminUserModal.profile ? (
                         <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
-                          <p><span className="text-white/50">Jenis Darah:</span> <strong className="text-base text-[#FF2A2A]">{selectedAdminUserModal.profile.blood_type}</strong></p>
-                          <p><span className="text-white/50">Alahan Ubat:</span> <strong className="text-white">{selectedAdminUserModal.profile.allergies || 'Tiada'}</strong></p>
-                          <p><span className="text-white/50">Penyakit Kronik:</span> <strong className="text-white">{selectedAdminUserModal.profile.conditions || 'Tiada'}</strong></p>
-                          <p><span className="text-white/50">Penderma Organ:</span> <strong className="text-emerald-400">{selectedAdminUserModal.profile.organ_donor ? 'YA' : 'TIDAK'}</strong></p>
+                          <p><span className="text-white/50">{t.bloodTypeHeader}:</span> <strong className="text-base text-[#FF2A2A]">{selectedAdminUserModal.profile.blood_type}</strong></p>
+                          <p><span className="text-white/50">{t.allergiesHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.allergies || t.noAllergies}</strong></p>
+                          <p><span className="text-white/50">{t.conditionsHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.conditions || t.noConditions}</strong></p>
+                          <p><span className="text-white/50">{t.organDonorLabel}:</span> <strong className="text-emerald-400">{selectedAdminUserModal.profile.organ_donor ? (lang === 'bm' ? 'YA' : 'YES') : (lang === 'bm' ? 'TIDAK' : 'NO')}</strong></p>
                         </div>
                       ) : (
-                        <p className="text-xs text-white/40">Pengguna belum melengkapkan profil medikal.</p>
+                        <p className="text-xs text-white/40">{lang === 'bm' ? 'Pengguna belum melengkapkan profil medikal.' : 'User has not created a medical profile yet.'}</p>
                       )}
                     </div>
 
                     {/* Linked Stickers */}
                     <div className="space-y-3">
-                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">Pelekat QR Terhubung</h4>
+                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{t.registeredStickersTitle}</h4>
                       {selectedAdminUserModal.stickers?.length > 0 ? (
                         <div className="space-y-2">
                           {selectedAdminUserModal.stickers.map((st: any) => (
@@ -1792,7 +1869,7 @@ export default function App() {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs text-white/40">Tiada pelekat QR dihubungkan lagi.</p>
+                        <p className="text-xs text-white/40">{t.noStickersNotice}</p>
                       )}
                     </div>
                   </div>
@@ -1810,7 +1887,7 @@ export default function App() {
                           onClick={() => setStickerFilter(f)}
                           className={`px-4 py-2 rounded-2xl text-xs font-bold border transition uppercase ${stickerFilter === f ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'}`}
                         >
-                          {f}
+                          {f === 'all' ? t.filterAll : f === 'unclaimed' ? t.filterUnclaimed : f === 'activated' ? t.filterActivated : t.filterDisabled}
                         </button>
                       ))}
                     </div>
@@ -1820,7 +1897,7 @@ export default function App() {
                       className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-3 rounded-2xl shadow-lg flex items-center gap-2 transition"
                     >
                       <PlusCircle size={16} />
-                      <span>Jana Pelekat Baharu (Manual/Offline)</span>
+                      <span>{t.generatePinsBtn}</span>
                     </button>
                   </div>
 
@@ -1830,11 +1907,11 @@ export default function App() {
                       <table className="w-full text-left text-xs text-white">
                         <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
                           <tr>
-                            <th className="py-4 px-6">PIN Pelekat</th>
-                            <th className="py-4 px-6">Status</th>
-                            <th className="py-4 px-6">Profil Link</th>
-                            <th className="py-4 px-6">Pesanan Link</th>
-                            <th className="py-4 px-6">Tarikh Dicipta</th>
+                            <th className="py-4 px-6">{t.colPin}</th>
+                            <th className="py-4 px-6">{t.colStatus}</th>
+                            <th className="py-4 px-6">{t.colLinkedProfile}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Pesanan Dipautkan' : 'Linked Order'}</th>
+                            <th className="py-4 px-6">{t.colCreatedAt}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
@@ -1850,7 +1927,7 @@ export default function App() {
                                 </td>
                                 <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.profile_id || '-'}</td>
                                 <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.order_id || '-'}</td>
-                                <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                               </tr>
                             ))}
                         </tbody>
@@ -1865,7 +1942,7 @@ export default function App() {
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
                   <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-6 border border-white/20 shadow-2xl">
                     <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                      <h3 className="text-lg font-bold text-white">Jana Pelekat QR Baharu</h3>
+                      <h3 className="text-lg font-bold text-white">{t.generatePinsBtn}</h3>
                       <button onClick={() => { setShowGenerateStickersModal(false); setGeneratedPinsList(null); }} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
                         <X size={16} />
                       </button>
@@ -1874,7 +1951,7 @@ export default function App() {
                     {!generatedPinsList ? (
                       <form onSubmit={handleGenerateStickersSubmit} className="space-y-4">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-mono text-white/80 font-bold uppercase">Kuantiti Pelekat (1 - 500)</label>
+                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.quantityLabel} (1 - 500)</label>
                           <input 
                             type="number" 
                             min={1} 
@@ -1890,13 +1967,13 @@ export default function App() {
                           disabled={isAdminLoading}
                           className="w-full bg-amber-500 text-slate-950 font-black text-xs py-4 rounded-2xl shadow-lg hover:bg-amber-400 transition"
                         >
-                          {isAdminLoading ? 'Menjana...' : `Jana ${generateStickersQty} Pelekat UNCLAIMED`}
+                          {isAdminLoading ? (lang === 'bm' ? 'Menjana...' : 'Generating...') : `${t.generateSubmitBtn} (${generateStickersQty} PIN)`}
                         </button>
                       </form>
                     ) : (
                       <div className="space-y-4">
                         <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-xs space-y-2">
-                          <p className="font-bold text-emerald-400">✓ {generatedPinsList.length} PIN Pelekat Berjaya Dijana!</p>
+                          <p className="font-bold text-emerald-400">✓ {generatedPinsList.length} {lang === 'bm' ? 'PIN Pelekat Berjaya Dijana!' : 'Sticker PINs Generated Successfully!'}</p>
                           <div className="max-h-40 overflow-y-auto font-mono text-white/80 space-y-1 p-2 bg-black/40 rounded-xl">
                             {generatedPinsList.map((p, idx) => <div key={idx}>{p}</div>)}
                           </div>
@@ -1907,7 +1984,7 @@ export default function App() {
                             onClick={downloadPinsCSV}
                             className="w-full bg-emerald-500 text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2"
                           >
-                            <Download size={16} /> Muat Turun CSV
+                            <Download size={16} /> {t.exportCsvBtn}
                           </button>
                         </div>
                       </div>
@@ -1924,18 +2001,18 @@ export default function App() {
                       <table className="w-full text-left text-xs text-white">
                         <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
                           <tr>
-                            <th className="py-4 px-6">ID & Pelanggan</th>
-                            <th className="py-4 px-6">Kuantiti</th>
-                            <th className="py-4 px-6">Jumlah (RM)</th>
-                            <th className="py-4 px-6">Saluran</th>
-                            <th className="py-4 px-6">Status Pesanan</th>
-                            <th className="py-4 px-6">Tarikh</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Pelanggan' : 'Customer'}</th>
+                            <th className="py-4 px-6">{t.quantityLabel}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Jumlah (RM)' : 'Total (RM)'}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Saluran' : 'Channel'}</th>
+                            <th className="py-4 px-6">{t.colStatus}</th>
+                            <th className="py-4 px-6">{t.colCreatedAt}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                           {adminOrders.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="py-8 text-center text-white/40">Tiada pesanan dijumpai.</td>
+                              <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pesanan dijumpai.' : 'No orders found.'}</td>
                             </tr>
                           ) : (
                             adminOrders.map(o => (
@@ -1944,7 +2021,7 @@ export default function App() {
                                   <span className="font-bold text-white block">{o.users?.full_name || '-'}</span>
                                   <span className="text-white/50 text-[11px] font-mono">{o.users?.email || o.user_id}</span>
                                 </td>
-                                <td className="py-4 px-6 font-bold">{o.quantity} keping</td>
+                                <td className="py-4 px-6 font-bold">{o.quantity} {lang === 'bm' ? 'keping' : 'pcs'}</td>
                                 <td className="py-4 px-6 font-mono font-bold text-amber-400">RM {Number(o.total_price).toFixed(2)}</td>
                                 <td className="py-4 px-6 text-white/60 font-mono">{o.channel}</td>
                                 <td className="py-4 px-6">
@@ -1958,7 +2035,7 @@ export default function App() {
                                     ))}
                                   </select>
                                 </td>
-                                <td className="py-4 px-6 text-white/60">{new Date(o.created_at).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(o.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                               </tr>
                             ))
                           )}
@@ -1977,17 +2054,17 @@ export default function App() {
                       <table className="w-full text-left text-xs text-white">
                         <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
                           <tr>
-                            <th className="py-4 px-6">Pengguna</th>
-                            <th className="py-4 px-6">Status Langganan</th>
-                            <th className="py-4 px-6">No. Phone Status</th>
-                            <th className="py-4 px-6">Billing Berikutnya</th>
-                            <th className="py-4 px-6 text-right">Tukar Status Manual</th>
+                            <th className="py-4 px-6">{t.colName}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Status Langganan' : 'Subscription Status'}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Status No. Telefon' : 'Phone Status'}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Pengebilan Seterusnya' : 'Next Billing'}</th>
+                            <th className="py-4 px-6 text-right">{lang === 'bm' ? 'Tukar Status' : 'Change Status'}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                           {adminSubscriptions.length === 0 ? (
                             <tr>
-                              <td colSpan={5} className="py-8 text-center text-white/40">Tiada langganan dijumpai.</td>
+                              <td colSpan={5} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada langganan dijumpai.' : 'No subscriptions found.'}</td>
                             </tr>
                           ) : (
                             adminSubscriptions.map(s => (
@@ -2003,10 +2080,10 @@ export default function App() {
                                 </td>
                                 <td className="py-4 px-6">
                                   <span className={`text-[11px] font-semibold ${s.phone_verified ? 'text-emerald-400' : 'text-amber-400'}`}>
-                                    {s.phone_verified ? '✓ Disahkan' : 'Belum Disahkan'}
+                                    {s.phone_verified ? (lang === 'bm' ? '✓ Disahkan' : '✓ Verified') : (lang === 'bm' ? 'Belum Disahkan' : 'Unverified')}
                                   </span>
                                 </td>
-                                <td className="py-4 px-6 text-white/60">{new Date(s.current_period_end).toLocaleDateString('ms-MY')}</td>
+                                <td className="py-4 px-6 text-white/60">{new Date(s.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                                 <td className="py-4 px-6 text-right">
                                   <select 
                                     value={s.status}
@@ -2040,20 +2117,20 @@ export default function App() {
                 </div>
 
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white tracking-tight">Aktifkan Pelekat QR Jaga</h2>
+                  <h2 className="text-2xl font-black text-white tracking-tight">{t.activateTitle}</h2>
                   <p className="text-xs text-white/70 leading-relaxed">
-                    Masukkan 6-8 digit PIN yang tertera pada pelekat fizikal anda untuk menghubungkannya ke profil perubatan anda.
+                    {t.activateSubtitle}
                   </p>
                 </div>
 
                 <form onSubmit={handleActivateSticker} className="space-y-4 text-left">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">PIN PELEKAT FIZIKAL</label>
+                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.pinLabel}</label>
                     <input 
                       type="text" 
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value.toUpperCase())}
-                      placeholder="Cth: JGA-7K9M"
+                      placeholder={t.pinPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
                       required
                     />
@@ -2069,14 +2146,17 @@ export default function App() {
                     ) : (
                       <>
                         <CheckCircle size={18} />
-                        <span>Aktifkan Pelekat Sekarang</span>
+                        <span>{t.activateBtn}</span>
                       </>
                     )}
                   </button>
                 </form>
 
                 <p className="text-[11px] text-white/50">
-                  Belum ada pelekat? <button onClick={() => setPage('shop')} className="text-amber-400 font-bold underline">Beli pelekat fizikal di Kedai Jaga (RM5)</button>
+                  {lang === 'bm' ? 'Belum ada pelekat?' : "Don't have a sticker yet?"}{' '}
+                  <button onClick={() => setPage('shop')} className="text-amber-400 font-bold underline">
+                    {lang === 'bm' ? 'Beli pelekat fizikal di Kedai Jaga (RM5)' : 'Order physical stickers in Shop (RM5)'}
+                  </button>
                 </p>
               </div>
             </div>
@@ -2091,15 +2171,17 @@ export default function App() {
                     <ShoppingBag size={28} />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-black text-white tracking-tight">Kedai Pelekat QR Jaga</h2>
-                    <p className="text-xs text-white/70">Pelekat QR kalis air berkualiti tinggi untuk topi keledar & motosikal anda.</p>
+                    <h2 className="text-2xl font-black text-white tracking-tight">{t.shopTitle}</h2>
+                    <p className="text-xs text-white/70">{t.shopSubtitle}</p>
                   </div>
                 </div>
 
                 <form onSubmit={handleShopCheckout} className="space-y-6">
                   {/* Quantity selector */}
                   <div className="space-y-3">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">Kuantiti Pelekat (RM 5.00 / keping)</label>
+                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
+                      {t.quantity} ({lang === 'bm' ? 'RM 5.00 / keping' : 'RM 5.00 / piece'})
+                    </label>
                     <div className="grid grid-cols-5 gap-3">
                       {[1, 2, 3, 5, 10].map(qty => (
                         <button 
@@ -2108,7 +2190,7 @@ export default function App() {
                           onClick={() => setShopQuantity(qty)}
                           className={`py-3 rounded-2xl text-sm font-bold border transition ${shopQuantity === qty ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg font-black' : 'liquid-glass text-white border-white/10 hover:bg-white/10'}`}
                         >
-                          {qty} {qty === 1 ? 'keping' : 'keping'}
+                          {qty} {lang === 'bm' ? 'keping' : 'pcs'}
                         </button>
                       ))}
                     </div>
@@ -2116,11 +2198,11 @@ export default function App() {
 
                   {/* Address input */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">Alamat Penghantaran Pos</label>
+                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.shippingAddressLabel}</label>
                     <textarea 
                       value={shopAddress}
                       onChange={(e) => setShopAddress(e.target.value)}
-                      placeholder="Masukkan alamat penghantaran anda..."
+                      placeholder={t.shippingAddressPlaceholder}
                       rows={3}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-amber-400"
                       required
@@ -2130,15 +2212,15 @@ export default function App() {
                   {/* Total calculation */}
                   <div className="liquid-glass p-5 rounded-2xl flex items-center justify-between border border-white/10">
                     <div>
-                      <span className="text-xs text-white/60">Jumlah Keseluruhan</span>
+                      <span className="text-xs text-white/60">{t.totalAmount}</span>
                       <h3 className="text-3xl font-black text-gradient-amber">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
                     </div>
                     <button 
                       type="submit"
                       disabled={isPurchasing}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-105 disabled:opacity-50"
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50"
                     >
-                      {isPurchasing ? 'Memproses...' : `Bayar Sekarang (RM ${(shopQuantity * 5.00).toFixed(2)})`}
+                      {isPurchasing ? t.orderProcessing : `${t.orderNowBtn} (RM ${(shopQuantity * 5.00).toFixed(2)})`}
                     </button>
                   </div>
                 </form>
@@ -2148,7 +2230,7 @@ export default function App() {
                   <div className="bg-emerald-500/10 border border-emerald-500/30 p-6 rounded-3xl space-y-4">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
                       <CheckCircle size={18} />
-                      <span>Pesanan Berjaya! PIN Pelekat Anda:</span>
+                      <span>{t.orderSuccessTitle} {t.yourNewPins}</span>
                     </div>
                     <div className="space-y-2">
                       {purchasedStickers.map((s, idx) => (
@@ -2161,7 +2243,7 @@ export default function App() {
                             }}
                             className="bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl hover:bg-emerald-600 transition"
                           >
-                            Uji Pengaktifan
+                            {t.activate}
                           </button>
                         </div>
                       ))}
@@ -2183,24 +2265,24 @@ export default function App() {
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.login}</h2>
-                  <p className="text-xs text-white/60">Log masuk ke akaun Jaga anda</p>
+                  <p className="text-xs text-white/60">{t.loginSubtitle}</p>
                 </div>
 
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Emel</label>
+                    <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
                     <input 
                       type="email" 
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="nama@email.com"
+                      placeholder={t.emailPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Kata Laluan</label>
+                    <label className="text-xs text-white/80 font-medium">{t.passwordLabel}</label>
                     <input 
                       type="password" 
                       value={loginPassword}
@@ -2220,7 +2302,10 @@ export default function App() {
                 </form>
 
                 <p className="text-xs text-center text-white/60 pt-2">
-                  Belum ada akaun? <button onClick={() => setPage('register')} className="text-[#FF2A2A] font-bold underline">Daftar sekarang</button>
+                  {t.dontHaveAccount}{' '}
+                  <button onClick={() => setPage('register')} className="text-[#FF2A2A] font-bold underline">
+                    {t.register}
+                  </button>
                 </p>
               </div>
             </div>
@@ -2237,48 +2322,48 @@ export default function App() {
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.register}</h2>
-                  <p className="text-xs text-white/60">Daftar untuk dapatkan Tag QR Kecemasan anda</p>
+                  <p className="text-xs text-white/60">{t.registerSubtitle}</p>
                 </div>
 
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Nama Penuh</label>
+                    <label className="text-xs text-white/80 font-medium">{t.fullNameLabel}</label>
                     <input 
                       type="text" 
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
-                      placeholder="Ahmad Bin Ali"
+                      placeholder={t.fullNamePlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Nombor Telefon</label>
+                    <label className="text-xs text-white/80 font-medium">{t.phoneLabel}</label>
                     <input 
                       type="tel" 
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
-                      placeholder="+60123456789"
+                      placeholder={t.phonePlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Emel</label>
+                    <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
                     <input 
                       type="email" 
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="nama@email.com"
+                      placeholder={t.emailPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Kata Laluan</label>
+                    <label className="text-xs text-white/80 font-medium">{t.passwordLabel}</label>
                     <input 
                       type="password" 
                       value={regPassword}
@@ -2290,12 +2375,12 @@ export default function App() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">Sahkan Kata Laluan</label>
+                    <label className="text-xs text-white/80 font-medium">{t.confirmPasswordLabel}</label>
                     <input 
                       type="password" 
                       value={regConfirmPassword}
                       onChange={(e) => setRegConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder={t.confirmPasswordPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                       required
                     />
@@ -2310,7 +2395,10 @@ export default function App() {
                 </form>
 
                 <p className="text-xs text-center text-white/60 pt-2">
-                  Sudah ada akaun? <button onClick={() => setPage('login')} className="text-[#FF2A2A] font-bold underline">Log masuk</button>
+                  {t.alreadyHaveAccount}{' '}
+                  <button onClick={() => setPage('login')} className="text-[#FF2A2A] font-bold underline">
+                    {t.login}
+                  </button>
                 </p>
               </div>
             </div>
@@ -2322,7 +2410,7 @@ export default function App() {
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <h1 className="text-3xl font-black text-white tracking-tight">{user?.full_name}</h1>
-                  <p className="text-xs text-white/60">Papan Pemuka Perlindungan Jaga Anda</p>
+                  <p className="text-xs text-white/60">{t.activeProtectionSub}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button 
@@ -2337,7 +2425,7 @@ export default function App() {
                     className="bg-[#FF2A2A] hover:bg-red-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-lg transition hover:scale-105 flex items-center gap-2 neon-red-glow"
                   >
                     <ExternalLink size={14} />
-                    <span>Uji Imbasan QR</span>
+                    <span>{t.testScanBtn}</span>
                   </button>
                 </div>
               </div>
@@ -2347,15 +2435,15 @@ export default function App() {
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
                     <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/30">
-                      PELAN PERLINDUNGAN JAGA
+                      {lang === 'bm' ? 'PELAN PERLINDUNGAN JAGA' : 'JAGA PROTECTION PLAN'}
                     </span>
                     <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                      <CheckCircle size={14} /> Aktif 24/7
+                      <CheckCircle size={14} /> {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
                     </span>
                   </div>
-                  <h3 className="text-xl font-bold text-white">RM 3.99 / bulan</h3>
+                  <h3 className="text-xl font-bold text-white">{lang === 'bm' ? 'RM 3.99 / bulan' : 'RM 3.99 / month'}</h3>
                   <p className="text-xs text-white/60">
-                    Billing berikutnya: {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString('ms-MY') : '30 Hari'}
+                    {lang === 'bm' ? 'Pengebilan seterusnya:' : 'Next billing:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? '30 Hari' : '30 Days')}
                   </p>
                 </div>
               </div>
@@ -2365,49 +2453,124 @@ export default function App() {
                 
                 {/* QR Code Card */}
                 <div className="liquid-glass rounded-3xl p-8 space-y-6 text-center border border-white/10 flex flex-col items-center justify-between">
-                  <div className="space-y-2">
-                    <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">KOD QR KECEMASAN ANDA</span>
-                    <p className="text-xs text-white/60">Cetak atau tampal QR ini pada topi keledar anda.</p>
+                  <div className="space-y-2 w-full">
+                    <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest block">
+                      {t.myQrCode}
+                    </span>
+
+                    {/* Active / Deactivated Badge */}
+                    <div className="flex items-center justify-center pt-1">
+                      {profile.is_active !== false ? (
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400">
+                          <CheckCircle2 size={13} />
+                          <span>{t.qrStatusActive}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-red-500/15 border border-red-500/40 text-red-400 animate-pulse">
+                          <ShieldAlert size={13} />
+                          <span>{t.qrStatusDeactivated}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-white/60 pt-1 leading-relaxed">
+                      {t.qrInstructions}
+                    </p>
                   </div>
 
+                  {/* Warning banner when deactivated */}
+                  {profile.is_active === false && (
+                    <div className="w-full bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-[11px] text-red-200 text-left leading-relaxed">
+                      {t.qrDeactivatedWarning}
+                    </div>
+                  )}
+
                   {qrCodeDataUrl && (
-                    <div className="bg-white p-4 rounded-3xl shadow-2xl inline-block">
+                    <div className={`bg-white p-4 rounded-3xl shadow-2xl inline-block transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
                       <img src={qrCodeDataUrl} alt="Jaga QR Code" className="w-52 h-52 mx-auto" />
                     </div>
                   )}
 
-                  {/* Physical Sticker Code Display */}
+                  {/* QR Deactivation / Reactivation Action Button */}
+                  <div className="w-full">
+                    {profile.is_active !== false ? (
+                      <button 
+                        onClick={() => setShowDeactivateModal(true)}
+                        className="w-full bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
+                      >
+                        <Power size={14} />
+                        <span>{t.deactivateQrBtn}</span>
+                      </button>
+                    ) : (
+                      <button 
+                        onClick={handleToggleProfileStatus}
+                        disabled={isTogglingProfileStatus}
+                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <ShieldCheck size={16} />
+                        <span>{isTogglingProfileStatus ? t.submitting : t.reactivateQrBtn}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Physical Stickers Section */}
                   {activeStickers.length > 0 ? (
-                    <div className="w-full bg-[#0B1120] border border-emerald-500/40 rounded-2xl p-4 space-y-2 text-center shadow-lg">
+                    <div className="w-full bg-[#0B1120] border border-emerald-500/40 rounded-2xl p-4 space-y-3 text-center shadow-lg">
                       <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold font-mono uppercase tracking-wider">
                         <CheckCircle2 size={15} />
-                        <span>Pelekat Fizikal Aktif</span>
+                        <span>{t.registeredStickersTitle}</span>
                       </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        {activeStickers.map(st => (
-                          <span 
-                            key={st.id} 
-                            className="font-mono text-sm tracking-wider font-extrabold px-3.5 py-1 bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl shadow-inner"
-                          >
-                            {st.pin}
-                          </span>
-                        ))}
+                      <div className="space-y-2 pt-1">
+                        {activeStickers.map(st => {
+                          const isStickerDisabled = st.status === 'disabled';
+                          return (
+                            <div 
+                              key={st.id} 
+                              className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
+                                isStickerDisabled 
+                                  ? 'bg-red-500/5 border-red-500/20 text-white/50' 
+                                  : 'bg-emerald-500/10 border-emerald-500/30 text-white'
+                              }`}
+                            >
+                              <div className="text-left">
+                                <span className={`font-mono text-xs font-extrabold tracking-wider block ${isStickerDisabled ? 'text-white/50 line-through' : 'text-emerald-300'}`}>
+                                  {st.pin}
+                                </span>
+                                <span className="text-[10px] text-white/40">
+                                  {isStickerDisabled ? t.stickerStatusDisabled : t.stickerStatusActive}
+                                </span>
+                              </div>
+                              {isStickerDisabled ? (
+                                <button 
+                                  onClick={() => handleReactivateSticker(st.pin)}
+                                  className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
+                                >
+                                  {t.reactivateStickerBtn}
+                                </button>
+                              ) : (
+                                <button 
+                                  onClick={() => handleDeactivateSticker(st.pin)}
+                                  className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
+                                >
+                                  {t.deactivateStickerBtn}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                      <p className="text-[10px] text-white/60">
-                        Kod pelekat fizikal di atas telah sah dihubungkan terus ke profil kecemasan ini.
-                      </p>
                     </div>
                   ) : (
                     <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center space-y-2">
                       <div className="text-white/60 text-xs">
-                        Belum ada pelekat fizikal diaktifkan
+                        {t.noStickersNotice}
                       </div>
                       <button 
                         onClick={() => setPage('activate')}
                         className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
                       >
                         <QrCode size={14} />
-                        <span>Aktifkan Kod PIN Pelekat</span>
+                        <span>{t.activate}</span>
                       </button>
                     </div>
                   )}
@@ -2418,7 +2581,7 @@ export default function App() {
                       className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 border border-white/10"
                     >
                       <Copy size={14} />
-                      <span>Salin Pautan QR</span>
+                      <span>{t.copyEmergencyLink}</span>
                     </button>
                   </div>
                 </div>
@@ -2430,21 +2593,21 @@ export default function App() {
                   <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10">
                     <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
                       <Activity size={16} className="text-[#FF2A2A]" />
-                      <span>Ringkasan Perubatan</span>
+                      <span>{t.medicalDetails}</span>
                     </h3>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
                       <div className="bg-white/5 p-3 rounded-2xl">
-                        <span className="text-white/50 text-[10px] block">JENIS DARAH</span>
+                        <span className="text-white/50 text-[10px] block">{t.bloodTypeHeader}</span>
                         <span className="font-bold text-lg text-[#FF2A2A]">{profile.blood_type}</span>
                       </div>
                       <div className="bg-white/5 p-3 rounded-2xl">
-                        <span className="text-white/50 text-[10px] block">ALAHAN UBAT</span>
-                        <span className="font-semibold text-white truncate block">{profile.allergies || 'Tiada'}</span>
+                        <span className="text-white/50 text-[10px] block">{t.allergiesHeader}</span>
+                        <span className="font-semibold text-white truncate block">{profile.allergies || (lang === 'bm' ? 'Tiada' : 'None')}</span>
                       </div>
                       <div className="bg-white/5 p-3 rounded-2xl">
-                        <span className="text-[#FF2A2A] text-[10px] block">PENDERMA ORGAN</span>
-                        <span className="font-semibold text-white">{profile.organ_donor ? 'YA' : 'TIDAK'}</span>
+                        <span className="text-[#FF2A2A] text-[10px] block">{t.organDonorLabel}</span>
+                        <span className="font-semibold text-white">{profile.organ_donor ? (lang === 'bm' ? 'YA' : 'YES') : (lang === 'bm' ? 'TIDAK' : 'NO')}</span>
                       </div>
                     </div>
                   </div>
@@ -2453,21 +2616,21 @@ export default function App() {
                   <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10">
                     <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
                       <Clock size={16} className="text-emerald-400" />
-                      <span>Sejarah Imbasan QR</span>
+                      <span>{t.scanHistoryTitle}</span>
                     </h3>
 
                     {scans.length === 0 ? (
-                      <p className="text-xs text-white/50 text-center py-4">Belum ada sebarang imbasan dirakam.</p>
+                      <p className="text-xs text-white/50 text-center py-4">{t.noScansNotice}</p>
                     ) : (
                       <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                         {scans.map((s, idx) => (
                           <div key={idx} className="bg-white/5 p-3 rounded-2xl text-xs flex items-center justify-between">
                             <div>
-                              <span className="font-semibold text-white block">{new Date(s.scanned_at).toLocaleString('ms-MY')}</span>
+                              <span className="font-semibold text-white block">{new Date(s.scanned_at).toLocaleString(lang === 'bm' ? 'ms-MY' : 'en-US')}</span>
                               <span className="text-[10px] text-white/50 font-mono">{s.ip_address}</span>
                             </div>
                             <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                              Dirakam
+                              {t.alertSent}
                             </span>
                           </div>
                         ))}
@@ -2478,6 +2641,55 @@ export default function App() {
                 </div>
 
               </div>
+
+              {/* QR Deactivate Confirmation Modal */}
+              <AnimatePresence>
+                {showDeactivateModal && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+                  >
+                    <motion.div 
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="liquid-glass-strong max-w-md w-full rounded-3xl p-6 sm:p-8 space-y-6 border border-red-500/30 text-center shadow-2xl"
+                    >
+                      <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
+                        <AlertTriangle size={28} />
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <h3 className="text-xl font-black text-white">
+                          {t.deactivateConfirmTitle}
+                        </h3>
+                        <p className="text-xs text-white/70 leading-relaxed">
+                          {t.deactivateConfirmDesc}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <button 
+                          onClick={() => setShowDeactivateModal(false)}
+                          className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button 
+                          onClick={handleToggleProfileStatus}
+                          disabled={isTogglingProfileStatus}
+                          className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg neon-red-glow disabled:opacity-50"
+                        >
+                          {isTogglingProfileStatus ? t.submitting : t.confirmDeactivate}
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
             </div>
           )}
 
@@ -2491,7 +2703,7 @@ export default function App() {
                     onClick={() => setPage('dashboard')}
                     className="text-xs text-white/70 hover:text-white"
                   >
-                    Batal
+                    {t.cancelBtn}
                   </button>
                 </div>
 
@@ -2517,7 +2729,7 @@ export default function App() {
                       type="text" 
                       value={editAllergies}
                       onChange={(e) => setEditAllergies(e.target.value)}
-                      placeholder="Cth: Penicillin, Asprin, Kacang"
+                      placeholder={t.allergiesPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
@@ -2529,7 +2741,7 @@ export default function App() {
                       type="text" 
                       value={editConditions}
                       onChange={(e) => setEditConditions(e.target.value)}
-                      placeholder="Cth: Asma, Darah Tinggi, Diabetes"
+                      placeholder={t.conditionsPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
@@ -2541,7 +2753,7 @@ export default function App() {
                       type="text" 
                       value={editMedications}
                       onChange={(e) => setEditMedications(e.target.value)}
-                      placeholder="Cth: Inhaler, Insulin"
+                      placeholder={t.medicationsPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
@@ -2556,7 +2768,7 @@ export default function App() {
                       className="w-5 h-5 accent-[#FF2A2A]"
                     />
                     <label htmlFor="organ_donor" className="text-sm font-bold text-white cursor-pointer">
-                      Saya Penderma Organ Berdaftar
+                      {t.organDonorYesOption}
                     </label>
                   </div>
 
@@ -2567,7 +2779,7 @@ export default function App() {
                       type="text" 
                       value={editDoctorContact}
                       onChange={(e) => setEditDoctorContact(e.target.value)}
-                      placeholder="Klinik Dr. Tan (03-12345678)"
+                      placeholder={t.doctorContactPlaceholder}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
                     />
                   </div>
@@ -2585,7 +2797,7 @@ export default function App() {
                             updated[index].name = e.target.value;
                             setEditContacts(updated);
                           }}
-                          placeholder={`Nama Waris ${index + 1}`}
+                          placeholder={`${t.contactNameLabel} ${index + 1}`}
                           className="bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
                         />
                         <input 
@@ -2596,7 +2808,7 @@ export default function App() {
                             updated[index].phone = e.target.value;
                             setEditContacts(updated);
                           }}
-                          placeholder="No. Telefon (+601234...)"
+                          placeholder={t.contactPhonePlaceholder}
                           className="bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
                         />
                         <input 
@@ -2607,7 +2819,7 @@ export default function App() {
                             updated[index].relationship = e.target.value;
                             setEditContacts(updated);
                           }}
-                          placeholder="Hubungan (Isteri/Ibu)"
+                          placeholder={t.contactRelPlaceholder}
                           className="bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
                         />
                       </div>
@@ -2618,7 +2830,7 @@ export default function App() {
                     type="submit"
                     className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
                   >
-                    Simpan Profil
+                    {isLoading ? t.savingBtn : t.saveBtn}
                   </button>
                 </form>
               </div>
@@ -2639,7 +2851,7 @@ export default function App() {
                   className="text-xs text-white/70 hover:text-white flex items-center gap-1.5 liquid-glass-pill px-4 py-2 rounded-full transition"
                 >
                   <ArrowRight size={14} className="rotate-180 text-[#FF2A2A]" />
-                  <span>Portal Jaga.my</span>
+                  <span>{lang === 'bm' ? 'Portal Jaga.my' : 'Jaga.my Portal'}</span>
                 </button>
 
                 <button 
@@ -2651,181 +2863,207 @@ export default function App() {
                 </button>
               </div>
 
-              {/* OPT-IN GPS LOCATION PROMPT BANNER (PIECE 4) */}
-              {gpsPromptVisible && (
-                <div className="bg-emerald-500/20 border-2 border-emerald-500/40 backdrop-blur-xl p-5 rounded-3xl space-y-3 shadow-2xl text-center">
-                  <div className="flex items-center justify-center gap-2 text-emerald-300 font-bold text-sm">
-                    <MapPin size={20} className="animate-bounce text-emerald-400" />
-                    <span>Kongsikan Lokasi GPS Anda untuk Membantu Responder?</span>
-                  </div>
-                  <p className="text-xs text-slate-200">
-                    Lokasi anda membantu paramedik dan keluarga menemui mangsa dengan lebih pantas.
-                  </p>
-                  <div className="flex justify-center gap-3 pt-1">
-                    <button 
-                      onClick={handleAllowGps}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-6 py-2.5 rounded-full shadow-lg transition"
-                    >
-                      Kongsi Lokasi (Allow)
-                    </button>
-                    <button 
-                      onClick={handleSkipGps}
-                      className="liquid-glass hover:bg-white/10 text-white/80 text-xs px-5 py-2.5 rounded-full transition"
-                    >
-                      Langkau (Skip)
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Emergency Visual Banner */}
-              <div className="bg-[#FF2A2A] neon-red-glow text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
-                <div className="flex items-center justify-center gap-2">
-                  <ShieldAlert size={28} className="animate-pulse" />
-                  <h1 className="font-display font-black text-xl sm:text-2xl tracking-widest uppercase">
-                    {t.emergencyHeader}
-                  </h1>
-                </div>
-
-                {viewingUser && (
-                  <p className="text-2xl font-black tracking-tight bg-white text-slate-900 px-6 py-2.5 rounded-full inline-block max-w-full truncate shadow-lg">
-                    {viewingUser.full_name}
-                  </p>
-                )}
-
-                {/* Clean Status Banner Indicator */}
-                <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-2 inline-block w-full backdrop-blur-md">
-                  <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
-                    <CheckCircle size={14} className="text-emerald-400" />
-                    Maklumat Perubatan Dimuatkan & Imbasan Dirakam
-                  </span>
-                  {viewingStickers && viewingStickers.length > 0 && (
-                    <div className="flex items-center justify-center gap-2 pt-1 border-t border-white/10 text-[11px]">
-                      <span className="text-white/70">Pelekat Fizikal Sah:</span>
-                      <span className="font-mono font-extrabold text-white bg-white/20 px-2.5 py-0.5 rounded-lg tracking-wider">
-                        {viewingStickers.map(s => s.pin).join(', ')}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* CORE MEDICAL DATA CARD */}
-              <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#FF2A2A] overflow-hidden text-slate-900">
-                
-                {/* BLOOD TYPE (GIANT HIGH IMPACT BADGE) */}
-                <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
-                  <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
-                    {t.bloodTypeHeader}
-                  </span>
-                  <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
-                    {viewingProfile.blood_type}
-                  </p>
-                </div>
-
-                <div className="p-6 sm:p-8 space-y-6">
-                  
-                  {/* CRITICAL ALLERGIES WARNING BOX */}
-                  <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
-                    <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
-                      {t.allergiesHeader}
-                    </span>
-                    <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
-                      {viewingProfile.allergies || t.noAllergies}
-                    </p>
+              {/* DEACTIVATED PROFILE SCREEN */}
+              {viewingProfile.is_active === false ? (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-12 text-center space-y-6 border border-red-500/40 shadow-2xl">
+                  <div className="w-20 h-20 rounded-3xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
+                    <ShieldOff size={40} className="animate-pulse" />
                   </div>
 
-                  {/* Conditions */}
-                  <div className="border-b border-slate-100 pb-4 space-y-1">
-                    <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
-                      {t.conditionsHeader}
-                    </span>
-                    <p className="text-base text-slate-900 font-bold leading-relaxed">
-                      {viewingProfile.conditions || t.noConditions}
-                    </p>
-                  </div>
-
-                  {/* Medications */}
-                  <div className="border-b border-slate-100 pb-4 space-y-1">
-                    <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
-                      {t.medicationsHeader}
-                    </span>
-                    <p className="text-base text-slate-800 font-semibold leading-relaxed">
-                      {viewingProfile.medications || t.noMedications}
-                    </p>
-                  </div>
-
-                  {/* Organ Donor status */}
-                  <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
-                    <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
-                    <span className="text-xs font-bold text-slate-800">
-                      {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
-                    </span>
-                  </div>
-
-                  {/* Doctor Contact */}
-                  {viewingProfile.doctor_contact && (
-                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-1">
-                      <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">
-                        {t.doctorContactHeader}
-                      </span>
-                      <p className="text-xs font-semibold text-slate-800">{viewingProfile.doctor_contact}</p>
-                    </div>
-                  )}
-
-                </div>
-              </div>
-
-              {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
-              <div className="space-y-4">
-                <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
-                  {t.emergencyContactsHeader}
-                </span>
-
-                {viewingContacts.length === 0 ? (
-                  <div className="bg-white p-6 rounded-3xl border border-slate-200 text-center text-sm font-semibold text-slate-500">
-                    Tiada waris didaftarkan / No emergency contacts registered.
-                  </div>
-                ) : (
                   <div className="space-y-3">
-                    {viewingContacts.map((contact, index) => {
-                      const cleanPhone = contact.phone.replace(/[^\d+]/g, '');
-                      return (
-                        <a 
-                          key={contact.id || index}
-                          href={`tel:${cleanPhone}`}
-                          aria-label={`Hubungi waris ${contact.name} (${contact.relationship || 'Waris Terdekat'})`}
-                          className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
-                        >
-                          <div className="space-y-1 text-left">
-                            <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
-                              WARIS {index + 1}
-                            </span>
-                            <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
-                            <p className="text-xs font-bold text-slate-500">{contact.relationship || 'Waris Terdekat'}</p>
-                          </div>
-                          
-                          <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
-                            <PhoneCall size={18} className="animate-pulse" />
-                            <span>Hubungi Waris</span>
-                          </div>
-                        </a>
-                      );
-                    })}
+                    <span className="text-[11px] font-mono font-black text-red-400 tracking-wider uppercase px-3 py-1 rounded-full bg-red-500/20 border border-red-500/30">
+                      {t.qrStatusDeactivated}
+                    </span>
+                    <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                      {t.emergencyDeactivatedTitle}
+                    </h2>
+                    <p className="text-sm text-white/70 max-w-md mx-auto leading-relaxed">
+                      {t.emergencyDeactivatedMsg}
+                    </p>
                   </div>
-                )}
-              </div>
 
-              {/* Instructions for First Responders */}
-              <div className="bg-white/80 backdrop-blur-md border border-slate-200 p-5 rounded-3xl space-y-2 text-slate-700 text-xs text-center font-sans">
-                <p className="font-bold text-slate-900 uppercase tracking-wider">{t.firstResponderHeading}</p>
-                <p>Sila simpan rekod kecemasan ini jika perlu. Hubungi Hospital kecemasan (999) dengan segera.</p>
-              </div>
+                  <div className="pt-4 border-t border-white/10">
+                    <p className="text-xs text-white/50">
+                      {t.poweredBy}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* OPT-IN GPS LOCATION PROMPT BANNER (PIECE 4) */}
+                  {gpsPromptVisible && (
+                    <div className="bg-emerald-500/20 border-2 border-emerald-500/40 backdrop-blur-xl p-5 rounded-3xl space-y-3 shadow-2xl text-center">
+                      <div className="flex items-center justify-center gap-2 text-emerald-300 font-bold text-sm">
+                        <MapPin size={20} className="animate-bounce text-emerald-400" />
+                        <span>{t.gpsPrompt}</span>
+                      </div>
+                      <div className="flex justify-center gap-3 pt-1">
+                        <button 
+                          onClick={handleAllowGps}
+                          className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-6 py-2.5 rounded-full shadow-lg transition"
+                        >
+                          {t.shareLocationBtn}
+                        </button>
+                        <button 
+                          onClick={handleSkipGps}
+                          className="liquid-glass hover:bg-white/10 text-white/80 text-xs px-5 py-2.5 rounded-full transition"
+                        >
+                          {lang === 'bm' ? 'Langkau (Skip)' : 'Skip'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-              {/* Public Footer */}
-              <p className="text-white/60 font-semibold tracking-wider text-xs text-center pt-4">
-                {t.poweredBy}
-              </p>
+                  {/* Emergency Visual Banner */}
+                  <div className="bg-[#FF2A2A] neon-red-glow text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
+                    <div className="flex items-center justify-center gap-2">
+                      <ShieldAlert size={28} className="animate-pulse" />
+                      <h1 className="font-display font-black text-xl sm:text-2xl tracking-widest uppercase">
+                        {t.emergencyHeader}
+                      </h1>
+                    </div>
+
+                    {viewingUser && (
+                      <p className="text-2xl font-black tracking-tight bg-white text-slate-900 px-6 py-2.5 rounded-full inline-block max-w-full truncate shadow-lg">
+                        {viewingUser.full_name}
+                      </p>
+                    )}
+
+                    {/* Clean Status Banner Indicator */}
+                    <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-2 inline-block w-full backdrop-blur-md">
+                      <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
+                        <CheckCircle size={14} className="text-emerald-400" />
+                        {lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged'}
+                      </span>
+                      {viewingStickers && viewingStickers.length > 0 && (
+                        <div className="flex items-center justify-center gap-2 pt-1 border-t border-white/10 text-[11px]">
+                          <span className="text-white/70">{t.verifiedPhysicalPin}:</span>
+                          <span className="font-mono font-extrabold text-white bg-white/20 px-2.5 py-0.5 rounded-lg tracking-wider">
+                            {viewingStickers.map(s => s.pin).join(', ')}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* CORE MEDICAL DATA CARD */}
+                  <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#FF2A2A] overflow-hidden text-slate-900">
+                    
+                    {/* BLOOD TYPE (GIANT HIGH IMPACT BADGE) */}
+                    <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
+                      <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
+                        {t.bloodTypeHeader}
+                      </span>
+                      <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
+                        {viewingProfile.blood_type}
+                      </p>
+                    </div>
+
+                    <div className="p-6 sm:p-8 space-y-6">
+                      
+                      {/* CRITICAL ALLERGIES WARNING BOX */}
+                      <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
+                        <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
+                          {t.allergiesHeader}
+                        </span>
+                        <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
+                          {viewingProfile.allergies || t.noAllergies}
+                        </p>
+                      </div>
+
+                      {/* Conditions */}
+                      <div className="border-b border-slate-100 pb-4 space-y-1">
+                        <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                          {t.conditionsHeader}
+                        </span>
+                        <p className="text-base text-slate-900 font-bold leading-relaxed">
+                          {viewingProfile.conditions || t.noConditions}
+                        </p>
+                      </div>
+
+                      {/* Medications */}
+                      <div className="border-b border-slate-100 pb-4 space-y-1">
+                        <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                          {t.medicationsHeader}
+                        </span>
+                        <p className="text-base text-slate-800 font-semibold leading-relaxed">
+                          {viewingProfile.medications || t.noMedications}
+                        </p>
+                      </div>
+
+                      {/* Organ Donor status */}
+                      <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
+                        <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
+                        <span className="text-xs font-bold text-slate-800">
+                          {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
+                        </span>
+                      </div>
+
+                      {/* Doctor Contact */}
+                      {viewingProfile.doctor_contact && (
+                        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-1">
+                          <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">
+                            {t.doctorContactHeader}
+                          </span>
+                          <p className="text-xs font-semibold text-slate-800">{viewingProfile.doctor_contact}</p>
+                        </div>
+                      )}
+
+                    </div>
+                  </div>
+
+                  {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
+                  <div className="space-y-4">
+                    <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
+                      {t.emergencyContactsHeader}
+                    </span>
+
+                    {viewingContacts.length === 0 ? (
+                      <div className="bg-white p-6 rounded-3xl border border-slate-200 text-center text-sm font-semibold text-slate-500">
+                        {lang === 'bm' ? 'Tiada waris didaftarkan.' : 'No emergency contacts registered.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {viewingContacts.map((contact, index) => {
+                          const cleanPhone = contact.phone.replace(/[^\d+]/g, '');
+                          return (
+                            <a 
+                              key={contact.id || index}
+                              href={`tel:${cleanPhone}`}
+                              aria-label={`${t.tapToCall} ${contact.name} (${contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')})`}
+                              className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
+                            >
+                              <div className="space-y-1 text-left">
+                                <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
+                                  {lang === 'bm' ? 'WARIS' : 'CONTACT'} {index + 1}
+                                </span>
+                                <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
+                                <p className="text-xs font-bold text-slate-500">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
+                              </div>
+                              
+                              <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                                <PhoneCall size={18} className="animate-pulse" />
+                                <span>{t.tapToCall}</span>
+                              </div>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Instructions for First Responders */}
+                  <div className="bg-white/80 backdrop-blur-md border border-slate-200 p-5 rounded-3xl space-y-2 text-slate-700 text-xs text-center font-sans">
+                    <p className="font-bold text-slate-900 uppercase tracking-wider">{t.firstResponderHeading}</p>
+                    <p>{t.firstResponderNotice}</p>
+                  </div>
+
+                  {/* Public Footer */}
+                  <p className="text-white/60 font-semibold tracking-wider text-xs text-center pt-4">
+                    {t.poweredBy}
+                  </p>
+                </>
+              )}
 
             </div>
           )}
@@ -2840,7 +3078,7 @@ export default function App() {
                 <img src="/logo.png" alt="Jaga.my" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
                 <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGA MALAYSIA</span>
               </div>
-              <p>Copyright © 2026 Jaga.my - Emergency Medical Identity & Contact Tags for Motorcyclists. Made in Malaysia.</p>
+              <p>Copyright © 2026 Jaga.my - {t.footerSlogan}</p>
             </div>
           </footer>
         )}

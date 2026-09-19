@@ -17,6 +17,7 @@ export interface Profile {
   language_preference: 'bm' | 'en';
   organ_donor: boolean;
   doctor_contact?: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
 }

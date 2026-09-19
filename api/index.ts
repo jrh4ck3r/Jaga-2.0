@@ -149,6 +149,7 @@ api.get('/profile/:id', async (req, res) => {
           language_preference: profile.language_preference,
           organ_donor: profile.organ_donor,
           doctor_contact: profile.doctor_contact,
+          is_active: profile.is_active !== false,
           created_at: profile.created_at,
           updated_at: profile.updated_at
         },
@@ -281,6 +282,90 @@ api.post('/activate-sticker', async (req, res) => {
     profileId: 'demo-profile-789',
     message: '[Demo Mode] Pelekat QR diaktifkan!'
   });
+});
+
+// API Route: Toggle Profile QR Active Status (Deactivate / Reactivate)
+api.post('/profile/toggle-status', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { profileId, newStatus } = req.body;
+
+  if (!profileId) {
+    return res.status(400).json({ success: false, error: 'Profile ID is required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_active: !!newStatus, updated_at: new Date().toISOString() })
+        .eq('id', profileId);
+
+      if (error) throw error;
+      return res.json({ success: true, is_active: !!newStatus });
+    } catch (err: any) {
+      console.error('Error toggling profile active status:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, is_active: !!newStatus });
+});
+
+// API Route: Deactivate Physical Sticker
+api.post('/sticker/deactivate', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { pin, profileId } = req.body;
+
+  if (!pin || !profileId) {
+    return res.status(400).json({ success: false, error: 'PIN and Profile ID are required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('stickers')
+        .update({ status: 'disabled' })
+        .eq('pin', pin.trim().toUpperCase())
+        .eq('profile_id', profileId);
+
+      if (error) throw error;
+      return res.json({ success: true, message: 'Sticker deactivated' });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true });
+});
+
+// API Route: Reactivate Physical Sticker
+api.post('/sticker/reactivate', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { pin, profileId } = req.body;
+
+  if (!pin || !profileId) {
+    return res.status(400).json({ success: false, error: 'PIN and Profile ID are required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('stickers')
+        .update({ status: 'activated', activated_at: new Date().toISOString() })
+        .eq('pin', pin.trim().toUpperCase())
+        .eq('profile_id', profileId);
+
+      if (error) throw error;
+      return res.json({ success: true, message: 'Sticker reactivated' });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true });
 });
 
 // PIECE 2 - Shop Purchase / Order Creation & PIN Generation

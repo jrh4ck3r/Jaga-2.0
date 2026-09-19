@@ -527,7 +527,7 @@ export const db = {
     }
   },
 
-  // Fetch active physical stickers linked to a profile
+  // Fetch physical stickers linked to a profile (both activated and disabled)
   async getStickersByProfileId(profileId: string): Promise<Sticker[]> {
     const supabase = getSupabase();
     if (supabase) {
@@ -535,12 +535,106 @@ export const db = {
         .from('stickers')
         .select('*')
         .eq('profile_id', profileId)
-        .eq('status', 'activated');
+        .in('status', ['activated', 'disabled'])
+        .order('created_at', { ascending: false });
       if (!error && data) {
         return data as Sticker[];
       }
     }
     return [];
+  },
+
+  // Toggle QR Profile Active status (Deactivate / Reactivate QR)
+  async toggleProfileStatus(profileId: string, newStatus: boolean): Promise<{ success: boolean; message?: string }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('toggle_profile_status', {
+          target_profile_id: profileId,
+          new_status: newStatus
+        });
+        if (!error && data) {
+          return data;
+        }
+        // Direct table update fallback
+        const { error: updateErr } = await supabase
+          .from('profiles')
+          .update({ is_active: newStatus, updated_at: new Date().toISOString() })
+          .eq('id', profileId);
+        if (!updateErr) {
+          return { success: true };
+        }
+        return { success: false, message: updateErr.message };
+      } catch (err: any) {
+        return { success: false, message: err.message };
+      }
+    } else {
+      const local = getLocalStorageData();
+      if (local.profiles[profileId]) {
+        local.profiles[profileId].is_active = newStatus;
+        saveLocalStorageData(local);
+        return { success: true };
+      }
+      return { success: false, message: 'Profile not found' };
+    }
+  },
+
+  // Deactivate physical sticker
+  async deactivateSticker(pin: string, profileId: string): Promise<{ success: boolean; message?: string }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('deactivate_sticker', {
+          sticker_pin: pin.trim().toUpperCase(),
+          target_profile_id: profileId
+        });
+        if (!error && data) {
+          return data;
+        }
+        // Direct fallback
+        const { error: directErr } = await supabase
+          .from('stickers')
+          .update({ status: 'disabled' })
+          .eq('pin', pin.trim().toUpperCase())
+          .eq('profile_id', profileId);
+        if (!directErr) {
+          return { success: true };
+        }
+        return { success: false, message: directErr.message };
+      } catch (err: any) {
+        return { success: false, message: err.message };
+      }
+    }
+    return { success: true };
+  },
+
+  // Reactivate physical sticker
+  async reactivateSticker(pin: string, profileId: string): Promise<{ success: boolean; message?: string }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('reactivate_sticker', {
+          sticker_pin: pin.trim().toUpperCase(),
+          target_profile_id: profileId
+        });
+        if (!error && data) {
+          return data;
+        }
+        // Direct fallback
+        const { error: directErr } = await supabase
+          .from('stickers')
+          .update({ status: 'activated', activated_at: new Date().toISOString() })
+          .eq('pin', pin.trim().toUpperCase())
+          .eq('profile_id', profileId);
+        if (!directErr) {
+          return { success: true };
+        }
+        return { success: false, message: directErr.message };
+      } catch (err: any) {
+        return { success: false, message: err.message };
+      }
+    }
+    return { success: true };
   },
 
   // Direct client fallback to activate sticker via Supabase RPC
@@ -559,9 +653,9 @@ export const db = {
           return { success: false, error: error.message };
         }
       } catch (err: any) {
-        return { success: false, error: err.message || 'Ralat RPC' };
+        return { success: false, error: err.message || 'RPC Error' };
       }
     }
-    return { success: false, error: 'Supabase tidak dikonfigurasi.' };
+    return { success: false, error: 'Database not connected' };
   }
 };

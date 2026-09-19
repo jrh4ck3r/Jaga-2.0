@@ -262,3 +262,27 @@ Enabled features:
 4. **Physical Sticker Verification UI**:
    - Dashboard: Prominently renders the active physical sticker PIN (e.g. `JGA-XXXX`) with an active green verified badge below the QR code.
    - Public Response Card: Displays verified sticker PIN badge confirming official cryptographic activation.
+
+---
+
+## 12. Pure Bilingual Localization & Emergency QR Deactivation System
+
+### Pure Bilingual Localization (Bahasa Malaysia & English)
+- **100% Symmetrical Key Coverage**: Managed inside [src/lib/translations.ts](file:///d:/Jaga%202.0/src/lib/translations.ts) with zero mixed or hardcoded strings.
+  - When Bahasa Malaysia is chosen: Every UI component, badge, table, modal, error message, and toast alert is rendered exclusively in BM.
+  - When English is chosen: Every UI component, badge, table, modal, error message, and toast alert is rendered exclusively in English.
+- **Language Preference Persistence**: Stored in `localStorage` under `jaga_lang` and synchronized across page reloads and route navigation.
+
+### Emergency QR Code & Physical Sticker Deactivation
+1. **QR Profile Status Toggle**:
+   - Added `is_active BOOLEAN NOT NULL DEFAULT true` to `public.profiles`.
+   - Motorcyclists can deactivate their emergency QR profile directly from their dashboard via the **Deactivate QR Code** button.
+   - Glassmorphic confirmation modal prevents accidental deactivations.
+   - When deactivated:
+     - Dashboard displays a prominent warning banner and dims the QR card.
+     - Public emergency URL (`/p/:id`) renders a shielded deactivation notice and temporarily suppresses personal medical data and emergency contact numbers.
+     - The profile can be instantly reactivated at any time with a single click.
+2. **Individual Physical Sticker Deactivation**:
+   - Motorcyclists can independently deactivate or reactivate linked physical sticker PINs.
+   - Powered by PostgreSQL RPC procedures: `public.toggle_profile_status()`, `public.deactivate_sticker()`, and `public.reactivate_sticker()`.
+
