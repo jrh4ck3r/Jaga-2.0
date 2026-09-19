@@ -161,6 +161,13 @@ app.get('/api/profile/:id', async (req, res) => {
         .eq('profile_id', profileId)
         .order('priority_order', { ascending: true });
 
+      // 4. Fetch linked activated stickers
+      const { data: stickers } = await supabase
+        .from('stickers')
+        .select('id, pin, status, activated_at')
+        .eq('profile_id', profileId)
+        .eq('status', 'activated');
+
       return res.json({
         success: true,
         profile: {
@@ -177,7 +184,8 @@ app.get('/api/profile/:id', async (req, res) => {
           updated_at: profile.updated_at
         },
         user: user || null,
-        contacts: contacts || []
+        contacts: contacts || [],
+        stickers: stickers || []
       });
     } catch (err: any) {
       console.error('Error fetching public emergency profile server-side:', err);
@@ -205,7 +213,23 @@ app.post('/api/activate-sticker', async (req, res) => {
 
   if (supabase) {
     try {
-      // 1. Look up unclaimed sticker by PIN
+      // 1. If user provided, try atomic secure RPC function first
+      if (userId) {
+        const { data: rpcResult, error: rpcErr } = await supabase.rpc('activate_sticker', {
+          p_pin: cleanedPin,
+          p_user_id: userId
+        });
+
+        if (!rpcErr && rpcResult) {
+          if (rpcResult.success) {
+            return res.json(rpcResult);
+          } else {
+            return res.status(400).json(rpcResult);
+          }
+        }
+      }
+
+      // 2. Fallback: Manual check & activate
       const { data: sticker, error: stickerErr } = await supabase
         .from('stickers')
         .select('*')
@@ -960,4 +984,10 @@ async function startServer() {
   });
 }
 
-startServer();
+// Export Express app for serverless platforms (Vercel)
+export default app;
+
+// Only start standalone HTTP server in non-serverless environments (local dev, Docker)
+if (process.env.VERCEL !== '1' && !process.env.VERCEL_ENV) {
+  startServer();
+}

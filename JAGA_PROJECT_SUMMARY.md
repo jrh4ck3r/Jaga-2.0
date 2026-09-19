@@ -245,3 +245,20 @@ Enabled features:
 - Remote Supabase database inspection and schema debugging
 - Edge functions and account integration
 - Project branching and migration tracking
+
+---
+
+## 11. Vercel Serverless Deployment & Physical Sticker Verification
+
+### Vercel Serverless Function Configuration
+1. **Serverless Entrypoint (`api/index.ts`)**: Exports the Express `app` instance to run seamlessly on Vercel Node runtime.
+2. **Vercel Rewrites (`vercel.json`)**:
+   - `/api/(.*)` routes to `/api` (executing Express serverless function).
+   - `/s/(.*)` routes to `/api` (executing physical QR identifier resolver).
+   - `/(.*)` rewrites to `/index.html` (SPA client-side navigation).
+3. **Dual Resilience Architecture**:
+   - Primary: Express `/api/activate-sticker` endpoint.
+   - Fallback: Direct PostgreSQL `public.activate_sticker()` RPC function with `SECURITY DEFINER` privileges.
+4. **Physical Sticker Verification UI**:
+   - Dashboard: Prominently renders the active physical sticker PIN (e.g. `JGA-XXXX`) with an active green verified badge below the QR code.
+   - Public Response Card: Displays verified sticker PIN badge confirming official cryptographic activation.

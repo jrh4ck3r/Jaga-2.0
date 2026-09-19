@@ -1,12 +1,13 @@
 {
+  "version": 2,
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/$1"
+      "destination": "/api"
     },
     {
-      "source": "/p/(.*)",
-      "destination": "/index.html"
+      "source": "/s/(.*)",
+      "destination": "/api"
     },
     {
       "source": "/(.*)",

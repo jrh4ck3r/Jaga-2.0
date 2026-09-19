@@ -145,6 +145,8 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+  const [activeStickers, setActiveStickers] = useState<Sticker[]>([]);
+  const [viewingStickers, setViewingStickers] = useState<Sticker[]>([]);
   const [configStatus, setConfigStatus] = useState<{ supabaseConfigured: boolean; resendConfigured: boolean } | null>(null);
 
   const t = getT(lang);
@@ -279,6 +281,10 @@ export default function App() {
         // Load scan history logs
         const userScans = await db.getScansByProfileId(userProfile.id);
         setScans(userScans);
+
+        // Load active physical stickers
+        const userStickers = await db.getStickersByProfileId(userProfile.id);
+        setActiveStickers(userStickers);
       }
 
       // Load Subscription
@@ -519,6 +525,9 @@ export default function App() {
             targetProfile = apiData.profile;
             targetUser = apiData.user;
             targetContacts = apiData.contacts || [];
+            if (apiData.stickers) {
+              setViewingStickers(apiData.stickers);
+            }
           }
         }
       } catch (apiErr) {
@@ -530,6 +539,8 @@ export default function App() {
         if (targetProfile) {
           targetUser = await db.getUserForProfile(profileId);
           targetContacts = await db.getContactsByProfileId(targetProfile.id);
+          const st = await db.getStickersByProfileId(targetProfile.id);
+          setViewingStickers(st);
         }
       }
 
@@ -624,36 +635,91 @@ export default function App() {
   // PIECE 1: Handle Sticker PIN Activation Submit
   const handleActivateSticker = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pinInput.trim()) {
+    const cleanPin = pinInput.trim().toUpperCase();
+    if (!cleanPin) {
       showToast('Sila masukkan PIN pelekat.', 'error');
       return;
     }
 
     setIsActivating(true);
     try {
-      const res = await fetch('/api/activate-sticker', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: pinInput.trim(), userId: user?.id })
-      });
-      const data = await res.json();
+      let data: any = null;
 
-      if (data.requireAuth) {
-        localStorage.setItem('pending_activation_pin', pinInput.trim());
-        showToast(data.error || 'Sila log masuk untuk mengaktifkan pelekat ini.', 'error');
-        setPage('login');
-      } else if (data.success) {
-        localStorage.removeItem('pending_activation_pin');
-        showToast(data.message || 'Pelekat QR berjaya diaktifkan!', 'success');
-        if (user) {
-          await loadUserData(user.id);
+      // 1. Try server endpoint first
+      try {
+        const res = await fetch('/api/activate-sticker', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: cleanPin, userId: user?.id })
+        });
+        if (res.ok) {
+          data = await res.json();
         }
-        setPage('dashboard');
-      } else {
-        showToast(data.error || 'Gagal mengaktifkan pelekat.', 'error');
+      } catch (networkErr) {
+        console.warn('API endpoint activation failed, falling back to direct RPC:', networkErr);
       }
-    } catch (err) {
-      showToast('Ralat sambungan semasa pengaktifan.', 'error');
+
+      // 2. If API responded with valid JSON
+      if (data) {
+        if (data.requireAuth) {
+          localStorage.setItem('pending_activation_pin', cleanPin);
+          showToast(data.error || 'Sila log masuk untuk mengaktifkan pelekat ini.', 'error');
+          setPage('login');
+          return;
+        } else if (data.success) {
+          localStorage.removeItem('pending_activation_pin');
+          showToast(data.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+          if (user) {
+            await loadUserData(user.id);
+          }
+          setPage('dashboard');
+          return;
+        } else {
+          showToast(data.error || 'Gagal mengaktifkan pelekat.', 'error');
+          return;
+        }
+      }
+
+      // 3. Resilient Fallback: Execute atomic Supabase RPC directly
+      if (user) {
+        const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
+        if (rpcRes.success) {
+          localStorage.removeItem('pending_activation_pin');
+          showToast(rpcRes.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+          await loadUserData(user.id);
+          setPage('dashboard');
+          return;
+        } else {
+          showToast(rpcRes.error || 'Gagal mengaktifkan pelekat.', 'error');
+          return;
+        }
+      } else {
+        localStorage.setItem('pending_activation_pin', cleanPin);
+        showToast('Sila log masuk untuk mengaktifkan pelekat ini.', 'error');
+        setPage('login');
+        return;
+      }
+    } catch (err: any) {
+      // 4. Final Emergency Fallback
+      if (user) {
+        try {
+          const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
+          if (rpcRes.success) {
+            localStorage.removeItem('pending_activation_pin');
+            showToast(rpcRes.message || 'Pelekat QR berjaya diaktifkan!', 'success');
+            await loadUserData(user.id);
+            setPage('dashboard');
+            return;
+          } else {
+            showToast(rpcRes.error || 'Gagal mengaktifkan pelekat.', 'error');
+            return;
+          }
+        } catch {
+          showToast('Ralat sambungan semasa pengaktifan. Sila pastikan sambungan internet stabil.', 'error');
+        }
+      } else {
+        showToast('Ralat sambungan semasa pengaktifan.', 'error');
+      }
     } finally {
       setIsActivating(false);
     }
@@ -2310,6 +2376,42 @@ export default function App() {
                     </div>
                   )}
 
+                  {/* Physical Sticker Code Display */}
+                  {activeStickers.length > 0 ? (
+                    <div className="w-full bg-[#0B1120] border border-emerald-500/40 rounded-2xl p-4 space-y-2 text-center shadow-lg">
+                      <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold font-mono uppercase tracking-wider">
+                        <CheckCircle2 size={15} />
+                        <span>Pelekat Fizikal Aktif</span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        {activeStickers.map(st => (
+                          <span 
+                            key={st.id} 
+                            className="font-mono text-sm tracking-wider font-extrabold px-3.5 py-1 bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl shadow-inner"
+                          >
+                            {st.pin}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-white/60">
+                        Kod pelekat fizikal di atas telah sah dihubungkan terus ke profil kecemasan ini.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center space-y-2">
+                      <div className="text-white/60 text-xs">
+                        Belum ada pelekat fizikal diaktifkan
+                      </div>
+                      <button 
+                        onClick={() => setPage('activate')}
+                        className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
+                      >
+                        <QrCode size={14} />
+                        <span>Aktifkan Kod PIN Pelekat</span>
+                      </button>
+                    </div>
+                  )}
+
                   <div className="w-full space-y-3">
                     <button 
                       onClick={handleCopyLink}
@@ -2592,11 +2694,19 @@ export default function App() {
                 )}
 
                 {/* Clean Status Banner Indicator */}
-                <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-1 inline-block w-full backdrop-blur-md">
+                <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-2 inline-block w-full backdrop-blur-md">
                   <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
                     <CheckCircle size={14} className="text-emerald-400" />
                     Maklumat Perubatan Dimuatkan & Imbasan Dirakam
                   </span>
+                  {viewingStickers && viewingStickers.length > 0 && (
+                    <div className="flex items-center justify-center gap-2 pt-1 border-t border-white/10 text-[11px]">
+                      <span className="text-white/70">Pelekat Fizikal Sah:</span>
+                      <span className="font-mono font-extrabold text-white bg-white/20 px-2.5 py-0.5 rounded-lg tracking-wider">
+                        {viewingStickers.map(s => s.pin).join(', ')}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

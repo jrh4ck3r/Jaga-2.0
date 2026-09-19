@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { User, Profile, EmergencyContact, Scan } from '../types';
+import { User, Profile, EmergencyContact, Scan, Sticker } from '../types';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabasePublishableKey = 
@@ -525,5 +525,43 @@ export const db = {
       const local = getLocalStorageData();
       return local.users[profile.user_id] || null;
     }
+  },
+
+  // Fetch active physical stickers linked to a profile
+  async getStickersByProfileId(profileId: string): Promise<Sticker[]> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('stickers')
+        .select('*')
+        .eq('profile_id', profileId)
+        .eq('status', 'activated');
+      if (!error && data) {
+        return data as Sticker[];
+      }
+    }
+    return [];
+  },
+
+  // Direct client fallback to activate sticker via Supabase RPC
+  async activateStickerViaRpc(pin: string, userId: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc('activate_sticker', {
+          p_pin: pin.trim().toUpperCase(),
+          p_user_id: userId
+        });
+        if (!error && data) {
+          return data;
+        }
+        if (error) {
+          return { success: false, error: error.message };
+        }
+      } catch (err: any) {
+        return { success: false, error: err.message || 'Ralat RPC' };
+      }
+    }
+    return { success: false, error: 'Supabase tidak dikonfigurasi.' };
   }
 };
