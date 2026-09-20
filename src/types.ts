@@ -4,7 +4,20 @@ export interface User {
   phone: string;
   email: string;
   is_admin?: boolean;
+  pdpa_consent_at?: string;
+  pdpa_consent_version?: string;
+  pdpa_consent_lang?: 'bm' | 'en';
+  emergency_contact_consent_at?: string;
   created_at: string;
+}
+
+export interface UserConsentRecord {
+  id: string;
+  user_id: string;
+  consent_type: 'medical_profile_disclosure' | 'emergency_contacts_permission';
+  consent_version: string;
+  language: 'bm' | 'en';
+  consented_at: string;
 }
 
 export interface Profile {
@@ -46,12 +59,12 @@ export interface Scan {
 
 export interface Sticker {
   id: string;
-  pin: string;
+  pin?: string;
   status: 'unclaimed' | 'activated' | 'disabled';
   profile_id?: string;
   order_id?: string;
   activated_at?: string;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Order {
@@ -93,5 +106,6 @@ export interface LocalStorageState {
   profiles: Record<string, Profile>;
   contacts: Record<string, EmergencyContact[]>;
   scans: Scan[];
+  consents?: Record<string, UserConsentRecord[]>;
   currentUser: User | null;
 }

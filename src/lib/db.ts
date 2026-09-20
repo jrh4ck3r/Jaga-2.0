@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { User, Profile, EmergencyContact, Scan, Sticker } from '../types';
+import { User, Profile, EmergencyContact, Scan, Sticker, UserConsentRecord, LocalStorageState } from '../types';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabasePublishableKey = 
@@ -79,11 +79,12 @@ const defaultDemoContacts: EmergencyContact[] = [
 ];
 
 // Initialize local storage if not existing
-function getLocalStorageData() {
+function getLocalStorageData(): LocalStorageState {
   const users = localStorage.getItem('jaga_users');
   const profiles = localStorage.getItem('jaga_profiles');
   const contacts = localStorage.getItem('jaga_contacts');
   const scans = localStorage.getItem('jaga_scans');
+  const consents = localStorage.getItem('jaga_consents');
   const currentUser = localStorage.getItem('jaga_current_user');
 
   if (!users || !profiles || !contacts) {
@@ -92,11 +93,13 @@ function getLocalStorageData() {
     const initialProfiles = { [DEFAULT_DEMO_PROFILE_ID]: defaultDemoProfile };
     const initialContacts = { [DEFAULT_DEMO_PROFILE_ID]: defaultDemoContacts };
     const initialScans: Scan[] = [];
+    const initialConsents: Record<string, UserConsentRecord[]> = {};
 
     localStorage.setItem('jaga_users', JSON.stringify(initialUsers));
     localStorage.setItem('jaga_profiles', JSON.stringify(initialProfiles));
     localStorage.setItem('jaga_contacts', JSON.stringify(initialContacts));
     localStorage.setItem('jaga_scans', JSON.stringify(initialScans));
+    localStorage.setItem('jaga_consents', JSON.stringify(initialConsents));
     localStorage.setItem('jaga_current_user', JSON.stringify(defaultDemoUser));
 
     return {
@@ -104,6 +107,7 @@ function getLocalStorageData() {
       profiles: initialProfiles,
       contacts: initialContacts,
       scans: initialScans,
+      consents: initialConsents,
       currentUser: defaultDemoUser
     };
   }
@@ -113,21 +117,19 @@ function getLocalStorageData() {
     profiles: JSON.parse(profiles),
     contacts: JSON.parse(contacts),
     scans: JSON.parse(scans || '[]'),
+    consents: consents ? JSON.parse(consents) : {},
     currentUser: currentUser ? JSON.parse(currentUser) : null
   };
 }
 
-function saveLocalStorageData(data: {
-  users: Record<string, User>;
-  profiles: Record<string, Profile>;
-  contacts: Record<string, EmergencyContact[]>;
-  scans: Scan[];
-  currentUser: User | null;
-}) {
+function saveLocalStorageData(data: LocalStorageState) {
   localStorage.setItem('jaga_users', JSON.stringify(data.users));
   localStorage.setItem('jaga_profiles', JSON.stringify(data.profiles));
   localStorage.setItem('jaga_contacts', JSON.stringify(data.contacts));
   localStorage.setItem('jaga_scans', JSON.stringify(data.scans));
+  if (data.consents) {
+    localStorage.setItem('jaga_consents', JSON.stringify(data.consents));
+  }
   if (data.currentUser) {
     localStorage.setItem('jaga_current_user', JSON.stringify(data.currentUser));
   } else {
@@ -165,8 +167,16 @@ export const db = {
     }
   },
 
-  async signUp(email: string, password: string, fullName: string, phone: string): Promise<{ user: User | null; error: string | null }> {
+  async signUp(
+    email: string, 
+    password: string, 
+    fullName: string, 
+    phone: string, 
+    consentLang: 'bm' | 'en' = 'bm'
+  ): Promise<{ user: User | null; error: string | null }> {
     const supabase = getSupabase();
+    const now = new Date().toISOString();
+
     if (supabase) {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -184,13 +194,39 @@ export const db = {
           full_name: fullName,
           phone,
           email,
-          created_at: new Date().toISOString()
+          pdpa_consent_at: now,
+          pdpa_consent_version: '1.0',
+          pdpa_consent_lang: consentLang,
+          emergency_contact_consent_at: now,
+          created_at: now
         };
         // Save to users table (upsert to handle trigger race conditions cleanly)
         const { error: insertError } = await supabase
           .from('users')
           .upsert(newUser, { onConflict: 'id' });
         if (insertError) console.error('Error upserting user to DB:', insertError);
+
+        // Record explicit timestamped consents in user_consents table
+        try {
+          await supabase.from('user_consents').insert([
+            {
+              user_id: data.user.id,
+              consent_type: 'medical_profile_disclosure',
+              consent_version: '1.0',
+              language: consentLang,
+              consented_at: now
+            },
+            {
+              user_id: data.user.id,
+              consent_type: 'emergency_contacts_permission',
+              consent_version: '1.0',
+              language: consentLang,
+              consented_at: now
+            }
+          ]);
+        } catch (consentErr) {
+          console.error('Error logging user consent record:', consentErr);
+        }
 
         // Ensure profile exists (trigger handles creation, fallback check prevents duplicates)
         const { data: existingProfiles } = await supabase
@@ -207,10 +243,10 @@ export const db = {
             allergies: '',
             conditions: '',
             medications: '',
-            language_preference: 'bm',
+            language_preference: consentLang,
             organ_donor: false,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
+            created_at: now,
+            updated_at: now
           };
           await supabase.from('profiles').insert([newProfile]);
         }
@@ -230,7 +266,11 @@ export const db = {
         full_name: fullName,
         phone,
         email,
-        created_at: new Date().toISOString()
+        pdpa_consent_at: now,
+        pdpa_consent_version: '1.0',
+        pdpa_consent_lang: consentLang,
+        emergency_contact_consent_at: now,
+        created_at: now
       };
 
       const newProfileId = 'profile-' + Math.random().toString(36).substr(2, 9);
@@ -241,15 +281,34 @@ export const db = {
         allergies: '',
         conditions: '',
         medications: '',
-        language_preference: 'bm',
+        language_preference: consentLang,
         organ_donor: false,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
+        created_at: now,
+        updated_at: now
       };
 
       local.users[newUserId] = newUser;
       local.profiles[newProfileId] = newProfile;
       local.contacts[newProfileId] = [];
+      local.consents = local.consents || {};
+      local.consents[newUserId] = [
+        {
+          id: 'consent-' + Math.random().toString(36).substr(2, 9),
+          user_id: newUserId,
+          consent_type: 'medical_profile_disclosure',
+          consent_version: '1.0',
+          language: consentLang,
+          consented_at: now
+        },
+        {
+          id: 'consent-' + Math.random().toString(36).substr(2, 9),
+          user_id: newUserId,
+          consent_type: 'emergency_contacts_permission',
+          consent_version: '1.0',
+          language: consentLang,
+          consented_at: now
+        }
+      ];
       local.currentUser = newUser;
       saveLocalStorageData(local);
 

@@ -19,7 +19,23 @@ CREATE TABLE IF NOT EXISTS public.users (
   phone TEXT DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
   is_admin BOOLEAN NOT NULL DEFAULT false,
+  pdpa_consent_at TIMESTAMPTZ,
+  pdpa_consent_version TEXT DEFAULT '1.0',
+  pdpa_consent_lang TEXT DEFAULT 'bm',
+  emergency_contact_consent_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- USER CONSENTS AUDIT TABLE (Stores timestamped legal consent records for PDPA compliance)
+CREATE TABLE IF NOT EXISTS public.user_consents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  consent_type TEXT NOT NULL,
+  consent_version TEXT NOT NULL DEFAULT '1.0',
+  language TEXT NOT NULL DEFAULT 'bm',
+  ip_address TEXT DEFAULT '',
+  user_agent TEXT DEFAULT '',
+  consented_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- PROFILES TABLE (Stores emergency medical information linked to user)

@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Media & Video Generation (Brag / Hyperframes)
+brag-output/
+launch-output/
+*.mp4
+*.wav
+

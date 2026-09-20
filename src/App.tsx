@@ -55,6 +55,7 @@ import QRCode from 'qrcode';
 import { db } from './lib/db';
 import { getT, Language } from './lib/translations';
 import { User, Profile, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
+import { PrivacyNotice } from './components/PrivacyNotice';
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -62,7 +63,7 @@ export default function App() {
     return (saved === 'en' || saved === 'bm') ? saved : 'bm';
   });
   const [page, setPage] = useState<
-    'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' |
+    'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions'
   >('home');
   
@@ -74,6 +75,11 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showDeactivateModal, setShowDeactivateModal] = useState<boolean>(false);
   const [isTogglingProfileStatus, setIsTogglingProfileStatus] = useState<boolean>(false);
+  
+  // PDPA Consent States
+  const [regConsentMedical, setRegConsentMedical] = useState<boolean>(false);
+  const [regConsentContacts, setRegConsentContacts] = useState<boolean>(false);
+  const [editConsentContacts, setEditConsentContacts] = useState<boolean>(true);
   
   // Forms & Temp States
   const [loginEmail, setLoginEmail] = useState('');
@@ -196,7 +202,15 @@ export default function App() {
         // Public Emergency Response Page
         setViewingProfileId(profileId);
         setPage('emergency');
+        if (window.location.search && window.location.search.includes('pin=')) {
+          const cleanParams = new URLSearchParams(window.location.search);
+          cleanParams.delete('pin');
+          const cleanSearch = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
+          window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch}`);
+        }
         await loadPublicProfile(profileId);
+      } else if (window.location.pathname.includes('/privacy')) {
+        setPage('privacy');
       } else if (window.location.pathname.includes('/activate') || pinParam) {
         if (pinParam) setPinInput(pinParam);
         setPage('activate');
@@ -229,7 +243,24 @@ export default function App() {
       setIsLoading(false);
     };
 
+    const handlePopState = () => {
+      if (window.location.pathname.includes('/privacy')) {
+        setPage('privacy');
+      } else if (window.location.pathname.includes('/shop')) {
+        setPage('shop');
+      } else if (window.location.pathname.includes('/activate')) {
+        setPage('activate');
+      } else if (window.location.pathname === '/' || window.location.pathname === '') {
+        setPage(user ? 'dashboard' : 'home');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
     handleUrlRouting();
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
   }, []);
 
   // Server-side Admin Verification Check
@@ -577,7 +608,7 @@ export default function App() {
           targetUser = await db.getUserForProfile(profileId);
           targetContacts = await db.getContactsByProfileId(targetProfile.id);
           const st = await db.getStickersByProfileId(targetProfile.id);
-          setViewingStickers(st);
+          setViewingStickers(st.map(s => ({ id: s.id, status: s.status, activated_at: s.activated_at })));
         }
       }
 
@@ -809,9 +840,13 @@ export default function App() {
       showToast(lang === 'bm' ? 'Kata laluan sekurang-kurangnya 6 aksara.' : 'Password must be at least 6 characters.', 'error');
       return;
     }
+    if (!regConsentMedical || !regConsentContacts) {
+      showToast(t.pdpaRequiredToast, 'error');
+      return;
+    }
 
     setIsLoading(true);
-    const { user: registeredUser, error } = await db.signUp(regEmail, regPassword, regFullName, regPhone);
+    const { user: registeredUser, error } = await db.signUp(regEmail, regPassword, regFullName, regPhone, lang);
     setIsLoading(false);
 
     if (error) {
@@ -892,6 +927,11 @@ export default function App() {
 
     if (hasIncomplete) {
       showToast(lang === 'bm' ? 'Sila masukkan nama dan no. telefon waris dengan lengkap.' : 'Please enter complete name and phone number for all emergency contacts.', 'error');
+      return;
+    }
+
+    if (editContacts.some(c => c.name.trim() !== '' && c.phone.trim() !== '') && !editConsentContacts) {
+      showToast(t.pdpaConsentContacts, 'error');
       return;
     }
 
@@ -2394,7 +2434,7 @@ export default function App() {
 
           {/* REGISTER PAGE */}
           {page === 'register' && (
-            <div className="max-w-md mx-auto py-8">
+            <div className="max-w-xl mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
                   <img 
@@ -2467,11 +2507,102 @@ export default function App() {
                     />
                   </div>
 
+                  {/* PDPA CONSENT NOTICE BOX */}
+                  <div className="bg-white/5 border border-white/15 rounded-2xl p-5 sm:p-6 space-y-4 text-left shadow-inner">
+                    <div className="flex items-center gap-2 text-[#FF4D4D]">
+                      <Shield size={18} />
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider">
+                        {t.pdpaNoticeTitle}
+                      </span>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+                      {t.pdpaNoticeP1}
+                    </p>
+
+                    <p className="text-xs sm:text-sm text-white/75 leading-relaxed bg-black/20 p-3 rounded-xl border border-white/5">
+                      {t.pdpaNoticeP2}
+                    </p>
+
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs font-bold text-white/95">
+                        {t.pdpaNoticeMeansTitle}
+                      </p>
+                      <ul className="space-y-2 text-xs text-white/80">
+                        <li className="flex items-start gap-2.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A] mt-1.5 shrink-0"></span>
+                          <span>{t.pdpaNoticeBullet1}</span>
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A] mt-1.5 shrink-0"></span>
+                          <span>{t.pdpaNoticeBullet2}</span>
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A] mt-1.5 shrink-0"></span>
+                          <span>{t.pdpaNoticeBullet3}</span>
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A] mt-1.5 shrink-0"></span>
+                          <span>{t.pdpaNoticeBullet4}</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="pt-2 border-t border-white/10 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.history.pushState({}, '', '/privacy');
+                          setPage('privacy');
+                        }}
+                        className="text-xs text-[#FF4D4D] hover:underline flex items-center gap-1.5 font-bold transition"
+                      >
+                        <span>{lang === 'bm' ? 'Lihat Notis Privasi Penuh (/privacy)' : 'Read Full Privacy Notice (/privacy)'}</span>
+                        <ExternalLink size={13} />
+                      </button>
+                    </div>
+
+                    <p className="text-xs font-medium text-white/90 pt-1">
+                      {t.pdpaNoticeConfirm}
+                    </p>
+
+                    {/* Consent 1: Medical Info Disclosure */}
+                    <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-3.5 rounded-xl transition hover:bg-white/10">
+                      <input 
+                        type="checkbox" 
+                        id="reg_consent_medical"
+                        checked={regConsentMedical}
+                        onChange={(e) => setRegConsentMedical(e.target.checked)}
+                        className="w-5 h-5 mt-0.5 accent-[#FF2A2A] rounded shrink-0 cursor-pointer"
+                        required
+                      />
+                      <label htmlFor="reg_consent_medical" className="text-xs text-white/90 cursor-pointer leading-relaxed select-none font-medium">
+                        {t.pdpaConsentMedical}
+                      </label>
+                    </div>
+
+                    {/* Consent 2: Emergency Contacts Permission */}
+                    <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-3.5 rounded-xl transition hover:bg-white/10">
+                      <input 
+                        type="checkbox" 
+                        id="reg_consent_contacts"
+                        checked={regConsentContacts}
+                        onChange={(e) => setRegConsentContacts(e.target.checked)}
+                        className="w-5 h-5 mt-0.5 accent-[#FF2A2A] rounded shrink-0 cursor-pointer"
+                        required
+                      />
+                      <label htmlFor="reg_consent_contacts" className="text-xs text-white/90 cursor-pointer leading-relaxed select-none font-medium">
+                        {t.pdpaConsentContacts}
+                      </label>
+                    </div>
+                  </div>
+
                   <button 
                     type="submit"
-                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
+                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2"
                   >
-                    {t.register}
+                    <span>{t.pdpaContinueBtn}</span>
+                    <ArrowRight size={16} />
                   </button>
                 </form>
 
@@ -2907,6 +3038,21 @@ export default function App() {
                     ))}
                   </div>
 
+                  {/* Emergency Contacts Consent Checkbox */}
+                  <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-4 rounded-2xl transition hover:bg-white/10">
+                    <input 
+                      type="checkbox" 
+                      id="edit_consent_contacts"
+                      checked={editConsentContacts}
+                      onChange={(e) => setEditConsentContacts(e.target.checked)}
+                      className="w-5 h-5 mt-0.5 accent-[#FF2A2A] rounded shrink-0 cursor-pointer"
+                      required
+                    />
+                    <label htmlFor="edit_consent_contacts" className="text-xs text-white/85 cursor-pointer leading-relaxed select-none font-medium">
+                      {t.pdpaConsentContacts}
+                    </label>
+                  </div>
+
                   <button 
                     type="submit"
                     className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
@@ -3017,11 +3163,9 @@ export default function App() {
                         {lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged'}
                       </span>
                       {viewingStickers && viewingStickers.length > 0 && (
-                        <div className="flex items-center justify-center gap-2 pt-1 border-t border-white/10 text-[11px]">
-                          <span className="text-white/70">{t.verifiedPhysicalPin}:</span>
-                          <span className="font-mono font-extrabold text-white bg-white/20 px-2.5 py-0.5 rounded-lg tracking-wider">
-                            {viewingStickers.map(s => s.pin).join(', ')}
-                          </span>
+                        <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-white/10 text-[11px] text-emerald-300 font-semibold">
+                          <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
+                          <span>{t.verifiedPhysicalSticker}</span>
                         </div>
                       )}
                     </div>
@@ -3149,6 +3293,18 @@ export default function App() {
             </div>
           )}
 
+          {/* PRIVACY NOTICE PAGE (/privacy) */}
+          {page === 'privacy' && (
+            <PrivacyNotice
+              lang={lang}
+              onToggleLanguage={toggleLanguage}
+              onBack={() => {
+                window.history.pushState({}, '', '/');
+                setPage('home');
+              }}
+            />
+          )}
+
         </main>
 
         {/* Global Footer */}
@@ -3160,6 +3316,18 @@ export default function App() {
                 <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGA MALAYSIA</span>
               </div>
               <p>Copyright © 2026 Jaga.my - {t.footerSlogan}</p>
+              <div className="flex items-center justify-center gap-4 pt-1">
+                <button
+                  onClick={() => {
+                    window.history.pushState({}, '', '/privacy');
+                    setPage('privacy');
+                  }}
+                  className="text-white/70 hover:text-white underline transition flex items-center gap-1"
+                >
+                  <Shield size={12} className="text-[#FF2A2A]" />
+                  <span>{t.footerPrivacy}</span>
+                </button>
+              </div>
             </div>
           </footer>
         )}

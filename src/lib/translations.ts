@@ -191,7 +191,8 @@ export const translations = {
     noAllergies: "Tiada Alahan Diketahui",
     noConditions: "Tiada Keadaan Kronik Dilaporkan",
     noMedications: "Tiada Ubat Dilaporkan",
-    verifiedPhysicalPin: "PIN Pelekat Sah",
+    verifiedPhysicalSticker: "Pelekat Helmet Sah Aktif",
+    verifiedPhysicalPin: "Pelekat Helmet Sah Aktif",
 
     // Admin Panel (/admin)
     adminTitle: "Papan Pemuka Pentadbir Jaga",
@@ -249,9 +250,62 @@ export const translations = {
     footerSlogan: "Platform identiti perubatan kecemasan Malaysia khas untuk penunggang motosikal.",
     footerQuickLinks: "Pautan Pantas",
     footerLegal: "Undang-Undang",
-    footerPrivacy: "Dasar Privasi",
+    footerPrivacy: "Notis Privasi & PDPA",
     footerTerms: "Terma Perkhidmatan",
-    footerCopyright: "Hak Cipta Terpelihara Jaga.my."
+    footerCopyright: "Hak Cipta Terpelihara Jaga.my.",
+
+    // PDPA Consent Screen (Pendaftaran)
+    pdpaNoticeTitle: "Sebelum anda teruskan - bagaimana maklumat anda akan digunakan",
+    pdpaNoticeP1: "Jaga menyimpan maklumat perubatan anda (jenis darah, alahan, keadaan kronik, ubat-ubatan) supaya sesiapa yang mengimbas kod QR anda semasa kecemasan sebenar dapat melihatnya dengan segera - tanpa memerlukan akaun atau log masuk.",
+    pdpaNoticeP2: "Ini memang disengajakan. Semasa kemalangan, orang yang mengimbas pelekat anda biasanya orang asing yang cuba membantu. Undang-undang Malaysia (PDPA Seksyen 40) membenarkan pendedahan sebegini tanpa memerlukan persetujuan orang asing tersebut, khususnya kerana ia dilakukan untuk melindungi nyawa dan keselamatan anda dalam situasi di mana anda mungkin tidak dapat memberi persetujuan sendiri.",
+    pdpaNoticeMeansTitle: "Apa maksudnya untuk anda:",
+    pdpaNoticeBullet1: "Jenis darah, alahan, keadaan kronik, dan ubat-ubatan anda akan kelihatan kepada sesiapa yang mengimbas pelekat anda",
+    pdpaNoticeBullet2: "Nama dan nombor telefon waris kecemasan anda akan dipaparkan sebagai butang \"tekan untuk panggil\" sahaja - tidak pernah sebagai teks yang boleh dilihat terus",
+    pdpaNoticeBullet3: "Anda boleh mengedit atau memadam maklumat ini pada bila-bila masa dari papan pemuka anda",
+    pdpaNoticeBullet4: "Anda boleh memohon pemadaman akaun sepenuhnya pada bila-bila masa",
+    pdpaNoticeConfirm: "Dengan meneruskan, anda mengesahkan bahawa anda faham dan bersetuju dengan ini.",
+    pdpaConsentMedical: "Saya faham dan bersetuju maklumat perubatan saya dipaparkan kepada sesiapa yang mengimbas kod QR Jaga saya, untuk tujuan kecemasan.",
+    pdpaConsentContacts: "Saya mengesahkan saya mempunyai kebenaran daripada waris kecemasan yang disenaraikan di atas untuk berkongsi nama dan nombor telefon mereka untuk tujuan kecemasan.",
+    pdpaContinueBtn: "Teruskan",
+    pdpaRequiredToast: "Sila tandakan kedua-dua kotak persetujuan untuk meneruskan.",
+
+    // Notis Privasi (/privacy)
+    privacyNavBack: "Kembali ke Portal",
+    privacyTitle: "Notis Privasi Jaga",
+    privacyLastUpdated: "Kemaskini terakhir: 20 September 2026",
+    privacySec1Title: "1. Apa Yang Kami Kumpul",
+    privacySec1Items: [
+      "Maklumat akaun: nama, e-mel, nombor telefon",
+      "Profil perubatan: jenis darah, alahan, keadaan kronik, ubat-ubatan, status penderma organ",
+      "Waris kecemasan: nama, nombor telefon, hubungan",
+      "Aktiviti imbasan: cap masa setiap imbasan QR, dan lokasi GPS hanya jika pengimbas memilih untuk berkongsi"
+    ],
+    privacySec2Title: "2. Kenapa Kami Kumpul",
+    privacySec2Content: "Kami mengumpul maklumat ini untuk satu tujuan sahaja: supaya semasa kecemasan sebenar, maklumat perubatan kritikal dan akses kepada waris kecemasan tersedia dengan segera kepada sesiapa yang menemui anda, tanpa memerlukan mereka mempunyai akaun atau log masuk.",
+    privacySec3Title: "3. Siapa Yang Boleh Melihatnya",
+    privacySec3Items: [
+      "Profil perubatan anda (jenis darah, alahan, keadaan kronik, ubat-ubatan) boleh dilihat oleh sesiapa yang mengimbas kod QR Jaga anda.",
+      "Waris kecemasan anda dipaparkan sebagai butang \"tekan untuk panggil\" sahaja - nombor telefon mereka tidak pernah dipaparkan sebagai teks biasa.",
+      "Butiran akaun anda (e-mel, nama penuh di luar halaman kecemasan) tidak pernah dipaparkan secara terbuka."
+    ],
+    privacySec4Title: "4. Asas Undang-Undang",
+    privacySec4P1: "Jaga mendedahkan maklumat perubatan anda melalui imbasan QR di bawah pengecualian \"kepentingan penting\" dalam Akta Perlindungan Data Peribadi 2010 (PDPA), Seksyen 40, yang membenarkan pemprosesan data peribadi sensitif tanpa persetujuan pemapar apabila perlu untuk melindungi nyawa, kesihatan, atau keselamatan subjek data dalam situasi di mana persetujuan subjek data sendiri tidak dapat diperoleh secara munasabah.",
+    privacySec4P2: "Persetujuan anda sendiri, yang diberikan semasa pendaftaran, adalah asas yang membenarkan model pendedahan ini pada mulanya - anda boleh menarik balik persetujuan ini pada bila-bila masa dengan memadam profil atau akaun anda.",
+    privacySec5Title: "5. Berapa Lama Kami Simpan",
+    privacySec5Content: "Data anda disimpan selagi akaun anda aktif. Jika anda memadam akaun anda, profil perubatan dan data waris kecemasan anda akan dipadam secara kekal dalam masa 30 hari. Log sejarah imbasan disimpan selama 12 bulan untuk tujuan pemantauan penyalahgunaan, kemudian dipadam.",
+    privacySec6Title: "6. Hak Anda",
+    privacySec6Intro: "Anda boleh, pada bila-bila masa:",
+    privacySec6Items: [
+      "Melihat, mengedit, atau memadam profil perubatan anda",
+      "Memadam akaun anda sepenuhnya",
+      "Memohon salinan data yang kami simpan tentang anda",
+      "Menarik balik persetujuan (yang akan menyahaktifkan halaman kecemasan awam anda)"
+    ],
+    privacySec7Title: "7. Keselamatan",
+    privacySec7Content: "Kami menggunakan penyulitan semasa penghantaran (HTTPS) dan semasa penyimpanan, dan mengehadkan akses kepada maklumat waris kecemasan anda supaya hanya anda, atau sistem kami semasa menghantar makluman kecemasan, yang boleh mengaksesnya - ia tidak pernah boleh ditanya secara terbuka.",
+    privacySec8Title: "8. Hubungi Kami",
+    privacySec8Content: "Sebarang soalan atau permintaan berkenaan data anda:",
+    privacySec8Email: "support@jaga.my"
   },
   en: {
     // Nav / Global
@@ -445,7 +499,8 @@ export const translations = {
     noAllergies: "No Known Allergies",
     noConditions: "No Chronic Conditions Reported",
     noMedications: "No Current Medications Reported",
-    verifiedPhysicalPin: "Verified Sticker PIN",
+    verifiedPhysicalSticker: "Verified Helmet Sticker Active",
+    verifiedPhysicalPin: "Verified Helmet Sticker Active",
 
     // Admin Panel (/admin)
     adminTitle: "Jaga Admin Dashboard",
@@ -503,9 +558,62 @@ export const translations = {
     footerSlogan: "Malaysia's emergency medical identity platform designed for motorcyclists.",
     footerQuickLinks: "Quick Links",
     footerLegal: "Legal",
-    footerPrivacy: "Privacy Policy",
+    footerPrivacy: "Privacy Notice & PDPA",
     footerTerms: "Terms of Service",
-    footerCopyright: "All Rights Reserved Jaga.my."
+    footerCopyright: "All Rights Reserved Jaga.my.",
+
+    // PDPA Consent Screen (Registration)
+    pdpaNoticeTitle: "Before you continue - how your information will be used",
+    pdpaNoticeP1: "Jaga stores your medical information (blood type, allergies, conditions, medications) so that anyone who scans your QR code in a genuine emergency can see it instantly - without needing an account or login.",
+    pdpaNoticeP2: "This is intentional. In an accident, the person scanning your sticker is usually a stranger trying to help. Malaysian law (PDPA Section 40) allows this kind of disclosure without needing that stranger's consent, specifically because it's done to protect your life and safety in a situation where you may not be able to consent yourself.",
+    pdpaNoticeMeansTitle: "What this means for you:",
+    pdpaNoticeBullet1: "Your blood type, allergies, conditions, and medications will be visible to anyone who scans your sticker",
+    pdpaNoticeBullet2: "Your emergency contacts' names and phone numbers will be shown as tap-to-call buttons only - never as plain visible text",
+    pdpaNoticeBullet3: "You can edit or delete this information at any time from your dashboard",
+    pdpaNoticeBullet4: "You can request full account deletion at any time",
+    pdpaNoticeConfirm: "By continuing, you confirm you understand and agree to this.",
+    pdpaConsentMedical: "I understand and agree to my medical information being shown to anyone who scans my Jaga QR code, for emergency purposes.",
+    pdpaConsentContacts: "I confirm I have permission from the emergency contacts listed above to share their name and phone number for emergency purposes.",
+    pdpaContinueBtn: "Continue",
+    pdpaRequiredToast: "Please tick both consent checkboxes to proceed.",
+
+    // Privacy Notice (/privacy)
+    privacyNavBack: "Back to Portal",
+    privacyTitle: "Jaga Privacy Notice",
+    privacyLastUpdated: "Last updated: 20 September 2026",
+    privacySec1Title: "1. What We Collect",
+    privacySec1Items: [
+      "Account info: name, email, phone number",
+      "Medical profile: blood type, allergies, chronic conditions, medications, organ donor status",
+      "Emergency contacts: name, phone number, relationship",
+      "Scan activity: timestamp of each QR scan, and GPS location only if you (the scanner) choose to share it"
+    ],
+    privacySec2Title: "2. Why We Collect It",
+    privacySec2Content: "We collect this information for one purpose: so that in a genuine emergency, critical medical information and emergency contact access is available instantly to whoever finds you, without requiring them to have an account or login.",
+    privacySec3Title: "3. Who Can See It",
+    privacySec3Items: [
+      "Your medical profile (blood type, allergies, conditions, medications) is visible to anyone who scans your Jaga QR code.",
+      "Your emergency contacts are shown as tap-to-call buttons only - their phone numbers are never displayed as plain text.",
+      "Your account details (email, full name outside the emergency page) are never publicly visible."
+    ],
+    privacySec4Title: "4. Legal Basis",
+    privacySec4P1: "Jaga discloses your medical information via QR scan under the \"vital interest\" exception in the Personal Data Protection Act 2010 (PDPA), Section 40, which permits processing of sensitive personal data without consent from the viewer when necessary to protect the life, health, or safety of the data subject in situations where the data subject's own consent cannot reasonably be obtained.",
+    privacySec4P2: "Your own consent, given at registration, is what authorizes this disclosure model in the first place - you can withdraw it at any time by deleting your profile or account.",
+    privacySec5Title: "5. How Long We Keep It",
+    privacySec5Content: "Your data is retained for as long as your account is active. If you delete your account, your medical profile and emergency contact data are permanently deleted within 30 days. Scan history logs are retained for 12 months for abuse-monitoring purposes, then deleted.",
+    privacySec6Title: "6. Your Rights",
+    privacySec6Intro: "You can, at any time:",
+    privacySec6Items: [
+      "View, edit, or delete your medical profile",
+      "Delete your account entirely",
+      "Request a copy of the data we hold about you",
+      "Withdraw consent (which deactivates your public emergency page)"
+    ],
+    privacySec7Title: "7. Security",
+    privacySec7Content: "We use encryption in transit (HTTPS) and at rest, and restrict access to your emergency contact information so that only you, or our system when delivering an emergency alert, can access it - it is never publicly queryable.",
+    privacySec8Title: "8. Contact",
+    privacySec8Content: "Questions or requests regarding your data:",
+    privacySec8Email: "support@jaga.my"
   }
 };
 

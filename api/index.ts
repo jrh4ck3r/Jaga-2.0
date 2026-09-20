@@ -130,10 +130,10 @@ api.get('/profile/:id', async (req, res) => {
         .eq('profile_id', profileId)
         .order('priority_order', { ascending: true });
 
-      // 4. Fetch linked activated stickers
+      // 4. Fetch linked activated stickers (strictly omit PIN for public security)
       const { data: stickers } = await supabase
         .from('stickers')
-        .select('id, pin, status, activated_at')
+        .select('id, status, activated_at')
         .eq('profile_id', profileId)
         .eq('status', 'activated');
 
@@ -155,7 +155,11 @@ api.get('/profile/:id', async (req, res) => {
         },
         user: user || null,
         contacts: contacts || [],
-        stickers: stickers || []
+        stickers: (stickers || []).map((s: any) => ({
+          id: s.id,
+          status: s.status,
+          activated_at: s.activated_at
+        }))
       });
     } catch (err: any) {
       console.error('Error fetching public emergency profile server-side:', err);
@@ -1035,10 +1039,12 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
         .single();
 
       if (sticker) {
-        if (sticker.status === 'unclaimed') {
-          return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}`);
-        } else if (sticker.status === 'activated' && sticker.profile_id) {
+        if (sticker.status === 'activated' && sticker.profile_id) {
           return res.redirect(`/p/${sticker.profile_id}`);
+        } else if (sticker.status === 'disabled' && sticker.profile_id) {
+          return res.redirect(`/p/${sticker.profile_id}`);
+        } else if (sticker.status === 'unclaimed') {
+          return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}`);
         }
       }
     } catch (err) {
