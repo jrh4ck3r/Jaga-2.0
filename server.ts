@@ -4,6 +4,22 @@ import path from 'path';
 
 const PORT = 3000;
 
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught exception:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled rejection:', reason);
+});
+
+process.on('beforeExit', (code) => {
+  console.warn(`[Server] beforeExit event with code: ${code}`);
+});
+
+process.on('exit', (code) => {
+  console.warn(`[Server] exit event with code: ${code}`);
+});
+
 // Vite Middleware for Development & Production Static Fallback
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -21,9 +37,16 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Jaga Full-Stack Server running on port ${PORT}`);
   });
+
+  server.on('error', (err: any) => {
+    console.error('[Server] HTTP server encountered an error:', err);
+  });
+
+  // Keep event loop active indefinitely
+  setInterval(() => {}, 60000);
 }
 
 // Export Express app

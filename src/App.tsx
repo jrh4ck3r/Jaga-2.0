@@ -49,7 +49,9 @@ import {
   RefreshCw,
   Power,
   ShieldOff,
-  ShieldCheck
+  ShieldCheck,
+  XCircle,
+  AlertCircle
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
@@ -103,9 +105,14 @@ export default function App() {
     { id: '', profile_id: '', name: '', phone: '', relationship: '', priority_order: 3 }
   ]);
   
-  // PIECE 1 State (PIN Activation)
+  // PIECE 1 State (PIN Activation & First-Time Subscription Gate)
   const [pinInput, setPinInput] = useState<string>('');
   const [isActivating, setIsActivating] = useState<boolean>(false);
+  const [activationStep, setActivationStep] = useState<'pin' | 'pdpa' | 'profile' | 'payment' | 'complete'>('pin');
+  const [isUnactivatedScan, setIsUnactivatedScan] = useState<boolean>(false);
+  const [activationPaymentMethod, setActivationPaymentMethod] = useState<'fpx' | 'card' | 'ewallet'>('fpx');
+  const [activationFpxBank, setActivationFpxBank] = useState<string>('maybank');
+  const [isActivatingWithPayment, setIsActivatingWithPayment] = useState<boolean>(false);
 
   // PIECE 2 State (Shop)
   const [shopQuantity, setShopQuantity] = useState<number>(1);
@@ -118,7 +125,7 @@ export default function App() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   // PIECE 5 State (Subscriptions)
-  const [subscription, setSubscription] = useState<{ status: string; current_period_end: string; phone_verified?: boolean } | null>(null);
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
 
   // Emergency Profile Viewing State (Public scanning page)
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -156,7 +163,7 @@ export default function App() {
   const [isAdminLoading, setIsAdminLoading] = useState<boolean>(false);
   
   // Global Notification Alerts
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeStickers, setActiveStickers] = useState<Sticker[]>([]);
@@ -213,6 +220,10 @@ export default function App() {
         setPage('privacy');
       } else if (window.location.pathname.includes('/activate') || pinParam) {
         if (pinParam) setPinInput(pinParam);
+        const unactivatedQuery = new URLSearchParams(window.location.search).get('unactivated');
+        if (unactivatedQuery === 'true') {
+          setIsUnactivatedScan(true);
+        }
         setPage('activate');
       } else if (window.location.pathname.includes('/shop')) {
         setPage('shop');
@@ -277,7 +288,7 @@ export default function App() {
   };
 
   // Quick helper to display visual notifications
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
@@ -517,6 +528,8 @@ export default function App() {
     }
   };
 
+  const [isReactivatingSub, setIsReactivatingSub] = useState(false);
+
   const handleUpdateSubStatus = async (targetUserId: string, newStatus: string) => {
     if (!user) return;
     try {
@@ -531,6 +544,10 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setAdminSubscriptions(prev => prev.map(s => s.user_id === targetUserId ? { ...s, status: newStatus as any } : s));
+        // If updating the currently logged-in user's subscription, update local state immediately
+        if (targetUserId === user.id) {
+          setSubscription(prev => prev ? { ...prev, status: newStatus as any } : { status: newStatus as any, current_period_end: new Date().toISOString(), phone_verified: false });
+        }
         showToast(lang === 'bm' ? 'Status langganan dikemas kini!' : 'Subscription status updated successfully!', 'success');
       } else {
         showToast(data.error || t.toastErrorGeneric, 'error');
@@ -538,6 +555,39 @@ export default function App() {
     } catch (err) {
       showToast(t.toastErrorGeneric, 'error');
     }
+  };
+
+  const handleReactivateSubscription = async () => {
+    if (!user) return;
+    setIsReactivatingSub(true);
+    try {
+      const res = await fetch(`/api/subscription/${user.id}/reactivate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': user.id
+        }
+      });
+      const data = await res.json();
+      if (data.success && data.subscription) {
+        setSubscription(data.subscription);
+        setAdminSubscriptions(prev => prev.map(s => s.user_id === user.id ? { ...s, status: 'active' } : s));
+        showToast(lang === 'bm' ? 'Langganan perlindungan diaktifkan semula!' : 'Protection subscription reactivated successfully!', 'success');
+      } else {
+        showToast(data.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsReactivatingSub(false);
+    }
+  };
+
+  const getPastDueDaysRemaining = (): number => {
+    if (!subscription || subscription.status !== 'past_due') return 14;
+    const since = subscription.past_due_since ? new Date(subscription.past_due_since).getTime() : Date.now();
+    const elapsedDays = Math.floor((Date.now() - since) / (1000 * 60 * 60 * 24));
+    return Math.max(0, 14 - elapsedDays);
   };
 
   const handleToggleAdminFlag = async (targetUserId: string, currentFlag: boolean) => {
@@ -585,6 +635,7 @@ export default function App() {
       let targetUser: User | null = null;
       let targetContacts: EmergencyContact[] = [];
 
+      let is404NotFound = false;
       try {
         const apiRes = await fetch(`/api/profile/${profileId}`, { cache: 'no-store' });
         if (apiRes.ok) {
@@ -597,18 +648,25 @@ export default function App() {
               setViewingStickers(apiData.stickers);
             }
           }
+        } else if (apiRes.status === 404) {
+          is404NotFound = true;
         }
       } catch (apiErr) {
         console.warn('API profile fetch fallback:', apiErr);
       }
 
-      if (!targetProfile) {
+      if (!targetProfile && !is404NotFound) {
         targetProfile = await db.getProfileById(profileId);
         if (targetProfile) {
-          targetUser = await db.getUserForProfile(profileId);
-          targetContacts = await db.getContactsByProfileId(targetProfile.id);
           const st = await db.getStickersByProfileId(targetProfile.id);
-          setViewingStickers(st.map(s => ({ id: s.id, status: s.status, activated_at: s.activated_at })));
+          const activatedStickers = st.filter(s => s.status === 'activated' || s.status === 'disabled');
+          if (activatedStickers.length === 0) {
+            targetProfile = null;
+          } else {
+            targetUser = await db.getUserForProfile(profileId);
+            targetContacts = await db.getContactsByProfileId(targetProfile.id);
+            setViewingStickers(activatedStickers.map(s => ({ id: s.id, status: s.status, activated_at: s.activated_at })));
+          }
         }
       }
 
@@ -700,9 +758,9 @@ export default function App() {
     }
   };
 
-  // PIECE 1: Handle Sticker PIN Activation Submit
-  const handleActivateSticker = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // PIECE 1: Handle Sticker PIN Activation Submit & Multi-Step Wizard Handlers
+  const handleCheckPinAndProceed = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     const cleanPin = pinInput.trim().toUpperCase();
     if (!cleanPin) {
       showToast(t.toastFillRequired, 'error');
@@ -711,86 +769,181 @@ export default function App() {
 
     setIsActivating(true);
     try {
-      let data: any = null;
+      // 1. Check PIN validity with server
+      const checkRes = await fetch('/api/activate-sticker/check-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: cleanPin })
+      });
+      const checkData = await checkRes.json();
 
-      // 1. Try server endpoint first
-      try {
-        const res = await fetch('/api/activate-sticker', {
+      if (!checkData.success) {
+        showToast(checkData.error || (lang === 'bm' ? 'PIN tidak sah atau telah diaktifkan.' : 'Invalid PIN or already activated.'), 'error');
+        return;
+      }
+
+      // 2. If not logged in, prompt user to register or log in first
+      if (!user) {
+        localStorage.setItem('pending_activation_pin', cleanPin);
+        showToast(lang === 'bm' ? 'Sila log masuk atau daftar akaun untuk mengaktifkan pelekat ini.' : 'Please sign in or register to activate this sticker.', 'info');
+        setPage('register');
+        return;
+      }
+
+      // 3. User is logged in: Check if user already has an active subscription
+      if (subscription?.status === 'active') {
+        // User already has active subscription: link directly
+        const actRes = await fetch('/api/activate-sticker', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: cleanPin, userId: user?.id })
+          body: JSON.stringify({ pin: cleanPin, userId: user.id })
         });
-        if (res.ok) {
-          data = await res.json();
-        }
-      } catch (networkErr) {
-        console.warn('API endpoint activation failed, falling back to direct RPC:', networkErr);
-      }
-
-      // 2. If API responded with valid JSON
-      if (data) {
-        if (data.requireAuth) {
-          localStorage.setItem('pending_activation_pin', cleanPin);
-          showToast(lang === 'bm' ? 'Sila log masuk untuk mengaktifkan pelekat ini.' : 'Please log in to activate this sticker.', 'error');
-          setPage('login');
-          return;
-        } else if (data.success) {
-          localStorage.removeItem('pending_activation_pin');
-          showToast(t.toastActivateSuccess, 'success');
-          if (user) {
-            await loadUserData(user.id);
-          }
-          setPage('dashboard');
-          return;
-        } else {
-          showToast(data.error || t.toastErrorGeneric, 'error');
-          return;
-        }
-      }
-
-      // 3. Resilient Fallback: Execute atomic Supabase RPC directly
-      if (user) {
-        const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
-        if (rpcRes.success) {
+        const actData = await actRes.json();
+        if (actData.success) {
           localStorage.removeItem('pending_activation_pin');
           showToast(t.toastActivateSuccess, 'success');
           await loadUserData(user.id);
-          setPage('dashboard');
+          setActivationStep('complete');
           return;
+        } else if (actData.requirePayment) {
+          setActivationStep('pdpa');
         } else {
-          showToast(rpcRes.error || t.toastErrorGeneric, 'error');
+          showToast(actData.error || t.toastErrorGeneric, 'error');
           return;
         }
       } else {
+        // First-time user without active subscription: Walk through PDPA -> Profile -> Payment
         localStorage.setItem('pending_activation_pin', cleanPin);
-        showToast(lang === 'bm' ? 'Sila log masuk untuk mengaktifkan pelekat ini.' : 'Please log in to activate this sticker.', 'error');
-        setPage('login');
-        return;
-      }
-    } catch (err: any) {
-      // 4. Final Emergency Fallback
-      if (user) {
-        try {
-          const rpcRes = await db.activateStickerViaRpc(cleanPin, user.id);
-          if (rpcRes.success) {
-            localStorage.removeItem('pending_activation_pin');
-            showToast(t.toastActivateSuccess, 'success');
-            await loadUserData(user.id);
-            setPage('dashboard');
-            return;
-          } else {
-            showToast(rpcRes.error || t.toastErrorGeneric, 'error');
-            return;
-          }
-        } catch {
-          showToast(t.toastErrorGeneric, 'error');
+        if (profile) {
+          setEditBloodType(profile.blood_type || 'Unknown');
+          setEditAllergies(profile.allergies || '');
+          setEditConditions(profile.conditions || '');
+          setEditMedications(profile.medications || '');
+          setEditOrganDonor(profile.organ_donor || false);
+          setEditDoctorContact(profile.doctor_contact || '');
         }
-      } else {
-        showToast(t.toastErrorGeneric, 'error');
+        setActivationStep('pdpa');
       }
+    } catch (err) {
+      showToast(t.toastErrorGeneric, 'error');
     } finally {
       setIsActivating(false);
     }
+  };
+
+  const handlePdpaConsentProceed = () => {
+    if (!regConsentMedical || !regConsentContacts) {
+      showToast(t.pdpaRequiredToast, 'error');
+      return;
+    }
+    setActivationStep('profile');
+  };
+
+  const handleSaveProfileDraftAndProceedToPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !profile) {
+      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu.' : 'Please log in first.', 'error');
+      return;
+    }
+
+    const hasIncomplete = editContacts.some(
+      c => (c.name.trim() !== '' && c.phone.trim() === '') || (c.name.trim() === '' && c.phone.trim() !== '')
+    );
+
+    if (hasIncomplete) {
+      showToast(lang === 'bm' ? 'Sila masukkan nama dan no. telefon waris dengan lengkap.' : 'Please enter complete name and phone number for all emergency contacts.', 'error');
+      return;
+    }
+
+    setIsActivating(true);
+    try {
+      const filteredContacts = editContacts
+        .filter(c => c.name.trim() !== '' && c.phone.trim() !== '')
+        .map((c, index) => ({
+          ...c,
+          profile_id: profile.id,
+          priority_order: index + 1
+        }));
+
+      const updatedProfile: Profile = {
+        ...profile,
+        blood_type: editBloodType,
+        allergies: editAllergies,
+        conditions: editConditions,
+        medications: editMedications,
+        organ_donor: editOrganDonor,
+        doctor_contact: editDoctorContact,
+        language_preference: lang,
+        updated_at: new Date().toISOString()
+      };
+
+      // Save draft profile and contacts (remains unactivated, not yet public)
+      await db.updateProfileAndContacts(updatedProfile, filteredContacts);
+      await loadUserData(user.id);
+      
+      showToast(lang === 'bm' ? 'Draf profil perubatan disimpan. Seterusnya: Pembayaran perlindungan.' : 'Profile draft saved. Next: Activate protection payment.', 'success');
+      setActivationStep('payment');
+    } catch (err: any) {
+      showToast(err.message || t.toastErrorGeneric, 'error');
+    } finally {
+      setIsActivating(false);
+    }
+  };
+
+  const handleProcessActivationPayment = async (simulateFailure: boolean = false) => {
+    if (!user) {
+      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu.' : 'Please log in first.', 'error');
+      return;
+    }
+    const cleanPin = pinInput.trim().toUpperCase();
+    if (!cleanPin) {
+      showToast(t.toastFillRequired, 'error');
+      setActivationStep('pin');
+      return;
+    }
+
+    setIsActivatingWithPayment(true);
+    try {
+      const res = await fetch('/api/activate-with-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pin: cleanPin,
+          userId: user.id,
+          paymentMethod: activationPaymentMethod,
+          simulateFailure
+        })
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        localStorage.removeItem('pending_activation_pin');
+        showToast(lang === 'bm' ? 'Pembayaran RM 3.99 berjaya! Perlindungan anda kini AKTIF 24/7.' : 'Payment of RM 3.99 successful! Your protection is now ACTIVE 24/7.', 'success');
+        await loadUserData(user.id);
+        setActivationStep('complete');
+      } else {
+        // Payment failed or abandoned
+        showToast(data.error || (lang === 'bm' ? 'Pembayaran gagal atau dibatalkan.' : 'Payment failed or cancelled.'), 'error');
+        await loadUserData(user.id);
+        setPage('dashboard');
+      }
+    } catch (err: any) {
+      showToast(err.message || t.toastErrorGeneric, 'error');
+      setPage('dashboard');
+    } finally {
+      setIsActivatingWithPayment(false);
+    }
+  };
+
+  const handleAbandonActivation = () => {
+    showToast(
+      lang === 'bm'
+        ? 'Draf disimpan. Anda boleh melengkapkan pembayaran pada bila-bila masa dari papan pemuka.'
+        : 'Draft saved. You can complete payment at any time from your dashboard.',
+      'info'
+    );
+    setPage('dashboard');
   };
 
   // PIECE 2: Handle Shop Checkout
@@ -799,6 +952,16 @@ export default function App() {
     if (!user) {
       showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu untuk membuat pesanan.' : 'Please log in first to place an order.', 'error');
       setPage('login');
+      return;
+    }
+
+    if (subscription?.status !== 'active') {
+      showToast(
+        lang === 'bm'
+          ? 'Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini langganan anda terlebih dahulu.'
+          : 'An active subscription is required to purchase additional stickers. Please update your subscription first.',
+        'error'
+      );
       return;
     }
 
@@ -920,6 +1083,16 @@ export default function App() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !profile) return;
+
+    if (subscription?.status === 'cancelled') {
+      showToast(
+        lang === 'bm'
+          ? 'Langganan anda telah tamat. Kemas kini pembayaran anda untuk menyunting profil anda - halaman kecemasan anda akan terus berfungsi dengan maklumat terakhir yang disimpan dalam masa ini.'
+          : 'Your subscription has lapsed. Update your payment to edit your profile - your emergency page will keep working with your last saved information in the meantime.',
+        'error'
+      );
+      return;
+    }
 
     const hasIncomplete = editContacts.some(
       c => (c.name.trim() !== '' && c.phone.trim() === '') || (c.name.trim() === '' && c.phone.trim() !== '')
@@ -1175,7 +1348,10 @@ export default function App() {
                   {user ? (
                     <>
                       <button 
-                        onClick={() => setPage('dashboard')}
+                        onClick={() => {
+                          setPage('dashboard');
+                          if (user) loadUserData(user.id);
+                        }}
                         className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                       >
                         {t.dashboard}
@@ -1278,7 +1454,11 @@ export default function App() {
                   {user ? (
                     <>
                       <button 
-                        onClick={() => { setPage('dashboard'); setMobileMenuOpen(false); }}
+                        onClick={() => { 
+                          setPage('dashboard'); 
+                          setMobileMenuOpen(false); 
+                          if (user) loadUserData(user.id);
+                        }}
                         className="block w-full text-left py-2 text-white/90 font-medium text-sm"
                       >
                         {t.dashboard}
@@ -1673,22 +1853,37 @@ export default function App() {
                   <p className="text-xs text-white/60 mt-1">{t.adminSubtitle}</p>
                 </div>
 
-                <button 
-                  onClick={async () => {
-                    if (user) {
-                      if (page === 'admin-dashboard') await loadAdminOverview(user.id);
-                      else if (page === 'admin-users') await loadAdminUsers(adminUserSearch);
-                      else if (page === 'admin-stickers') await loadAdminStickers();
-                      else if (page === 'admin-orders') await loadAdminOrders();
-                      else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
-                    }
-                  }}
-                  disabled={isAdminLoading}
-                  className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
-                >
-                  <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
-                  <span>{lang === 'bm' ? 'Segarkan Data' : 'Refresh Data'}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button 
+                    onClick={async () => {
+                      if (user) {
+                        setPage('dashboard');
+                        await loadUserData(user.id);
+                      }
+                    }}
+                    className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white/90 hover:text-white flex items-center gap-1.5 transition border border-white/10"
+                  >
+                    <ArrowRight size={14} className="rotate-180" />
+                    <span>{lang === 'bm' ? 'Papan Pemuka Pengguna' : 'User Dashboard'}</span>
+                  </button>
+
+                  <button 
+                    onClick={async () => {
+                      if (user) {
+                        if (page === 'admin-dashboard') await loadAdminOverview(user.id);
+                        else if (page === 'admin-users') await loadAdminUsers(adminUserSearch);
+                        else if (page === 'admin-stickers') await loadAdminStickers();
+                        else if (page === 'admin-orders') await loadAdminOrders();
+                        else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
+                      }
+                    }}
+                    disabled={isAdminLoading}
+                    className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
+                  >
+                    <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
+                    <span>{lang === 'bm' ? 'Segarkan Data' : 'Refresh Data'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Admin Navigation Pill Tabs */}
@@ -1866,7 +2061,15 @@ export default function App() {
                                 <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
                                 <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                                 <td className="py-4 px-6">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${u.subscription?.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                                    u.subscription?.status === 'active' 
+                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                                      : u.subscription?.status === 'cancelled'
+                                      ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                      : u.subscription?.status === 'past_due'
+                                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                      : 'bg-white/10 text-white/40 border border-white/10'
+                                  }`}>
                                     {u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS'}
                                   </span>
                                 </td>
@@ -2195,7 +2398,13 @@ export default function App() {
                                   <span className="text-white/50 text-[11px] font-mono">{s.users?.email || s.user_id}</span>
                                 </td>
                                 <td className="py-4 px-6">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                                    s.status === 'active' 
+                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                                      : s.status === 'past_due'
+                                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                      : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                  }`}>
                                     {s.status}
                                   </span>
                                 </td>
@@ -2229,57 +2438,536 @@ export default function App() {
             </div>
           )}
 
-          {/* PIECE 1: PIN ACTIVATION PAGE */}
+          {/* PIECE 1: PIN ACTIVATION PAGE / WIZARD */}
           {page === 'activate' && (
-            <div className="max-w-md mx-auto py-8 space-y-6">
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-center border border-white/20 shadow-2xl">
-                <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-3xl flex items-center justify-center mx-auto border border-emerald-500/30">
-                  <Tag size={32} />
+            <div className="max-w-xl mx-auto py-8 space-y-6">
+              {/* Notice when scanned from an unactivated physical sticker */}
+              {isUnactivatedScan && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex items-start gap-3.5 shadow-xl text-left">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
+                    <AlertTriangle size={20} />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider">
+                      {t.unactivatedWarningPrompt}
+                    </h4>
+                    <p className="text-xs text-white/80 leading-relaxed pt-0.5">
+                      {t.unactivatedQrBanner}
+                    </p>
+                  </div>
                 </div>
+              )}
 
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white tracking-tight">{t.activateTitle}</h2>
-                  <p className="text-xs text-white/70 leading-relaxed">
-                    {t.activateSubtitle}
-                  </p>
-                </div>
-
-                <form onSubmit={handleActivateSticker} className="space-y-4 text-left">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.pinLabel}</label>
-                    <input 
-                      type="text" 
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value.toUpperCase())}
-                      placeholder={t.pinPlaceholder}
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
-                      required
-                    />
+              {/* STEP 0: PIN ENTRY */}
+              {activationStep === 'pin' && (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-center border border-white/20 shadow-2xl">
+                  <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-3xl flex items-center justify-center mx-auto border border-emerald-500/30">
+                    <Tag size={32} />
                   </div>
 
-                  <button 
-                    type="submit"
-                    disabled={isActivating}
-                    className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {isActivating ? (
-                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    ) : (
-                      <>
-                        <CheckCircle size={18} />
-                        <span>{t.activateBtn}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
+                  <div className="space-y-2">
+                    <h2 className="text-2xl font-black text-white tracking-tight">{t.activateTitle}</h2>
+                    <p className="text-xs text-white/70 leading-relaxed">
+                      {t.activateSubtitle}
+                    </p>
+                  </div>
 
-                <p className="text-[11px] text-white/50">
-                  {lang === 'bm' ? 'Belum ada pelekat?' : "Don't have a sticker yet?"}{' '}
-                  <button onClick={() => setPage('shop')} className="text-amber-400 font-bold underline">
-                    {lang === 'bm' ? 'Beli pelekat fizikal di Kedai Jaga (RM5)' : 'Order physical stickers in Shop (RM5)'}
-                  </button>
-                </p>
-              </div>
+                  <form onSubmit={handleCheckPinAndProceed} className="space-y-4 text-left">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.pinLabel}</label>
+                      <input 
+                        type="text" 
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.toUpperCase())}
+                        placeholder={t.pinPlaceholder}
+                        className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
+                        required
+                      />
+                    </div>
+
+                    <button 
+                      type="submit"
+                      disabled={isActivating}
+                      className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {isActivating ? (
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      ) : (
+                        <>
+                          <CheckCircle size={18} />
+                          <span>{user ? (lang === 'bm' ? 'Teruskan Pengaktifan' : 'Continue Activation') : t.activateBtn}</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  <p className="text-[11px] text-white/50">
+                    {lang === 'bm' ? 'Belum ada pelekat?' : "Don't have a sticker yet?"}{' '}
+                    <button onClick={() => setPage('shop')} className="text-amber-400 font-bold underline">
+                      {lang === 'bm' ? 'Beli pelekat fizikal di Kedai Jaga (RM5)' : 'Order physical stickers in Shop (RM5)'}
+                    </button>
+                  </p>
+                </div>
+              )}
+
+              {/* STEP 1: PDPA CONSENT */}
+              {activationStep === 'pdpa' && (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-left border border-white/20 shadow-2xl">
+                  {/* Step indicator */}
+                  <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                    <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/30">
+                      {lang === 'bm' ? 'Langkah 1 daripada 3' : 'Step 1 of 3'}
+                    </span>
+                    <span className="text-xs text-white/50 font-mono">PIN: {pinInput}</span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h2 className="text-xl font-black text-white tracking-tight">{t.activateStepPdpaTitle}</h2>
+                    <p className="text-xs text-white/70 leading-relaxed">{t.pdpaNoticeTitle}</p>
+                  </div>
+
+                  {/* PDPA Section 40 Notice Box */}
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 text-xs text-white/80 leading-relaxed">
+                    <p>{t.pdpaNoticeP1}</p>
+                    <p className="text-white/60 text-[11px]">{t.pdpaNoticeP2}</p>
+                    <div className="space-y-1.5 pt-1">
+                      <p className="font-bold text-white text-xs">{t.pdpaNoticeMeansTitle}</p>
+                      <ul className="list-disc pl-4 space-y-1 text-[11px] text-white/70">
+                        <li>{t.pdpaNoticeBullet1}</li>
+                        <li>{t.pdpaNoticeBullet2}</li>
+                        <li>{t.pdpaNoticeBullet3}</li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Checkboxes */}
+                  <div className="space-y-3 pt-2">
+                    <label className="flex items-start gap-3 cursor-pointer group">
+                      <input 
+                        type="checkbox"
+                        checked={regConsentMedical}
+                        onChange={(e) => setRegConsentMedical(e.target.checked)}
+                        className="mt-1 w-4 h-4 rounded border-white/30 text-emerald-500 focus:ring-emerald-400 bg-white/10"
+                      />
+                      <span className="text-xs text-white/90 leading-relaxed group-hover:text-white">
+                        {t.pdpaConsentMedical}
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-3 cursor-pointer group">
+                      <input 
+                        type="checkbox"
+                        checked={regConsentContacts}
+                        onChange={(e) => setRegConsentContacts(e.target.checked)}
+                        className="mt-1 w-4 h-4 rounded border-white/30 text-emerald-500 focus:ring-emerald-400 bg-white/10"
+                      />
+                      <span className="text-xs text-white/90 leading-relaxed group-hover:text-white">
+                        {t.pdpaConsentContacts}
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Navigation Buttons */}
+                  <div className="flex items-center gap-3 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setActivationStep('pin')}
+                      className="px-5 py-3.5 rounded-2xl border border-white/20 text-xs font-bold text-white/80 hover:bg-white/10 transition"
+                    >
+                      {lang === 'bm' ? 'Kembali' : 'Back'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePdpaConsentProceed}
+                      disabled={!regConsentMedical || !regConsentContacts}
+                      className="flex-1 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-xl transition flex items-center justify-center gap-2"
+                    >
+                      <span>{lang === 'bm' ? 'Teruskan ke Maklumat Perubatan' : 'Continue to Medical Profile'}</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: MEDICAL PROFILE & CONTACTS FORM */}
+              {activationStep === 'profile' && (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-left border border-white/20 shadow-2xl">
+                  {/* Step indicator */}
+                  <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                    <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/30">
+                      {lang === 'bm' ? 'Langkah 2 daripada 3' : 'Step 2 of 3'}
+                    </span>
+                    <span className="text-xs text-white/50 font-mono">PIN: {pinInput}</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <h2 className="text-xl font-black text-white tracking-tight">{t.activateStepProfileTitle}</h2>
+                    <p className="text-xs text-white/70 leading-relaxed">
+                      {lang === 'bm'
+                        ? 'Masukkan maklumat perubatan kecemasan anda dan sekurang-kurangnya 1 waris kecemasan.'
+                        : 'Enter your emergency medical details and at least 1 emergency contact.'}
+                    </p>
+                  </div>
+
+                  {/* Safety note: Draft only */}
+                  <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-emerald-200">
+                    <ShieldCheck size={18} className="shrink-0 text-emerald-400 mt-0.5" />
+                    <span>
+                      {lang === 'bm'
+                        ? 'Maklumat ini disimpan selamat sebagai draf. Halaman kecemasan anda TIDAK akan disiarkan secara awam sehingga pembayaran pengaktifan selesai dalam langkah seterusnya.'
+                        : 'This information is saved safely as a draft. Your emergency page will NOT go live publicly until activation payment is completed in the next step.'}
+                    </span>
+                  </div>
+
+                  <form onSubmit={handleSaveProfileDraftAndProceedToPayment} className="space-y-5">
+                    {/* Blood Type */}
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.bloodTypeLabel}</label>
+                      <select
+                        value={editBloodType}
+                        onChange={(e) => setEditBloodType(e.target.value as Profile['blood_type'])}
+                        className="w-full bg-slate-900 border border-white/20 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-400"
+                      >
+                        {['Unknown', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bt => (
+                          <option key={bt} value={bt}>{bt}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Allergies */}
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.allergiesLabel}</label>
+                      <input
+                        type="text"
+                        value={editAllergies}
+                        onChange={(e) => setEditAllergies(e.target.value)}
+                        placeholder="e.g. Penicillin, Seafood, Aspirin, NONE"
+                        className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    {/* Chronic Conditions */}
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.conditionsLabel}</label>
+                      <input
+                        type="text"
+                        value={editConditions}
+                        onChange={(e) => setEditConditions(e.target.value)}
+                        placeholder="e.g. Asthma, Diabetes, Hypertension, NONE"
+                        className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    {/* Current Medications */}
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.medicationsLabel}</label>
+                      <input
+                        type="text"
+                        value={editMedications}
+                        onChange={(e) => setEditMedications(e.target.value)}
+                        placeholder="e.g. Insulin, Ventolin Inhaler, NONE"
+                        className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    {/* Organ Donor Toggle */}
+                    <label className="flex items-center gap-3 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={editOrganDonor}
+                        onChange={(e) => setEditOrganDonor(e.target.checked)}
+                        className="w-4 h-4 rounded border-white/30 text-emerald-500 bg-white/10"
+                      />
+                      <span className="text-xs text-white/90 font-medium">{t.organDonorLabel}</span>
+                    </label>
+
+                    {/* Emergency Contacts Section */}
+                    <div className="space-y-3 pt-3 border-t border-white/10">
+                      <h4 className="text-xs font-mono text-emerald-400 font-bold uppercase tracking-wider">
+                        {lang === 'bm' ? 'Waris Kecemasan (Sekurang-kurangnya 1)' : 'Emergency Contacts (At least 1)'}
+                      </h4>
+
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-2.5">
+                          <span className="text-[10px] font-mono text-white/50 uppercase block font-bold">
+                            {lang === 'bm' ? `Waris #${idx + 1}` : `Contact #${idx + 1}`}
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="text"
+                              placeholder={lang === 'bm' ? 'Nama Waris' : 'Contact Name'}
+                              value={editContacts[idx]?.name || ''}
+                              onChange={(e) => {
+                                const copy = [...editContacts];
+                                copy[idx] = { ...copy[idx], name: e.target.value };
+                                setEditContacts(copy);
+                              }}
+                              className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
+                            />
+                            <input
+                              type="tel"
+                              placeholder="+601XXXXXXXX"
+                              value={editContacts[idx]?.phone || ''}
+                              onChange={(e) => {
+                                const copy = [...editContacts];
+                                copy[idx] = { ...copy[idx], phone: e.target.value };
+                                setEditContacts(copy);
+                              }}
+                              className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
+                            />
+                            <input
+                              type="text"
+                              placeholder={lang === 'bm' ? 'Hubungan (cth: Ibu)' : 'Relationship (e.g. Mother)'}
+                              value={editContacts[idx]?.relationship || ''}
+                              onChange={(e) => {
+                                const copy = [...editContacts];
+                                copy[idx] = { ...copy[idx], relationship: e.target.value };
+                                setEditContacts(copy);
+                              }}
+                              className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Navigation Buttons */}
+                    <div className="flex items-center gap-3 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setActivationStep('pdpa')}
+                        className="px-5 py-3.5 rounded-2xl border border-white/20 text-xs font-bold text-white/80 hover:bg-white/10 transition"
+                      >
+                        {lang === 'bm' ? 'Kembali' : 'Back'}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isActivating}
+                        className="flex-1 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-xl transition flex items-center justify-center gap-2"
+                      >
+                        {isActivating ? (
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        ) : (
+                          <>
+                            <span>{lang === 'bm' ? 'Simpan Draf & Teruskan ke Pembayaran' : 'Save Draft & Continue to Payment'}</span>
+                            <ArrowRight size={14} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* STEP 3: PAYMENT SCREEN (ACTIVATE YOUR PROTECTION - RM 3.99/MONTH) */}
+              {activationStep === 'payment' && (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-left border border-white/20 shadow-2xl">
+                  {/* Step indicator */}
+                  <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                    <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/30">
+                      {lang === 'bm' ? 'Langkah 3 daripada 3' : 'Step 3 of 3'}
+                    </span>
+                    <span className="text-xs text-white/50 font-mono">PIN: {pinInput}</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <h2 className="text-xl font-black text-white tracking-tight">{t.activateStepPaymentTitle}</h2>
+                    <p className="text-xs text-white/70 leading-relaxed">{t.activatePaymentDesc}</p>
+                  </div>
+
+                  {/* Plan Price & Coverage Card */}
+                  <div className="bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-transparent border border-amber-500/30 rounded-3xl p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                      <div>
+                        <h4 className="text-sm font-black text-white uppercase tracking-wider">
+                          {lang === 'bm' ? 'Pelan Perlindungan Jaga' : 'Jaga Protection Plan'}
+                        </h4>
+                        <p className="text-[11px] text-amber-300">
+                          {lang === 'bm' ? 'Langganan bulanan tanpa kontrak' : 'Monthly subscription, cancel anytime'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-2xl font-black text-white">RM 3.99</span>
+                        <span className="text-[10px] text-white/60 block">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
+                      </div>
+                    </div>
+
+                    <ul className="space-y-2 text-xs text-white/90">
+                      <li className="flex items-center gap-2.5">
+                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                        <span>{t.activatePaymentFeature1}</span>
+                      </li>
+                      <li className="flex items-center gap-2.5">
+                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                        <span>{t.activatePaymentFeature2}</span>
+                      </li>
+                      <li className="flex items-center gap-2.5">
+                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                        <span>{t.activatePaymentFeature3}</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* Payment Gateway Method Selector */}
+                  <div className="space-y-3">
+                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
+                      {lang === 'bm' ? 'Pilih Kaedah Pembayaran' : 'Select Payment Method'}
+                    </label>
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {[
+                        { id: 'fpx', label: 'FPX Banking', icon: CreditCard },
+                        { id: 'card', label: 'Kad Debit/Kredit', icon: CreditCard },
+                        { id: 'ewallet', label: 'Touch n Go / Grab', icon: ShoppingBag }
+                      ].map(m => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setActivationPaymentMethod(m.id as any)}
+                          className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
+                            activationPaymentMethod === m.id
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-lg'
+                              : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="text-xs font-bold">{m.label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* FPX Bank Selector */}
+                    {activationPaymentMethod === 'fpx' && (
+                      <div className="pt-2">
+                        <label className="text-[11px] font-mono text-white/60 block mb-1.5">
+                          {lang === 'bm' ? 'Pilih Bank' : 'Choose Bank'}
+                        </label>
+                        <select
+                          value={activationFpxBank}
+                          onChange={(e) => setActivationFpxBank(e.target.value)}
+                          className="w-full bg-slate-900 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400"
+                        >
+                          <option value="maybank">Maybank2u</option>
+                          <option value="cimb">CIMB Clicks</option>
+                          <option value="public">Public Bank</option>
+                          <option value="rhb">RHB Now</option>
+                          <option value="hongleong">Hong Leong Connect</option>
+                          <option value="ambank">AmOnline</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="space-y-3 pt-4 border-t border-white/10">
+                    <button
+                      type="button"
+                      disabled={isActivatingWithPayment}
+                      onClick={() => handleProcessActivationPayment(false)}
+                      className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 hover:scale-[1.02]"
+                    >
+                      {isActivatingWithPayment ? (
+                        <div className="w-5 h-5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></div>
+                      ) : (
+                        <>
+                          <CheckCircle size={18} />
+                          <span>{t.payAndActivateBtn}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActivationStep('profile')}
+                        className="px-4 py-2.5 rounded-xl border border-white/20 text-xs font-bold text-white/70 hover:bg-white/10 transition"
+                      >
+                        {lang === 'bm' ? 'Kembali' : 'Back'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleAbandonActivation}
+                        className="flex-1 px-4 py-2.5 rounded-xl border border-white/10 text-xs font-bold text-white/60 hover:text-white/90 hover:bg-white/5 transition text-center"
+                      >
+                        {t.saveDraftAndExitBtn}
+                      </button>
+
+                      {/* Simulation button for testing failure requirements */}
+                      <button
+                        type="button"
+                        onClick={() => handleProcessActivationPayment(true)}
+                        className="px-3 py-2.5 rounded-xl border border-red-500/30 text-[11px] font-mono font-bold text-red-400 hover:bg-red-500/10 transition"
+                        title="Simulate failed transaction to verify failure state"
+                      >
+                        {t.testSimulateFailBtn}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: SUCCESS CONFIRMATION */}
+              {activationStep === 'complete' && (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-center border border-white/20 shadow-2xl animate-fade-in">
+                  <div className="w-20 h-20 bg-emerald-500/20 text-emerald-400 rounded-3xl flex items-center justify-center mx-auto border border-emerald-500/40 shadow-xl">
+                    <ShieldCheck size={40} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <h2 className="text-2xl font-black text-white tracking-tight">{t.activateSuccessTitle}</h2>
+                    <p className="text-xs text-white/80 max-w-md mx-auto leading-relaxed">
+                      {t.activateSuccessDesc}
+                    </p>
+                  </div>
+
+                  {/* Summary Details */}
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-xs space-y-2 text-left">
+                    <div className="flex justify-between">
+                      <span className="text-white/50 font-mono">PIN:</span>
+                      <span className="font-mono font-bold text-emerald-400">{pinInput}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-white/50 font-mono">{lang === 'bm' ? 'Status Pelekat:' : 'Sticker Status:'}</span>
+                      <span className="font-bold text-emerald-400 uppercase">ACTIVATED</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-white/50 font-mono">{lang === 'bm' ? 'Langganan:' : 'Subscription:'}</span>
+                      <span className="font-bold text-emerald-400 uppercase">ACTIVE (RM 3.99 / bln)</span>
+                    </div>
+                    {profile && (
+                      <div className="flex justify-between border-t border-white/10 pt-2">
+                        <span className="text-white/50 font-mono">{lang === 'bm' ? 'Halaman Awam:' : 'Public Page:'}</span>
+                        <span className="font-mono text-[11px] text-white/90">/p/{profile.id.slice(0, 8)}...</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-3 pt-2">
+                    {profile && (
+                      <a
+                        href={`/p/${profile.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs py-3.5 rounded-2xl border border-white/20 transition flex items-center justify-center gap-2"
+                      >
+                        <ExternalLink size={14} />
+                        <span>{lang === 'bm' ? 'Lihat Halaman Kecemasan Awam' : 'View Public Emergency Page'}</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage('dashboard');
+                        setActivationStep('pin');
+                        setPinInput('');
+                      }}
+                      className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-xl transition"
+                    >
+                      {t.goToDashboard}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2296,6 +2984,35 @@ export default function App() {
                     <p className="text-xs text-white/70">{t.shopSubtitle}</p>
                   </div>
                 </div>
+
+                {/* Subscription Warning for Shop Purchase (Gate 3) */}
+                {subscription && subscription.status !== 'active' && (
+                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
+                        <AlertTriangle size={20} />
+                      </div>
+                      <div className="space-y-1">
+                        <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                          {lang === 'bm' ? 'Langganan Aktif Diperlukan' : 'Active Subscription Required'}
+                        </h4>
+                        <p className="text-xs text-amber-200 leading-relaxed">
+                          {lang === 'bm'
+                            ? 'Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini atau langgan semula pelan perlindungan anda terlebih dahulu.'
+                            : 'An active subscription is required to purchase additional stickers. Please update or reactivate your subscription first.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleReactivateSubscription}
+                      disabled={isReactivatingSub}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shrink-0 shadow-lg transition hover:scale-105 disabled:opacity-50"
+                    >
+                      {lang === 'bm' ? 'Kemas Kini Langganan' : 'Update Subscription'}
+                    </button>
+                  </div>
+                )}
 
                 <form onSubmit={handleShopCheckout} className="space-y-6">
                   {/* Quantity selector */}
@@ -2338,10 +3055,12 @@ export default function App() {
                     </div>
                     <button 
                       type="submit"
-                      disabled={isPurchasing}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50"
+                      disabled={isPurchasing || (!!subscription && subscription.status !== 'active')}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {isPurchasing ? t.orderProcessing : `${t.orderNowBtn} (RM ${(shopQuantity * 5.00).toFixed(2)})`}
+                      {subscription && subscription.status !== 'active'
+                        ? (lang === 'bm' ? 'Langganan Aktif Diperlukan' : 'Active Subscription Required')
+                        : (isPurchasing ? t.orderProcessing : `${t.orderNowBtn} (RM ${(shopQuantity * 5.00).toFixed(2)})`)}
                     </button>
                   </div>
                 </form>
@@ -2642,23 +3361,168 @@ export default function App() {
                 </div>
               </div>
 
-              {/* PIECE 5: SUBSCRIPTION CARD */}
-              <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/30">
-                      {lang === 'bm' ? 'PELAN PERLINDUNGAN JAGA' : 'JAGA PROTECTION PLAN'}
-                    </span>
-                    <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                      <CheckCircle size={14} /> {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
-                    </span>
+              {/* DASHBOARD INCOMPLETE ACTIVATION BANNER FOR UNPAID / FIRST-TIME USERS */}
+              {(!activeStickers || activeStickers.length === 0) && (!subscription || subscription.status !== 'active') && (
+                <div className="bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-amber-600/10 border border-amber-500/40 rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-2xl backdrop-blur-md">
+                  <div className="flex items-start gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30 shadow-inner">
+                      <AlertTriangle size={24} />
+                    </div>
+                    <div className="space-y-1 text-left">
+                      <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span>{t.activationIncompleteTitle}</span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold">RM 3.99 / bln</span>
+                      </h4>
+                      <p className="text-xs text-white/80 leading-relaxed max-w-2xl">
+                        {t.activationIncompleteDesc}
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="text-xl font-bold text-white">{lang === 'bm' ? 'RM 3.99 / bulan' : 'RM 3.99 / month'}</h3>
-                  <p className="text-xs text-white/60">
-                    {lang === 'bm' ? 'Pengebilan seterusnya:' : 'Next billing:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? '30 Hari' : '30 Days')}
-                  </p>
+                  <button
+                    onClick={() => {
+                      setPage('activate');
+                      const pendingPin = localStorage.getItem('pending_activation_pin');
+                      if (pendingPin) setPinInput(pendingPin);
+                      setActivationStep('payment');
+                    }}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-6 py-3 rounded-full shrink-0 shadow-xl transition hover:scale-105 flex items-center gap-2"
+                  >
+                    <CreditCard size={16} />
+                    <span>{t.completeActivationBtn}</span>
+                  </button>
                 </div>
-              </div>
+              )}
+
+              {/* DASHBOARD UI FOR LAPSED SUBSCRIPTIONS (INFORMATIONAL BANNERS) */}
+              {subscription?.status === 'past_due' && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
+                      <AlertCircle size={20} />
+                    </div>
+                    <div>
+                      <p className="text-xs text-white/90 leading-relaxed font-medium">
+                        {lang === 'bm'
+                          ? `Pembayaran anda tidak berjaya. Anda mempunyai ${getPastDueDaysRemaining()} hari untuk mengemas kininya sebelum beberapa ciri dijeda. Halaman kecemasan anda terus berfungsi sepanjang masa.`
+                          : `Your payment didn't go through. You have ${getPastDueDaysRemaining()} days to update it before some features pause. Your emergency page keeps working the whole time.`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleReactivateSubscription}
+                    disabled={isReactivatingSub}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shrink-0 shadow-lg transition hover:scale-105 disabled:opacity-50"
+                  >
+                    {lang === 'bm' ? 'Kemas Kini Pembayaran' : 'Update Payment'}
+                  </button>
+                </div>
+              )}
+
+              {subscription?.status === 'cancelled' && (
+                <div className="bg-slate-900/80 border border-red-500/30 rounded-3xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
+                      <ShieldCheck size={20} className="text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-white/90 leading-relaxed font-medium">
+                        {lang === 'bm'
+                          ? 'Langganan anda telah tamat. Halaman kecemasan anda masih aktif dan berfungsi - tetapi anda tidak boleh menyunting profil atau membeli pelekat baru sehingga anda melanggan semula.'
+                          : "Your subscription has lapsed. Your emergency page is still active and working - but you can't edit your profile or buy new stickers until you resubscribe."}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleReactivateSubscription}
+                    disabled={isReactivatingSub}
+                    className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-5 py-2.5 rounded-full shrink-0 shadow-lg transition hover:scale-105 disabled:opacity-50"
+                  >
+                    {lang === 'bm' ? 'Langgan Semula' : 'Resubscribe'}
+                  </button>
+                </div>
+              )}
+
+              {/* PIECE 5: SUBSCRIPTION CARD */}
+              {subscription?.status === 'cancelled' ? (
+                <div className="liquid-glass-strong rounded-3xl p-6 border border-red-500/30 bg-red-950/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-mono font-bold text-red-400 uppercase tracking-widest bg-red-500/20 px-3 py-1 rounded-full border border-red-500/30">
+                        {lang === 'bm' ? 'LANGGANAN DIBATALKAN' : 'SUBSCRIPTION CANCELLED'}
+                      </span>
+                      <span className="text-xs text-red-400 font-semibold flex items-center gap-1">
+                        <XCircle size={14} /> {lang === 'bm' ? 'Tidak Aktif' : 'Inactive'}
+                      </span>
+                    </div>
+                    <h3 className="text-xl font-bold text-white">
+                      {lang === 'bm' ? 'Pelan Perlindungan Dinyahaktifkan' : 'Protection Plan Deactivated'}
+                    </h3>
+                    <p className="text-xs text-white/60 max-w-xl">
+                      {lang === 'bm'
+                        ? 'Status langganan anda adalah dibatalkan. Amaran kecemasan automatik dan perkhidmatan SMS ke waris dinyahaktifkan.'
+                        : 'Your subscription status is cancelled. Automated emergency alert dispatch and SMS notifications are inactive.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={handleReactivateSubscription}
+                      disabled={isReactivatingSub}
+                      className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-full text-xs shadow-lg transition flex items-center gap-2 hover:scale-105"
+                    >
+                      <RefreshCw size={14} className={isReactivatingSub ? 'animate-spin' : ''} />
+                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Mengaktifkan...' : 'Activating...') : (lang === 'bm' ? 'Langgan Semula (RM 3.99 / bln)' : 'Reactivate (RM 3.99 / mo)')}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : subscription?.status === 'past_due' ? (
+                <div className="liquid-glass-strong rounded-3xl p-6 border border-amber-500/30 bg-amber-950/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest bg-amber-500/20 px-3 py-1 rounded-full border border-amber-500/30">
+                        {lang === 'bm' ? 'BAYARAN TERTUNGGAK' : 'PAYMENT OVERDUE'}
+                      </span>
+                      <span className="text-xs text-amber-400 font-semibold flex items-center gap-1">
+                        <AlertCircle size={14} /> {lang === 'bm' ? 'Perlu Tindakan' : 'Action Required'}
+                      </span>
+                    </div>
+                    <h3 className="text-xl font-bold text-white">
+                      {lang === 'bm' ? 'Tindakan Pembayaran Diperlukan' : 'Payment Action Required'}
+                    </h3>
+                    <p className="text-xs text-white/60 max-w-xl">
+                      {lang === 'bm'
+                        ? 'Pembayaran pembaharuan langganan anda gagal atau tertunggak. Sila bayar sekarang bagi mengekalkan perlindungan.'
+                        : 'Your subscription renewal failed or is overdue. Please settle payment now to maintain active protection.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={handleReactivateSubscription}
+                      disabled={isReactivatingSub}
+                      className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-black px-5 py-2.5 rounded-full text-xs shadow-lg transition flex items-center gap-2 hover:scale-105"
+                    >
+                      <CreditCard size={14} />
+                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Memproses...' : 'Processing...') : (lang === 'bm' ? 'Bayar Sekarang (RM 3.99)' : 'Pay Now (RM 3.99)')}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/30">
+                        {lang === 'bm' ? 'PELAN PERLINDUNGAN JAGA' : 'JAGA PROTECTION PLAN'}
+                      </span>
+                      <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                        <CheckCircle size={14} /> {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
+                      </span>
+                    </div>
+                    <h3 className="text-xl font-bold text-white">{lang === 'bm' ? 'RM 3.99 / bulan' : 'RM 3.99 / month'}</h3>
+                    <p className="text-xs text-white/60">
+                      {lang === 'bm' ? 'Pengebilan seterusnya:' : 'Next billing:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? '30 Hari' : '30 Days')}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Main Dashboard Cards Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -2670,9 +3534,14 @@ export default function App() {
                       {t.myQrCode}
                     </span>
 
-                    {/* Active / Deactivated Badge */}
+                    {/* Active / Deactivated / Incomplete Badge */}
                     <div className="flex items-center justify-center pt-1">
-                      {profile.is_active !== false ? (
+                      {(!activeStickers || activeStickers.length === 0) ? (
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 border border-amber-500/40 text-amber-400">
+                          <AlertTriangle size={13} />
+                          <span>{lang === 'bm' ? 'STATUS: BELUM DIAKTIFKAN' : 'STATUS: NOT ACTIVATED'}</span>
+                        </span>
+                      ) : profile.is_active !== false ? (
                         <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400">
                           <CheckCircle2 size={13} />
                           <span>{t.qrStatusActive}</span>
@@ -2686,26 +3555,61 @@ export default function App() {
                     </div>
 
                     <p className="text-xs text-white/60 pt-1 leading-relaxed">
-                      {t.qrInstructions}
+                      {(!activeStickers || activeStickers.length === 0)
+                        ? (lang === 'bm' ? 'Pelekat fizikal belum diaktifkan. Lengkapkan pembayaran perlindungan untuk menyiarkan kod QR anda.' : 'Physical sticker is not activated. Complete protection payment to activate your QR code.')
+                        : t.qrInstructions}
                     </p>
                   </div>
 
                   {/* Warning banner when deactivated */}
-                  {profile.is_active === false && (
+                  {profile.is_active === false && activeStickers && activeStickers.length > 0 && (
                     <div className="w-full bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-[11px] text-red-200 text-left leading-relaxed">
                       {t.qrDeactivatedWarning}
                     </div>
                   )}
 
-                  {qrCodeDataUrl && (
+                  {(!activeStickers || activeStickers.length === 0) ? (
+                    <div className="w-full bg-white/5 border border-white/10 p-6 rounded-3xl text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
+                        <Lock size={22} />
+                      </div>
+                      <p className="text-xs text-white/80 max-w-xs mx-auto leading-relaxed">
+                        {lang === 'bm'
+                          ? 'Halaman kecemasan awam tidak akan disiarkan sehingga perlindungan diaktifkan.'
+                          : 'Public emergency page will not go live until protection is activated.'}
+                      </p>
+                      <button
+                        onClick={() => {
+                          setPage('activate');
+                          const pendingPin = localStorage.getItem('pending_activation_pin');
+                          if (pendingPin) setPinInput(pendingPin);
+                          setActivationStep('payment');
+                        }}
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shadow-lg transition hover:scale-105"
+                      >
+                        {t.completeActivationBtn}
+                      </button>
+                    </div>
+                  ) : qrCodeDataUrl && (
                     <div className={`bg-white p-4 rounded-3xl shadow-2xl inline-block transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
                       <img src={qrCodeDataUrl} alt="Jaga QR Code" className="w-52 h-52 mx-auto" />
                     </div>
                   )}
 
-                  {/* QR Deactivation / Reactivation Action Button */}
+                  {/* QR Deactivation / Reactivation / Activation Action Button */}
                   <div className="w-full">
-                    {profile.is_active !== false ? (
+                    {(!activeStickers || activeStickers.length === 0) ? (
+                      <button 
+                        onClick={() => {
+                          setPage('activate');
+                          setActivationStep('pin');
+                        }}
+                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
+                      >
+                        <Tag size={14} />
+                        <span>{t.activateBtn}</span>
+                      </button>
+                    ) : profile.is_active !== false ? (
                       <button 
                         onClick={() => setShowDeactivateModal(true)}
                         className="w-full bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
@@ -2824,28 +3728,58 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Scans Log Table */}
-                  <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10">
-                    <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <Clock size={16} className="text-emerald-400" />
-                      <span>{t.scanHistoryTitle}</span>
-                    </h3>
+                  {/* Scans Log Table (Gate 4: Blurred & Prompted if Cancelled) */}
+                  <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10 relative overflow-hidden">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        <Clock size={16} className="text-emerald-400" />
+                        <span>{t.scanHistoryTitle}</span>
+                      </h3>
+                      {subscription?.status === 'cancelled' && (
+                        <span className="text-[10px] uppercase font-bold text-red-400 bg-red-500/20 px-2.5 py-0.5 rounded-full border border-red-500/30">
+                          {lang === 'bm' ? 'Terkunci' : 'Locked'}
+                        </span>
+                      )}
+                    </div>
 
-                    {scans.length === 0 ? (
-                      <p className="text-xs text-white/50 text-center py-4">{t.noScansNotice}</p>
-                    ) : (
-                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                        {scans.map((s, idx) => (
-                          <div key={idx} className="bg-white/5 p-3 rounded-2xl text-xs flex items-center justify-between">
-                            <div>
-                              <span className="font-semibold text-white block">{new Date(s.scanned_at).toLocaleString(lang === 'bm' ? 'ms-MY' : 'en-US')}</span>
-                              <span className="text-[10px] text-white/50 font-mono">{s.ip_address}</span>
+                    <div className={subscription?.status === 'cancelled' ? 'filter blur-sm select-none pointer-events-none opacity-30' : ''}>
+                      {scans.length === 0 ? (
+                        <p className="text-xs text-white/50 text-center py-4">{t.noScansNotice}</p>
+                      ) : (
+                        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                          {scans.map((s, idx) => (
+                            <div key={idx} className="bg-white/5 p-3 rounded-2xl text-xs flex items-center justify-between">
+                              <div>
+                                <span className="font-semibold text-white block">{new Date(s.scanned_at).toLocaleString(lang === 'bm' ? 'ms-MY' : 'en-US')}</span>
+                                <span className="text-[10px] text-white/50 font-mono">{s.ip_address}</span>
+                              </div>
+                              <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                {t.alertSent}
+                              </span>
                             </div>
-                            <span className="text-[10px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                              {t.alertSent}
-                            </span>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Upgrade Prompt Overlay when Cancelled */}
+                    {subscription?.status === 'cancelled' && (
+                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-black/60 backdrop-blur-[2px] rounded-3xl space-y-3">
+                        <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                          <Lock size={18} />
+                        </div>
+                        <p className="text-xs text-white font-medium max-w-xs leading-relaxed">
+                          {lang === 'bm'
+                            ? 'Analitik sejarah imbasan kecemasan terperinci dikunci untuk akaun tanpa langganan aktif.'
+                            : 'Detailed emergency scan analytics are locked for accounts without an active subscription.'}
+                        </p>
+                        <button
+                          onClick={handleReactivateSubscription}
+                          disabled={isReactivatingSub}
+                          className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2 rounded-full transition shadow-lg hover:scale-105 disabled:opacity-50"
+                        >
+                          {lang === 'bm' ? 'Langgan Semula' : 'Resubscribe'}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2918,6 +3852,35 @@ export default function App() {
                     {t.cancelBtn}
                   </button>
                 </div>
+
+                {/* Subscription Lapsed Alert Banner for Profile Editing (Gate 2) */}
+                {subscription?.status === 'cancelled' && (
+                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
+                        <AlertTriangle size={20} />
+                      </div>
+                      <div className="space-y-1">
+                        <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                          {lang === 'bm' ? 'Penyuntingan Profil Disekat' : 'Profile Editing Blocked'}
+                        </h4>
+                        <p className="text-xs text-amber-200 leading-relaxed">
+                          {lang === 'bm'
+                            ? 'Langganan anda telah tamat. Kemas kini pembayaran anda untuk menyunting profil anda - halaman kecemasan anda akan terus berfungsi dengan maklumat terakhir yang disimpan dalam masa ini.'
+                            : 'Your subscription has lapsed. Update your payment to edit your profile - your emergency page will keep working with your last saved information in the meantime.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleReactivateSubscription}
+                      disabled={isReactivatingSub}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shrink-0 shadow-lg transition hover:scale-105 disabled:opacity-50"
+                    >
+                      {lang === 'bm' ? 'Kemas Kini Pembayaran' : 'Update Payment'}
+                    </button>
+                  </div>
+                )}
 
                 <form onSubmit={handleSaveProfile} className="space-y-6">
                   {/* Blood Type */}
@@ -3055,9 +4018,12 @@ export default function App() {
 
                   <button 
                     type="submit"
-                    className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
+                    disabled={isLoading || subscription?.status === 'cancelled'}
+                    className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
                   >
-                    {isLoading ? t.savingBtn : t.saveBtn}
+                    {subscription?.status === 'cancelled'
+                      ? (lang === 'bm' ? 'Penyuntingan Disekat (Langganan Tamat)' : 'Editing Blocked (Subscription Lapsed)')
+                      : (isLoading ? t.savingBtn : t.saveBtn)}
                   </button>
                 </form>
               </div>

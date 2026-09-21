@@ -452,37 +452,22 @@ export const db = {
     profile: Profile,
     contacts: EmergencyContact[]
   ): Promise<{ success: boolean; error: string | null }> {
-    const supabase = getSupabase();
-    if (supabase) {
-      // Update profile
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert(profile, { onConflict: 'user_id' });
-      if (profileError) return { success: false, error: profileError.message };
+    try {
+      const res = await fetch(`/api/profile/${profile.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': profile.user_id
+        },
+        body: JSON.stringify({ profile, contacts })
+      });
 
-      // Update emergency contacts: first clear old ones, then insert new
-      const { error: deleteError } = await supabase
-        .from('emergency_contacts')
-        .delete()
-        .eq('profile_id', profile.id);
-      if (deleteError) return { success: false, error: deleteError.message };
-
-      if (contacts.length > 0) {
-        const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-        const insertPayload = contacts.map(({ id, ...c }) => {
-          if (id && isUUID(id.trim())) {
-            return { id: id.trim(), ...c, profile_id: profile.id };
-          }
-          return { ...c, profile_id: profile.id };
-        });
-        const { error: insertError } = await supabase
-          .from('emergency_contacts')
-          .insert(insertPayload);
-        if (insertError) return { success: false, error: insertError.message };
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || 'Failed to update profile' };
       }
 
-      return { success: true, error: null };
-    } else {
+      // Also update local storage cache for offline responsiveness
       const local = getLocalStorageData();
       local.profiles[profile.id] = {
         ...profile,
@@ -495,7 +480,53 @@ export const db = {
         priority_order: i + 1
       }));
       saveLocalStorageData(local);
+
       return { success: true, error: null };
+    } catch (fetchErr: any) {
+      const supabase = getSupabase();
+      if (supabase) {
+        // Direct Supabase fallback
+        const { error: profileError } = await supabase
+          .from('profiles')
+          .upsert(profile, { onConflict: 'user_id' });
+        if (profileError) return { success: false, error: profileError.message };
+
+        const { error: deleteError } = await supabase
+          .from('emergency_contacts')
+          .delete()
+          .eq('profile_id', profile.id);
+        if (deleteError) return { success: false, error: deleteError.message };
+
+        if (contacts.length > 0) {
+          const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+          const insertPayload = contacts.map(({ id, ...c }) => {
+            if (id && isUUID(id.trim())) {
+              return { id: id.trim(), ...c, profile_id: profile.id };
+            }
+            return { ...c, profile_id: profile.id };
+          });
+          const { error: insertError } = await supabase
+            .from('emergency_contacts')
+            .insert(insertPayload);
+          if (insertError) return { success: false, error: insertError.message };
+        }
+
+        return { success: true, error: null };
+      } else {
+      const local = getLocalStorageData();
+      local.profiles[profile.id] = {
+        ...profile,
+        updated_at: new Date().toISOString()
+      };
+      local.contacts[profile.id] = contacts.map((c, i) => ({
+        ...c,
+        id: c.id || `contact-${profile.id}-${i}`,
+        profile_id: profile.id,
+        priority_order: i + 1
+      }));
+        saveLocalStorageData(local);
+        return { success: true, error: null };
+      }
     }
   },
 

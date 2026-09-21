@@ -87,6 +87,7 @@ export interface Subscription {
   status: 'active' | 'past_due' | 'cancelled';
   current_period_end: string;
   phone_verified?: boolean;
+  past_due_since?: string | null;
   created_at: string;
   updated_at: string;
   users?: { full_name: string; email: string; phone: string };

@@ -69,6 +69,9 @@ const getSupabaseServer = () => {
   });
 };
 
+// In-memory demo store for subscriptions to maintain state in demo/mock fallback mode
+const demoSubscriptionsMap = new Map<string, { user_id: string; status: string; current_period_end: string; past_due_since?: string | null; updated_at?: string }>();
+
 // Helper: Generate Random 6-8 Character Alphanumeric PIN for Physical Stickers
 function generateStickerPin(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -130,12 +133,20 @@ api.get('/profile/:id', async (req, res) => {
         .eq('profile_id', profileId)
         .order('priority_order', { ascending: true });
 
-      // 4. Fetch linked activated stickers (strictly omit PIN for public security)
+      // 4. Fetch linked stickers (strictly omit PIN for public security)
       const { data: stickers } = await supabase
         .from('stickers')
         .select('id, status, activated_at')
         .eq('profile_id', profileId)
-        .eq('status', 'activated');
+        .in('status', ['activated', 'disabled']);
+
+      // Precondition for going live: Profile must have at least one activated (or previously activated) sticker
+      if (!stickers || stickers.length === 0) {
+        return res.status(404).json({
+          error: 'Emergency profile not found or not activated yet',
+          error_bm: 'Profil kecemasan tidak dijumpai atau belum diaktifkan lagi.'
+        });
+      }
 
       return res.json({
         success: true,
@@ -173,6 +184,49 @@ api.get('/profile/:id', async (req, res) => {
   });
 });
 
+// API Route: Check Sticker PIN Validity & Status
+api.post('/activate-sticker/check-pin', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { pin } = req.body;
+
+  if (!pin || typeof pin !== 'string') {
+    return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
+  }
+
+  const cleanedPin = pin.trim().toUpperCase();
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: sticker, error } = await supabase
+        .from('stickers')
+        .select('id, pin, status')
+        .eq('pin', cleanedPin)
+        .single();
+
+      if (error || !sticker) {
+        return res.status(404).json({
+          success: false,
+          error: 'PIN tidak dijumpai. Sila semak semula PIN pada pelekat anda. / PIN not found.'
+        });
+      }
+
+      if (sticker.status !== 'unclaimed') {
+        return res.status(400).json({
+          success: false,
+          error: 'Pelekat ini telah pun diaktifkan. / This sticker is already activated.'
+        });
+      }
+
+      return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: sticker.id });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: 'demo-sticker-id' });
+});
+
 // PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
 api.post('/activate-sticker', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -187,23 +241,47 @@ api.post('/activate-sticker', async (req, res) => {
 
   if (supabase) {
     try {
-      // 1. If user provided, try atomic secure RPC function first
-      if (userId) {
-        const { data: rpcResult, error: rpcErr } = await supabase.rpc('activate_sticker', {
-          p_pin: cleanedPin,
-          p_user_id: userId
+      // 1. Check if user is logged in
+      if (!userId) {
+        return res.json({
+          success: false,
+          requireAuth: true,
+          pin: cleanedPin,
+          error: 'Sila log masuk atau daftar akaun Jaga untuk mengaktifkan pelekat ini.'
         });
+      }
 
-        if (!rpcErr && rpcResult) {
-          if (rpcResult.success) {
-            return res.json(rpcResult);
-          } else {
-            return res.status(400).json(rpcResult);
-          }
+      // 2. Check user subscription status (Must be active to activate sticker)
+      const { data: sub } = await supabase
+        .from('subscriptions')
+        .select('status')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!sub || sub.status !== 'active') {
+        return res.status(402).json({
+          success: false,
+          requirePayment: true,
+          error: 'An active subscription (RM 3.99/month) is required to activate this sticker.',
+          error_bm: 'Langganan aktif (RM 3.99/bulan) diperlukan untuk mengaktifkan pelekat ini.'
+        });
+      }
+
+      // 3. Try atomic secure RPC function first
+      const { data: rpcResult, error: rpcErr } = await supabase.rpc('activate_sticker', {
+        p_pin: cleanedPin,
+        p_user_id: userId
+      });
+
+      if (!rpcErr && rpcResult) {
+        if (rpcResult.success) {
+          return res.json(rpcResult);
+        } else {
+          return res.status(400).json(rpcResult);
         }
       }
 
-      // 2. Fallback: Manual check & activate
+      // 4. Fallback manual check & activate
       const { data: sticker, error: stickerErr } = await supabase
         .from('stickers')
         .select('*')
@@ -224,17 +302,7 @@ api.post('/activate-sticker', async (req, res) => {
         });
       }
 
-      // 3. Check if user is logged in
-      if (!userId) {
-        return res.json({
-          success: false,
-          requireAuth: true,
-          pin: cleanedPin,
-          error: 'Sila log masuk atau daftar akaun Jaga untuk mengaktifkan pelekat ini.'
-        });
-      }
-
-      // 4. Retrieve or ensure profile exists for the user
+      // 5. Retrieve or ensure profile exists for the user
       const { data: profile } = await supabase
         .from('profiles')
         .select('*')
@@ -242,7 +310,6 @@ api.post('/activate-sticker', async (req, res) => {
         .single();
 
       let targetProfileId = profile?.id;
-
       if (!targetProfileId) {
         const newProfId = crypto.randomUUID();
         await supabase.from('profiles').insert([{
@@ -254,7 +321,7 @@ api.post('/activate-sticker', async (req, res) => {
         targetProfileId = newProfId;
       }
 
-      // 5. Activate sticker and link to profile
+      // 6. Activate sticker and link to profile
       const { error: updateErr } = await supabase
         .from('stickers')
         .update({
@@ -280,11 +347,155 @@ api.post('/activate-sticker', async (req, res) => {
     }
   }
 
+  // Demo fallback check
+  const demoSub = demoSubscriptionsMap.get(userId);
+  if (!demoSub || demoSub.status !== 'active') {
+    return res.status(402).json({
+      success: false,
+      requirePayment: true,
+      error: 'An active subscription (RM 3.99/month) is required to activate this sticker.',
+      error_bm: 'Langganan aktif (RM 3.99/bulan) diperlukan untuk mengaktifkan pelekat ini.'
+    });
+  }
+
   return res.json({
     success: true,
     stickerId: 'demo-sticker-id',
     profileId: 'demo-profile-789',
     message: '[Demo Mode] Pelekat QR diaktifkan!'
+  });
+});
+
+// Dedicated First-Time Activation Endpoint with Payment Processing
+api.post('/activate-with-payment', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { pin, userId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
+
+  if (!pin || typeof pin !== 'string') {
+    return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Valid PIN required' });
+  }
+
+  if (!userId) {
+    return res.status(401).json({ success: false, error: 'User registration/login required' });
+  }
+
+  const cleanedPin = pin.trim().toUpperCase();
+
+  // If user requested simulated failure or test rejection
+  if (simulateFailure) {
+    return res.status(402).json({
+      success: false,
+      error: 'Payment processing was cancelled or failed.',
+      error_bm: 'Pemprosesan pembayaran telah dibatalkan atau gagal.'
+    });
+  }
+
+  const supabase = getSupabaseServer();
+  const nextPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  if (supabase) {
+    try {
+      // 1. Verify sticker exists and is unclaimed
+      const { data: sticker, error: stickerErr } = await supabase
+        .from('stickers')
+        .select('*')
+        .eq('pin', cleanedPin)
+        .single();
+
+      if (stickerErr || !sticker) {
+        return res.status(404).json({
+          success: false,
+          error: 'PIN tidak dijumpai. Sila semak semula PIN pada pelekat anda. / PIN not found.'
+        });
+      }
+
+      if (sticker.status !== 'unclaimed') {
+        return res.status(400).json({
+          success: false,
+          error: 'Pelekat ini telah pun diaktifkan. / This sticker is already activated.'
+        });
+      }
+
+      // 2. Ensure profile exists for user
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', userId)
+        .single();
+
+      let targetProfileId = profile?.id;
+      if (!targetProfileId) {
+        const newProfId = crypto.randomUUID();
+        await supabase.from('profiles').insert([{
+          id: newProfId,
+          user_id: userId,
+          blood_type: 'Unknown',
+          language_preference: 'bm'
+        }]);
+        targetProfileId = newProfId;
+      }
+
+      // 3. Upsert subscription row with active status and 30-day period
+      const { data: subData, error: subErr } = await supabase
+        .from('subscriptions')
+        .upsert({
+          user_id: userId,
+          status: 'active',
+          current_period_end: nextPeriodEnd,
+          past_due_since: null,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' })
+        .select('*')
+        .single();
+
+      if (subErr) {
+        console.error('Failed to create subscription during activation:', subErr);
+        return res.status(500).json({ success: false, error: 'Gagal memproses langganan perlindungan.' });
+      }
+
+      // 4. Activate sticker and link to profile
+      const { error: updateStickerErr } = await supabase
+        .from('stickers')
+        .update({
+          status: 'activated',
+          profile_id: targetProfileId,
+          activated_at: new Date().toISOString()
+        })
+        .eq('id', sticker.id);
+
+      if (updateStickerErr) {
+        console.error('Failed to update sticker status during activation:', updateStickerErr);
+        return res.status(500).json({ success: false, error: 'Gagal mengaktifkan pelekat fizikal.' });
+      }
+
+      return res.json({
+        success: true,
+        stickerId: sticker.id,
+        profileId: targetProfileId,
+        subscription: subData,
+        message: 'Pembayaran RM 3.99 berjaya! Pelekat fizikal anda kini rasmi diaktifkan.'
+      });
+    } catch (err: any) {
+      console.error('Error activating sticker with payment:', err);
+      return res.status(500).json({ success: false, error: err.message || 'Server error' });
+    }
+  }
+
+  // Demo fallback
+  const demoSub = {
+    user_id: userId,
+    status: 'active',
+    current_period_end: nextPeriodEnd,
+    past_due_since: null
+  };
+  demoSubscriptionsMap.set(userId, demoSub);
+
+  return res.json({
+    success: true,
+    stickerId: 'demo-sticker-id',
+    profileId: 'demo-profile-789',
+    subscription: demoSub,
+    message: '[Demo Mode] Pembayaran RM 3.99 berjaya! Pelekat diaktifkan.'
   });
 });
 
@@ -314,6 +525,98 @@ api.post('/profile/toggle-status', async (req, res) => {
   }
 
   return res.json({ success: true, is_active: !!newStatus });
+});
+
+// API Route: Update Profile & Emergency Contacts with Subscription Check (Gate 2)
+api.put('/profile/:id', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const profileId = req.params.id;
+  const userId = (req.headers['x-user-id'] || req.body?.userId || req.body?.profile?.user_id) as string;
+  const { profile, contacts } = req.body;
+
+  if (!userId) {
+    return res.status(401).json({ success: false, error: 'User authentication required' });
+  }
+
+  const supabase = getSupabaseServer();
+  let subStatus = 'active';
+  let pastDueSince: string | null = null;
+
+  if (supabase) {
+    try {
+      const { data: sub } = await supabase
+        .from('subscriptions')
+        .select('status, past_due_since')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (sub) {
+        subStatus = sub.status || 'active';
+        pastDueSince = sub.past_due_since;
+      }
+    } catch (subErr) {
+      console.error('Error fetching subscription for profile edit check:', subErr);
+    }
+  } else {
+    const demoSub = demoSubscriptionsMap.get(userId);
+    if (demoSub) {
+      subStatus = demoSub.status;
+      pastDueSince = demoSub.past_due_since || null;
+    }
+  }
+
+  // Grace period transition for past_due (14 days)
+  if (subStatus === 'past_due' && pastDueSince) {
+    const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+    if (Date.now() - new Date(pastDueSince).getTime() >= fourteenDaysMs) {
+      subStatus = 'cancelled';
+      if (supabase) {
+        await supabase
+          .from('subscriptions')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('user_id', userId);
+      }
+    }
+  }
+
+  // Gate 2: Block profile editing if subscription is cancelled
+  if (subStatus === 'cancelled') {
+    return res.status(403).json({
+      success: false,
+      error: "Your subscription has lapsed. Update your payment to edit your profile - your emergency page will keep working with your last saved information in the meantime.",
+      error_bm: "Langganan anda telah tamat. Kemas kini pembayaran anda untuk menyunting profil anda - halaman kecemasan anda akan terus berfungsi dengan maklumat terakhir yang disimpan dalam masa ini."
+    });
+  }
+
+  // If status is active or past_due, allow profile edits
+  if (supabase && profile) {
+    try {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .upsert(profile, { onConflict: 'user_id' });
+      if (profileError) throw profileError;
+
+      await supabase.from('emergency_contacts').delete().eq('profile_id', profileId);
+
+      if (contacts && contacts.length > 0) {
+        const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+        const insertPayload = contacts.map(({ id, ...c }: any) => {
+          if (id && isUUID(id.trim())) {
+            return { id: id.trim(), ...c, profile_id: profileId };
+          }
+          return { ...c, profile_id: profileId };
+        });
+        const { error: contactsError } = await supabase.from('emergency_contacts').insert(insertPayload);
+        if (contactsError) throw contactsError;
+      }
+
+      return res.json({ success: true, message: 'Profile updated successfully' });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Profile updated (Demo Mode)' });
 });
 
 // API Route: Deactivate Physical Sticker
@@ -381,10 +684,44 @@ api.post('/shop/checkout', async (req, res) => {
     return res.status(401).json({ success: false, error: 'User registration/login required for purchase.' });
   }
 
+  const supabase = getSupabaseServer();
+
+  // Gate 3: Buying additional stickers requires active subscription (neither past_due nor cancelled allowed)
+  let subStatus = 'active';
+  let pastDueSince: string | null = null;
+  if (supabase) {
+    try {
+      const { data: sub } = await supabase
+        .from('subscriptions')
+        .select('status, past_due_since')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (sub) {
+        subStatus = sub.status || 'active';
+        pastDueSince = sub.past_due_since;
+      }
+    } catch (subErr) {
+      console.error('Error checking subscription during checkout:', subErr);
+    }
+  } else {
+    const demoSub = demoSubscriptionsMap.get(userId);
+    if (demoSub) {
+      subStatus = demoSub.status;
+      pastDueSince = demoSub.past_due_since || null;
+    }
+  }
+
+  if (subStatus !== 'active') {
+    return res.status(403).json({
+      success: false,
+      error: "An active subscription is required to purchase additional stickers. Please update your subscription first.",
+      error_bm: "Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini langganan anda terlebih dahulu."
+    });
+  }
+
   const qty = Math.max(1, Math.min(20, parseInt(quantity, 10) || 1));
   const unitPrice = 5.00;
   const totalPrice = qty * unitPrice;
-  const supabase = getSupabaseServer();
 
   if (supabase) {
     try {
@@ -454,7 +791,7 @@ api.post('/shop/checkout', async (req, res) => {
   });
 });
 
-// PIECE 5 - User Subscription Status Route
+// PIECE 5 - User Subscription Status Route with 14-Day Grace Period Transition
 api.get('/subscription/:userId', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const userId = req.params.userId;
@@ -469,35 +806,111 @@ api.get('/subscription/:userId', async (req, res) => {
         .single();
 
       if (!error && sub) {
+        // Evaluate 14-day grace period for past_due
+        if (sub.status === 'past_due') {
+          const pastDueSince = sub.past_due_since ? new Date(sub.past_due_since).getTime() : null;
+          const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+          if (pastDueSince && (Date.now() - pastDueSince >= fourteenDaysMs)) {
+            // 14 days elapsed: automatically transition status to cancelled
+            const { data: cancelledSub } = await supabase
+              .from('subscriptions')
+              .update({
+                status: 'cancelled',
+                updated_at: new Date().toISOString()
+              })
+              .eq('user_id', userId)
+              .select('*')
+              .single();
+            return res.json({ success: true, subscription: cancelledSub || { ...sub, status: 'cancelled' } });
+          } else if (!pastDueSince) {
+            // Initialize past_due_since timestamp if missing
+            const nowIso = new Date().toISOString();
+            await supabase
+              .from('subscriptions')
+              .update({
+                past_due_since: nowIso,
+                updated_at: nowIso
+              })
+              .eq('user_id', userId);
+            sub.past_due_since = nowIso;
+          }
+        }
         return res.json({ success: true, subscription: sub });
       }
 
       if (error && error.code === 'PGRST116') {
-        const newSub = {
-          user_id: userId,
-          status: 'active',
-          current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-        };
-        const { data: createdSub } = await supabase
-          .from('subscriptions')
-          .insert([newSub])
-          .select('*')
-          .single();
-
-        return res.json({ success: true, subscription: createdSub || newSub });
+        return res.json({ success: true, subscription: null });
       }
     } catch (err: any) {
       console.error('Error fetching subscription:', err);
     }
   }
 
+  // Check demo store first before falling back
+  const cachedDemo = demoSubscriptionsMap.get(userId);
+  if (cachedDemo) {
+    if (cachedDemo.status === 'past_due') {
+      const pastDueSince = cachedDemo.past_due_since ? new Date(cachedDemo.past_due_since).getTime() : null;
+      const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+      if (pastDueSince && (Date.now() - pastDueSince >= fourteenDaysMs)) {
+        cachedDemo.status = 'cancelled';
+        cachedDemo.updated_at = new Date().toISOString();
+        demoSubscriptionsMap.set(userId, cachedDemo);
+      } else if (!pastDueSince) {
+        cachedDemo.past_due_since = new Date().toISOString();
+        demoSubscriptionsMap.set(userId, cachedDemo);
+      }
+    }
+    return res.json({ success: true, subscription: cachedDemo });
+  }
+
   return res.json({
     success: true,
-    subscription: {
-      user_id: userId,
-      status: 'active',
-      current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    subscription: null
+  });
+});
+
+// Reactivate Subscription Route
+api.post('/subscription/:userId/reactivate', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const userId = req.params.userId;
+  const supabase = getSupabaseServer();
+  const nextPeriod = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  const reactivatedSub = {
+    user_id: userId,
+    status: 'active',
+    current_period_end: nextPeriod,
+    past_due_since: null,
+    updated_at: new Date().toISOString()
+  };
+  demoSubscriptionsMap.set(userId, reactivatedSub);
+
+  if (supabase) {
+    try {
+      const { data: updated, error } = await supabase
+        .from('subscriptions')
+        .upsert({
+          user_id: userId,
+          status: 'active',
+          current_period_end: nextPeriod,
+          past_due_since: null,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' })
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return res.json({ success: true, subscription: updated });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
     }
+  }
+
+  return res.json({
+    success: true,
+    subscription: reactivatedSub,
+    message: 'Subscription reactivated successfully'
   });
 });
 
@@ -551,9 +964,84 @@ api.post('/scan', async (req, res) => {
     }
   }
 
+  // MANDATORY: Log scan record to DB FIRST regardless of subscription status
+  const scanRecordId = crypto.randomUUID();
+  if (supabase && profileData) {
+    try {
+      await supabase
+        .from('scans')
+        .insert([{
+          id: scanRecordId,
+          profile_id: profileId,
+          scanned_at: new Date().toISOString(),
+          ip_address: clientIp,
+          user_agent: clientUA,
+          latitude: latitude || null,
+          longitude: longitude || null,
+          location_shared: !!locationShared,
+          email_sent: false,
+          sms_sent: false
+        }]);
+    } catch (logException) {
+      console.error('Exception writing scan to DB:', logException);
+    }
+  }
+
+  // Gate 1 Check: Owner alert email gated by subscription status
+  let victimSubStatus = 'active';
+  let victimPastDueSince: string | null = null;
+  if (supabase && profileData) {
+    try {
+      const { data: sub } = await supabase
+        .from('subscriptions')
+        .select('status, past_due_since')
+        .eq('user_id', profileData.user_id)
+        .maybeSingle();
+      if (sub) {
+        victimSubStatus = sub.status || 'active';
+        victimPastDueSince = sub.past_due_since;
+      }
+    } catch (subErr) {
+      console.error('Error querying victim subscription for scan alert:', subErr);
+    }
+  } else if (profileData) {
+    const demoSub = demoSubscriptionsMap.get(profileData.user_id);
+    if (demoSub) {
+      victimSubStatus = demoSub.status;
+      victimPastDueSince = demoSub.past_due_since || null;
+    }
+  }
+
+  // Grace period transition for past_due (14 days)
+  if (victimSubStatus === 'past_due' && victimPastDueSince) {
+    const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+    if (Date.now() - new Date(victimPastDueSince).getTime() >= fourteenDaysMs) {
+      victimSubStatus = 'cancelled';
+      if (supabase) {
+        await supabase
+          .from('subscriptions')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('user_id', profileData.user_id);
+      }
+    }
+  }
+
+  // Gate 1: If subscription is cancelled, suppress outbound alert email completely
+  if (victimSubStatus === 'cancelled') {
+    return res.json({
+      success: true,
+      alertSent: false,
+      emailSent: false,
+      cooldownActive: false,
+      subscriptionStatus: 'cancelled',
+      message: 'Scan logged in database. Outbound alert email suppressed because user subscription is cancelled.'
+    });
+  }
+
   let emailSent = false;
   let statusMessage = cooldownActive ? 'Cooldown active (alert email suppressed)' : 'No alert needed';
 
+  // For active or past_due (within 14-day grace period): Send email if not on cooldown
   if (!cooldownActive && isResendConfigured && userData?.email) {
     try {
       const { Resend } = await import('resend');
@@ -605,31 +1093,17 @@ api.post('/scan', async (req, res) => {
 
       emailSent = true;
       statusMessage = 'Emergency alert email dispatched via Resend';
+
+      // Update scan row with email_sent: true
+      if (supabase) {
+        await supabase
+          .from('scans')
+          .update({ email_sent: true, sms_sent: true })
+          .eq('id', scanRecordId);
+      }
     } catch (emailErr) {
       console.error('Failed to send emergency alert email via Resend:', emailErr);
       statusMessage = 'Resend email dispatch error';
-    }
-  }
-
-  if (supabase && profileData) {
-    try {
-      const isEmailSent = cooldownActive ? false : emailSent;
-      await supabase
-        .from('scans')
-        .insert([{
-          id: crypto.randomUUID(),
-          profile_id: profileId,
-          scanned_at: new Date().toISOString(),
-          ip_address: clientIp,
-          user_agent: clientUA,
-          latitude: latitude || null,
-          longitude: longitude || null,
-          location_shared: !!locationShared,
-          email_sent: isEmailSent,
-          sms_sent: isEmailSent
-        }]);
-    } catch (logException) {
-      console.error('Exception writing scan to DB:', logException);
     }
   }
 
@@ -969,7 +1443,18 @@ api.get('/admin/subscriptions', verifyAdminServer, async (req, res) => {
     }
   }
 
-  return res.json({ success: true, subscriptions: [] });
+  // Demo mode fallback: return all demo subscriptions in memory
+  const demoList = Array.from(demoSubscriptionsMap.values()).map(s => ({
+    id: 'sub-' + s.user_id,
+    user_id: s.user_id,
+    status: s.status,
+    current_period_end: s.current_period_end,
+    phone_verified: true,
+    created_at: new Date().toISOString(),
+    users: { full_name: 'Demo Rider', email: 'rider@jaga.my', phone: '012-3456789' }
+  }));
+
+  return res.json({ success: true, subscriptions: demoList });
 });
 
 api.put('/admin/subscriptions/:userId/status', verifyAdminServer, async (req, res) => {
@@ -981,12 +1466,52 @@ api.put('/admin/subscriptions/:userId/status', verifyAdminServer, async (req, re
     return res.status(400).json({ error: 'Invalid subscription status' });
   }
 
+  const existingCached = demoSubscriptionsMap.get(targetUserId) || {
+    user_id: targetUserId,
+    current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    past_due_since: null
+  };
+
+  let newPastDueSince = existingCached.past_due_since || null;
+  if (status === 'past_due' && !newPastDueSince) {
+    newPastDueSince = new Date().toISOString();
+  } else if (status === 'active') {
+    newPastDueSince = null;
+  }
+
+  const updatedSub = {
+    ...existingCached,
+    status,
+    past_due_since: newPastDueSince,
+    updated_at: new Date().toISOString()
+  };
+  demoSubscriptionsMap.set(targetUserId, updatedSub);
+
   if (supabase) {
     try {
+      const { data: existingDbSub } = await supabase
+        .from('subscriptions')
+        .select('current_period_end, past_due_since')
+        .eq('user_id', targetUserId)
+        .maybeSingle();
+
+      const periodEnd = existingDbSub?.current_period_end || existingCached.current_period_end;
+      let pastDueTimestamp = existingDbSub?.past_due_since || null;
+      if (status === 'past_due' && !pastDueTimestamp) {
+        pastDueTimestamp = new Date().toISOString();
+      } else if (status === 'active') {
+        pastDueTimestamp = null;
+      }
+
       const { data: updated, error } = await supabase
         .from('subscriptions')
-        .update({ status: status, updated_at: new Date().toISOString() })
-        .eq('user_id', targetUserId)
+        .upsert({ 
+          user_id: targetUserId, 
+          status: status, 
+          current_period_end: periodEnd,
+          past_due_since: pastDueTimestamp,
+          updated_at: new Date().toISOString() 
+        }, { onConflict: 'user_id' })
         .select('*')
         .single();
 
@@ -997,7 +1522,11 @@ api.put('/admin/subscriptions/:userId/status', verifyAdminServer, async (req, re
     }
   }
 
-  return res.json({ success: true, message: 'Subscription status updated (Demo Mode)' });
+  return res.json({ 
+    success: true, 
+    subscription: updatedSub, 
+    message: 'Subscription status updated (Demo Mode)' 
+  });
 });
 
 api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) => {
@@ -1039,12 +1568,10 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
         .single();
 
       if (sticker) {
-        if (sticker.status === 'activated' && sticker.profile_id) {
+        if ((sticker.status === 'activated' || sticker.status === 'disabled') && sticker.profile_id) {
           return res.redirect(`/p/${sticker.profile_id}`);
-        } else if (sticker.status === 'disabled' && sticker.profile_id) {
-          return res.redirect(`/p/${sticker.profile_id}`);
-        } else if (sticker.status === 'unclaimed') {
-          return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}`);
+        } else {
+          return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}&unactivated=true`);
         }
       }
     } catch (err) {
@@ -1052,7 +1579,7 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
     }
   }
 
-  return res.redirect(`/activate?pin=${encodeURIComponent(identifier.toUpperCase())}`);
+  return res.redirect(`/activate?pin=${encodeURIComponent(identifier.toUpperCase())}&unactivated=true`);
 }
 
 app.get('/s/:identifier', handleQrResolver);
