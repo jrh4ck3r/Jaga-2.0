@@ -369,51 +369,83 @@ export const db = {
 
   // Profiles & Contacts
   async getProfileByUserId(userId: string): Promise<Profile | null> {
+    const profiles = await this.getProfilesByUserId(userId);
+    return profiles.length > 0 ? profiles[0] : null;
+  },
+
+  async getProfilesByUserId(userId: string): Promise<Profile[]> {
     const supabase = getSupabase();
     if (supabase) {
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
-        .eq('user_id', userId);
-      if (data && data.length > 0) return data[0] as Profile;
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true });
 
-      // Auto-heal: Create profile for user if missing
+      if (data && data.length > 0) return data as Profile[];
+
+      // Auto-heal: Create initial profile for user if missing
       const newProfileId = crypto.randomUUID();
       const newProfile: Profile = {
         id: newProfileId,
         user_id: userId,
+        profile_label: 'Me',
         blood_type: 'Unknown',
         allergies: '',
         conditions: '',
         medications: '',
         language_preference: 'bm',
         organ_donor: false,
+        is_hidden: false,
+        visible_fields: {
+          blood_type: true,
+          allergies: true,
+          conditions: true,
+          medications: true,
+          organ_donor: true,
+          contacts: true
+        },
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
       await supabase.from('profiles').insert([newProfile]);
-      return newProfile;
+      return [newProfile];
     } else {
       const local = getLocalStorageData();
-      let profile = Object.values(local.profiles).find((p: any) => p.user_id === userId);
-      if (!profile) {
+      let activeProfiles = Object.values(local.profiles).filter(
+        (p: any) => p.user_id === userId && !p.deleted_at
+      ) as Profile[];
+
+      if (activeProfiles.length === 0) {
         const newProfileId = 'profile-' + Math.random().toString(36).substr(2, 9);
-        profile = {
+        const profile: Profile = {
           id: newProfileId,
           user_id: userId,
+          profile_label: 'Me',
           blood_type: 'Unknown',
           allergies: '',
           conditions: '',
           medications: '',
           language_preference: 'bm',
           organ_donor: false,
+          is_hidden: false,
+          visible_fields: {
+            blood_type: true,
+            allergies: true,
+            conditions: true,
+            medications: true,
+            organ_donor: true,
+            contacts: true
+          },
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         };
-        local.profiles[newProfileId] = profile as Profile;
+        local.profiles[newProfileId] = profile;
         saveLocalStorageData(local);
+        activeProfiles = [profile];
       }
-      return profile as Profile;
+      return activeProfiles;
     }
   },
 
@@ -488,7 +520,8 @@ export const db = {
         // Direct Supabase fallback
         const { error: profileError } = await supabase
           .from('profiles')
-          .upsert(profile, { onConflict: 'user_id' });
+          .update(profile)
+          .eq('id', profile.id);
         if (profileError) return { success: false, error: profileError.message };
 
         const { error: deleteError } = await supabase
@@ -527,6 +560,79 @@ export const db = {
         saveLocalStorageData(local);
         return { success: true, error: null };
       }
+    }
+  },
+
+  // Family Profiles & Lifecycle Management
+  async addFamilyProfile(payload: {
+    userId: string;
+    profile_label: string;
+    blood_type?: string;
+    allergies?: string;
+    conditions?: string;
+    medications?: string;
+    organ_donor?: boolean;
+    doctor_contact?: string;
+    contacts?: Array<{ name: string; phone: string; relationship: string }>;
+  }): Promise<{ success: boolean; profile?: Profile; error?: string }> {
+    try {
+      const res = await fetch('/api/profiles/add-family', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  },
+
+  async deleteProfile(profileId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(`/api/profile/${profileId}/delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId
+        },
+        body: JSON.stringify({ userId })
+      });
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  },
+
+  async deleteAccount(userId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, confirmation: 'DELETE' })
+      });
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  },
+
+  async deactivateSticker(stickerId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(`/api/stickers/${stickerId}/deactivate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': userId
+        },
+        body: JSON.stringify({ userId })
+      });
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message };
     }
   },
 
@@ -669,8 +775,8 @@ export const db = {
     }
   },
 
-  // Deactivate physical sticker
-  async deactivateSticker(pin: string, profileId: string): Promise<{ success: boolean; message?: string }> {
+  // Deactivate physical sticker by PIN
+  async deactivateStickerByPin(pin: string, profileId: string): Promise<{ success: boolean; message?: string }> {
     const supabase = getSupabase();
     if (supabase) {
       try {

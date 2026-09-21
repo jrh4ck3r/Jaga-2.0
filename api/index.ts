@@ -119,20 +119,30 @@ api.get('/profile/:id', async (req, res) => {
         return res.status(404).json({ error: 'Emergency profile not found' });
       }
 
-      // 2. Fetch Owner Info
-      const { data: user } = await supabase
-        .from('users')
-        .select('id, full_name, phone, email, created_at')
-        .eq('id', profile.user_id)
-        .single();
+      // Feature 2 & 3: Master Privacy Toggle (is_hidden) and Soft Delete (deleted_at)
+      if (profile.deleted_at || profile.is_hidden) {
+        return res.json({
+          success: true,
+          is_private: true,
+          is_hidden: true,
+          message: 'This profile is currently private',
+          message_bm: 'Profil ini pada masa ini dirahsiakan oleh pemilik.',
+          profile: {
+            id: profile.id,
+            user_id: profile.user_id,
+            profile_label: profile.profile_label || 'Me',
+            is_hidden: true,
+            is_private: true,
+            language_preference: profile.language_preference || 'bm',
+            updated_at: profile.updated_at
+          },
+          user: null,
+          contacts: [],
+          stickers: []
+        });
+      }
 
-      // 3. Fetch Emergency Contacts (Service Role Key bypasses RLS securely server-side)
-      const { data: contacts } = await supabase
-        .from('emergency_contacts')
-        .select('*')
-        .eq('profile_id', profileId)
-        .order('priority_order', { ascending: true });
-
+      // Precondition for going live: Profile must have at least one activated (or previously activated) sticker
       // 4. Fetch linked stickers (strictly omit PIN for public security)
       const { data: stickers } = await supabase
         .from('stickers')
@@ -140,7 +150,6 @@ api.get('/profile/:id', async (req, res) => {
         .eq('profile_id', profileId)
         .in('status', ['activated', 'disabled']);
 
-      // Precondition for going live: Profile must have at least one activated (or previously activated) sticker
       if (!stickers || stickers.length === 0) {
         return res.status(404).json({
           error: 'Emergency profile not found or not activated yet',
@@ -148,24 +157,70 @@ api.get('/profile/:id', async (req, res) => {
         });
       }
 
+      // 2. Fetch Owner Info
+      const { data: user } = await supabase
+        .from('users')
+        .select('id, full_name, phone, email, created_at')
+        .eq('id', profile.user_id)
+        .single();
+
+      // Feature 2: Granular Field-Level Visibility (server-side exclusion)
+      const visibleFields = profile.visible_fields || {
+        blood_type: true,
+        allergies: true,
+        conditions: true,
+        medications: true,
+        organ_donor: true,
+        contacts: true
+      };
+
+      // 3. Fetch Emergency Contacts (only if contacts visibility is enabled)
+      let contacts: any[] = [];
+      if (visibleFields.contacts !== false) {
+        const { data: contactRows } = await supabase
+          .from('emergency_contacts')
+          .select('*')
+          .eq('profile_id', profileId)
+          .order('priority_order', { ascending: true });
+        contacts = contactRows || [];
+      }
+
+      // Construct server-side filtered profile object
+      const filteredProfile: any = {
+        id: profile.id,
+        user_id: profile.user_id,
+        profile_label: profile.profile_label || 'Me',
+        language_preference: profile.language_preference || 'bm',
+        doctor_contact: profile.doctor_contact || '',
+        is_active: profile.is_active !== false,
+        is_hidden: false,
+        visible_fields: visibleFields,
+        created_at: profile.created_at,
+        updated_at: profile.updated_at
+      };
+
+      if (visibleFields.blood_type !== false) {
+        filteredProfile.blood_type = profile.blood_type;
+      }
+      if (visibleFields.allergies !== false) {
+        filteredProfile.allergies = profile.allergies;
+      }
+      if (visibleFields.conditions !== false) {
+        filteredProfile.conditions = profile.conditions;
+      }
+      if (visibleFields.medications !== false) {
+        filteredProfile.medications = profile.medications;
+      }
+      if (visibleFields.organ_donor !== false) {
+        filteredProfile.organ_donor = profile.organ_donor;
+      }
+
       return res.json({
         success: true,
-        profile: {
-          id: profile.id,
-          user_id: profile.user_id,
-          blood_type: profile.blood_type,
-          allergies: profile.allergies,
-          conditions: profile.conditions,
-          medications: profile.medications,
-          language_preference: profile.language_preference,
-          organ_donor: profile.organ_donor,
-          doctor_contact: profile.doctor_contact,
-          is_active: profile.is_active !== false,
-          created_at: profile.created_at,
-          updated_at: profile.updated_at
-        },
+        is_private: false,
+        profile: filteredProfile,
         user: user || null,
-        contacts: contacts || [],
+        contacts: contacts,
         stickers: (stickers || []).map((s: any) => ({
           id: s.id,
           status: s.status,
@@ -230,7 +285,7 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
 // PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
 api.post('/activate-sticker', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { pin, userId } = req.body;
+  const { pin, userId, profileId } = req.body;
 
   if (!pin || typeof pin !== 'string') {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
@@ -267,10 +322,11 @@ api.post('/activate-sticker', async (req, res) => {
         });
       }
 
-      // 3. Try atomic secure RPC function first
+      // 3. Try atomic secure RPC function first (supports family profile_id)
       const { data: rpcResult, error: rpcErr } = await supabase.rpc('activate_sticker', {
         p_pin: cleanedPin,
-        p_user_id: userId
+        p_user_id: userId,
+        p_profile_id: profileId || null
       });
 
       if (!rpcErr && rpcResult) {
@@ -369,7 +425,7 @@ api.post('/activate-sticker', async (req, res) => {
 // Dedicated First-Time Activation Endpoint with Payment Processing
 api.post('/activate-with-payment', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { pin, userId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
+  const { pin, userId, profileId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
 
   if (!pin || typeof pin !== 'string') {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Valid PIN required' });
@@ -416,19 +472,38 @@ api.post('/activate-with-payment', async (req, res) => {
         });
       }
 
-      // 2. Ensure profile exists for user
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .single();
+      // 2. Resolve target profile (use profileId if provided and valid, otherwise fallback)
+      let targetProfileId = profileId;
+      if (targetProfileId) {
+        const { data: chosenProf } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('id', targetProfileId)
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .maybeSingle();
+        targetProfileId = chosenProf?.id;
+      }
 
-      let targetProfileId = profile?.id;
+      if (!targetProfileId) {
+        const { data: defaultProf } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        targetProfileId = defaultProf?.id;
+      }
+
       if (!targetProfileId) {
         const newProfId = crypto.randomUUID();
         await supabase.from('profiles').insert([{
           id: newProfId,
           user_id: userId,
+          profile_label: 'Me',
           blood_type: 'Unknown',
           language_preference: 'bm'
         }]);
@@ -591,9 +666,27 @@ api.put('/profile/:id', async (req, res) => {
   // If status is active or past_due, allow profile edits
   if (supabase && profile) {
     try {
+      const updatePayload: any = {
+        blood_type: profile.blood_type,
+        allergies: profile.allergies,
+        conditions: profile.conditions,
+        medications: profile.medications,
+        organ_donor: profile.organ_donor,
+        doctor_contact: profile.doctor_contact || '',
+        language_preference: profile.language_preference,
+        is_active: profile.is_active !== false,
+        updated_at: new Date().toISOString()
+      };
+
+      if (profile.is_hidden !== undefined) updatePayload.is_hidden = !!profile.is_hidden;
+      if (profile.visible_fields !== undefined) updatePayload.visible_fields = profile.visible_fields;
+      if (profile.profile_label !== undefined) updatePayload.profile_label = profile.profile_label;
+
       const { error: profileError } = await supabase
         .from('profiles')
-        .upsert(profile, { onConflict: 'user_id' });
+        .update(updatePayload)
+        .eq('id', profileId);
+
       if (profileError) throw profileError;
 
       await supabase.from('emergency_contacts').delete().eq('profile_id', profileId);
@@ -619,32 +712,307 @@ api.put('/profile/:id', async (req, res) => {
   return res.json({ success: true, message: 'Profile updated (Demo Mode)' });
 });
 
-// API Route: Deactivate Physical Sticker
-api.post('/sticker/deactivate', async (req, res) => {
+// FEATURE 1: Self-Service Sticker Deactivate (by sticker ID, verified owner)
+api.post('/stickers/:stickerId/deactivate', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { pin, profileId } = req.body;
+  const stickerId = req.params.stickerId;
+  const userId = (req.headers['x-user-id'] || req.body?.userId) as string;
 
-  if (!pin || !profileId) {
-    return res.status(400).json({ success: false, error: 'PIN and Profile ID are required' });
+  if (!stickerId || !userId) {
+    return res.status(400).json({ success: false, error: 'Sticker ID and User ID are required' });
   }
 
   const supabase = getSupabaseServer();
   if (supabase) {
     try {
-      const { error } = await supabase
+      // 1. Fetch sticker and join with profiles to confirm ownership
+      const { data: sticker, error: fetchErr } = await supabase
+        .from('stickers')
+        .select('id, status, profile_id, profiles(user_id)')
+        .eq('id', stickerId)
+        .single();
+
+      if (fetchErr || !sticker) {
+        return res.status(404).json({ success: false, error: 'Sticker not found' });
+      }
+
+      const stickerOwnerId = (sticker.profiles as any)?.user_id;
+      if (stickerOwnerId !== userId) {
+        return res.status(403).json({ success: false, error: 'Unauthorized: You do not own this sticker.' });
+      }
+
+      // 2. Set status = 'disabled', keep row and profile_id intact
+      const { error: updateErr } = await supabase
         .from('stickers')
         .update({ status: 'disabled' })
-        .eq('pin', pin.trim().toUpperCase())
-        .eq('profile_id', profileId);
+        .eq('id', stickerId);
 
-      if (error) throw error;
-      return res.json({ success: true, message: 'Sticker deactivated' });
+      if (updateErr) throw updateErr;
+
+      return res.json({
+        success: true,
+        stickerId,
+        status: 'disabled',
+        message: 'Sticker has been successfully deactivated.'
+      });
     } catch (err: any) {
+      console.error('Error deactivating sticker:', err);
       return res.status(500).json({ success: false, error: err.message });
     }
   }
 
-  return res.json({ success: true });
+  return res.json({ success: true, stickerId, status: 'disabled', message: 'Sticker deactivated (Demo Mode)' });
+});
+
+// FEATURE 4: Add Family Member Profile & Update Subscription Billing Total
+api.post('/profiles/add-family', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { userId, profile_label, blood_type, allergies, conditions, medications, organ_donor, doctor_contact, contacts } = req.body;
+
+  if (!userId || !profile_label) {
+    return res.status(400).json({ success: false, error: 'User ID and Profile Label are required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      // 1. Insert new family profile
+      const { data: newProfile, error: profErr } = await supabase
+        .from('profiles')
+        .insert([{
+          user_id: userId,
+          profile_label: profile_label.trim(),
+          blood_type: blood_type || 'Unknown',
+          allergies: allergies || '',
+          conditions: conditions || '',
+          medications: medications || '',
+          organ_donor: !!organ_donor,
+          doctor_contact: doctor_contact || '',
+          is_hidden: false,
+          visible_fields: {
+            blood_type: true,
+            allergies: true,
+            conditions: true,
+            medications: true,
+            organ_donor: true,
+            contacts: true
+          }
+        }])
+        .select('*')
+        .single();
+
+      if (profErr || !newProfile) throw profErr;
+
+      // 2. Insert emergency contacts if provided
+      if (contacts && Array.isArray(contacts) && contacts.length > 0) {
+        const contactRows = contacts
+          .filter(c => c.name && c.phone)
+          .map((c, idx) => ({
+            profile_id: newProfile.id,
+            name: c.name.trim(),
+            phone: c.phone.trim(),
+            relationship: c.relationship || '',
+            priority_order: idx + 1
+          }));
+
+        if (contactRows.length > 0) {
+          await supabase.from('emergency_contacts').insert(contactRows);
+        }
+      }
+
+      // 3. Recalculate active non-deleted profile count for user
+      const { count: profileCount } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .is('deleted_at', null);
+
+      const activeCount = profileCount || 1;
+      const monthlyAmount = activeCount * 3.99;
+
+      // 4. Update subscriptions table with new profile_count and monthly_amount
+      await supabase
+        .from('subscriptions')
+        .update({
+          profile_count: activeCount,
+          monthly_amount: monthlyAmount,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', userId);
+
+      return res.json({
+        success: true,
+        profile: newProfile,
+        profile_count: activeCount,
+        monthly_amount: monthlyAmount,
+        subscription: {
+          profile_count: activeCount,
+          monthly_amount: monthlyAmount
+        },
+        message: 'Family profile created successfully.'
+      });
+    } catch (err: any) {
+      console.error('Error adding family profile:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({
+    success: true,
+    profile: { id: 'demo-family-' + Date.now(), user_id: userId, profile_label },
+    profile_count: 2,
+    monthly_amount: 7.98
+  });
+});
+
+// FEATURE 3: Self-Service Profile Soft-Deletion
+const handleProfileDelete = async (req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const profileId = req.params.profileId;
+  const userId = (req.headers['x-user-id'] || req.body?.userId) as string;
+
+  if (!profileId || !userId) {
+    return res.status(400).json({ success: false, error: 'Profile ID and User ID are required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      // 1. Verify user owns profile
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', profileId)
+        .single();
+
+      if (!prof || prof.user_id !== userId) {
+        return res.status(403).json({ success: false, error: 'Unauthorized to delete this profile' });
+      }
+
+      // 2. Soft delete: set deleted_at = NOW()
+      const { error: delErr } = await supabase
+        .from('profiles')
+        .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', profileId);
+
+      if (delErr) throw delErr;
+
+      // 3. Recalculate remaining active profile count
+      const { count: remainingCount } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .is('deleted_at', null);
+
+      const activeCount = remainingCount || 0;
+      const monthlyAmount = Math.max(1, activeCount) * 3.99;
+
+      // 4. Update subscription
+      await supabase
+        .from('subscriptions')
+        .update({
+          profile_count: activeCount,
+          monthly_amount: monthlyAmount,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', userId);
+
+      return res.json({
+        success: true,
+        profileId,
+        profile_count: activeCount,
+        monthly_amount: monthlyAmount,
+        message: 'Profile has been soft-deleted and is immediately hidden from public view.'
+      });
+    } catch (err: any) {
+      console.error('Error deleting profile:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, profileId, message: 'Profile soft-deleted (Demo Mode)' });
+};
+
+api.post('/profile/:profileId/delete', handleProfileDelete);
+api.delete('/profile/:profileId', handleProfileDelete);
+
+// FEATURE 3: Self-Service Complete Account Soft-Deletion
+api.post('/account/delete', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { userId, confirmation } = req.body;
+
+  if (!userId || confirmation !== 'DELETE') {
+    return res.status(400).json({ success: false, error: 'Confirmation string "DELETE" is required.' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const nowIso = new Date().toISOString();
+
+      // 1. Soft-delete all profiles under user
+      await supabase
+        .from('profiles')
+        .update({ deleted_at: nowIso, updated_at: nowIso })
+        .eq('user_id', userId);
+
+      // 2. Fetch all profile IDs for user to disable their stickers
+      const { data: userProfiles } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('user_id', userId);
+
+      if (userProfiles && userProfiles.length > 0) {
+        const profileIds = userProfiles.map(p => p.id);
+        await supabase
+          .from('stickers')
+          .update({ status: 'disabled' })
+          .in('profile_id', profileIds);
+      }
+
+      // 3. Cancel subscription
+      await supabase
+        .from('subscriptions')
+        .update({ status: 'cancelled', updated_at: nowIso })
+        .eq('user_id', userId);
+
+      return res.json({
+        success: true,
+        message: 'Account and all associated profiles have been soft-deleted and immediately hidden.'
+      });
+    } catch (err: any) {
+      console.error('Error soft-deleting account:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, message: 'Account deleted (Demo Mode)' });
+});
+
+// FEATURE 4: Fetch All Non-Deleted Profiles for User (Multi-Profile)
+api.get('/profiles/user/:userId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const userId = req.params.userId;
+  const supabase = getSupabaseServer();
+
+  if (supabase) {
+    try {
+      const { data: profiles, error } = await supabase
+        .from('profiles')
+        .select('*, emergency_contacts(*), stickers(id, status, pin, activated_at)')
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+      return res.json({ success: true, profiles: profiles || [] });
+    } catch (err: any) {
+      console.error('Error fetching user profiles:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({ success: true, profiles: [] });
 });
 
 // API Route: Reactivate Physical Sticker
@@ -1568,7 +1936,46 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
         .single();
 
       if (sticker) {
-        if ((sticker.status === 'activated' || sticker.status === 'disabled') && sticker.profile_id) {
+        // Feature 1: Clear owner-deactivated message for disabled stickers
+        if (sticker.status === 'disabled') {
+          if (req.accepts('json') && !req.accepts('html')) {
+            return res.status(410).json({
+              success: false,
+              status: 'disabled',
+              message: 'This sticker has been deactivated by its owner',
+              message_bm: 'Pelekat ini telah dinyahaktifkan oleh pemiliknya.'
+            });
+          }
+          return res.status(410).send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>Sticker Deactivated | JAGA</title>
+              <style>
+                body { margin: 0; background: #060911; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; box-sizing: border-box; }
+                .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(239,68,68,0.3); border-radius: 28px; padding: 40px 28px; max-width: 440px; text-align: center; box-shadow: 0 25px 50px rgba(0,0,0,0.6); backdrop-filter: blur(16px); }
+                .icon { width: 64px; height: 64px; margin: 0 auto 24px; border-radius: 20px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.35); display: flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px; }
+                h1 { font-size: 19px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; color: #fff; margin: 0 0 12px; }
+                p { font-size: 13px; color: rgba(255,255,255,0.75); line-height: 1.6; margin: 0 0 24px; }
+                .btn { display: inline-block; background: #10b981; color: #022c22; font-weight: 800; font-size: 13px; text-decoration: none; padding: 12px 28px; border-radius: 9999px; transition: transform 0.15s; }
+                .btn:hover { transform: scale(1.04); }
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <div class="icon">&#9888;&#65039;</div>
+                <h1>This sticker has been deactivated by its owner</h1>
+                <p>Pelekat ini telah dinyahaktifkan oleh pemiliknya.<br><br>This physical QR sticker is no longer active and cannot be used for emergency profile access.</p>
+                <a href="/" class="btn">Return to JAGA.MY</a>
+              </div>
+            </body>
+            </html>
+          `);
+        }
+
+        if (sticker.status === 'activated' && sticker.profile_id) {
           return res.redirect(`/p/${sticker.profile_id}`);
         } else {
           return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}&unactivated=true`);

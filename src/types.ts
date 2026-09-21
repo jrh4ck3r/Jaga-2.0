@@ -20,9 +20,19 @@ export interface UserConsentRecord {
   consented_at: string;
 }
 
+export interface VisibleFieldsConfig {
+  blood_type: boolean;
+  allergies: boolean;
+  conditions: boolean;
+  medications: boolean;
+  organ_donor: boolean;
+  contacts: boolean;
+}
+
 export interface Profile {
   id: string;
   user_id: string;
+  profile_label?: string;
   blood_type: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'Unknown';
   allergies: string;
   conditions: string;
@@ -31,6 +41,9 @@ export interface Profile {
   organ_donor: boolean;
   doctor_contact?: string;
   is_active?: boolean;
+  is_hidden?: boolean;
+  visible_fields?: VisibleFieldsConfig;
+  deleted_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -88,6 +101,8 @@ export interface Subscription {
   current_period_end: string;
   phone_verified?: boolean;
   past_due_since?: string | null;
+  profile_count?: number;
+  monthly_amount?: number;
   created_at: string;
   updated_at: string;
   users?: { full_name: string; email: string; phone: string };

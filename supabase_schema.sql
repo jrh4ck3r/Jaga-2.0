@@ -38,10 +38,11 @@ CREATE TABLE IF NOT EXISTS public.user_consents (
   consented_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- PROFILES TABLE (Stores emergency medical information linked to user)
+-- PROFILES TABLE (Stores emergency medical information linked to user - supports multiple family profiles)
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  profile_label TEXT NOT NULL DEFAULT 'Me',
   blood_type TEXT DEFAULT 'Unknown',
   allergies TEXT DEFAULT '',
   conditions TEXT DEFAULT '',
@@ -49,19 +50,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   language_preference TEXT DEFAULT 'bm',
   organ_donor BOOLEAN DEFAULT false,
   doctor_contact TEXT DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  is_hidden BOOLEAN NOT NULL DEFAULT false,
+  visible_fields JSONB NOT NULL DEFAULT '{"blood_type": true, "allergies": true, "conditions": true, "medications": true, "organ_donor": true, "contacts": true}'::jsonb,
+  deleted_at TIMESTAMPTZ DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Ensure unique constraint on profiles(user_id)
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'unique_user_profile'
-  ) THEN
-    ALTER TABLE public.profiles ADD CONSTRAINT unique_user_profile UNIQUE (user_id);
-  END IF;
-END $$;
+CREATE INDEX IF NOT EXISTS idx_profiles_user_id_deleted ON public.profiles(user_id, deleted_at);
 
 -- EMERGENCY CONTACTS TABLE (Priority contacts with tap-to-call)
 CREATE TABLE IF NOT EXISTS public.emergency_contacts (
@@ -120,6 +117,8 @@ CREATE TABLE IF NOT EXISTS public.subscriptions (
   current_period_end TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
   phone_verified BOOLEAN NOT NULL DEFAULT false,
   past_due_since TIMESTAMPTZ DEFAULT NULL,
+  profile_count INT NOT NULL DEFAULT 1,
+  monthly_amount NUMERIC(10, 2) NOT NULL DEFAULT 3.99,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -385,9 +384,27 @@ BEGIN
   )
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.profiles (user_id, blood_type, language_preference)
-  VALUES (NEW.id, 'Unknown', 'bm')
-  ON CONFLICT (user_id) DO NOTHING;
+  -- Create initial 'Me' profile if none exists for this user
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles 
+    WHERE user_id = NEW.id AND deleted_at IS NULL
+  ) THEN
+    INSERT INTO public.profiles (
+      user_id, 
+      profile_label, 
+      blood_type, 
+      language_preference, 
+      is_hidden, 
+      visible_fields
+    ) VALUES (
+      NEW.id, 
+      'Me', 
+      'Unknown', 
+      'bm', 
+      false, 
+      '{"blood_type": true, "allergies": true, "conditions": true, "medications": true, "organ_donor": true, "contacts": true}'::jsonb
+    );
+  END IF;
 
   RETURN NEW;
 END;
@@ -398,12 +415,16 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Function: Atomic sticker activation requiring an active subscription
-CREATE OR REPLACE FUNCTION public.activate_sticker(p_pin TEXT, p_user_id UUID)
+-- Function: Atomic sticker activation requiring an active subscription (supports family profile_id)
+CREATE OR REPLACE FUNCTION public.activate_sticker(
+  p_pin TEXT, 
+  p_user_id UUID, 
+  p_profile_id UUID DEFAULT NULL
+)
 RETURNS JSONB AS $$
 DECLARE
   v_sticker public.stickers%ROWTYPE;
-  v_profile_id UUID;
+  v_target_profile_id UUID;
   v_cleaned_pin TEXT;
   v_sub_status TEXT;
 BEGIN
@@ -415,7 +436,7 @@ BEGIN
   END IF;
 
   IF v_sticker.status != 'unclaimed' THEN
-    RETURN jsonb_build_object('success', false, 'error', 'Pelekat ini telah pun diaktifkan.');
+    RETURN jsonb_build_object('success', false, 'error', 'Pelekat ini telah pun diaktifkan atau dinyahaktifkan.');
   END IF;
 
   SELECT status INTO v_sub_status FROM public.subscriptions WHERE user_id = p_user_id;
@@ -427,24 +448,41 @@ BEGIN
     );
   END IF;
 
-  SELECT id INTO v_profile_id FROM public.profiles WHERE user_id = p_user_id;
-  IF v_profile_id IS NULL THEN
-    INSERT INTO public.profiles (user_id, blood_type, language_preference)
-    VALUES (p_user_id, 'Unknown', 'bm')
-    RETURNING id INTO v_profile_id;
+  -- Resolve target profile: validate provided profile_id belongs to user and is not deleted
+  IF p_profile_id IS NOT NULL THEN
+    SELECT id INTO v_target_profile_id 
+    FROM public.profiles 
+    WHERE id = p_profile_id AND user_id = p_user_id AND deleted_at IS NULL;
+
+    IF v_target_profile_id IS NULL THEN
+      RETURN jsonb_build_object('success', false, 'error', 'Profil keluarga yang dipilih tidak sah.');
+    END IF;
+  ELSE
+    -- Fallback to user's first active profile
+    SELECT id INTO v_target_profile_id 
+    FROM public.profiles 
+    WHERE user_id = p_user_id AND deleted_at IS NULL 
+    ORDER BY created_at ASC 
+    LIMIT 1;
+
+    IF v_target_profile_id IS NULL THEN
+      INSERT INTO public.profiles (user_id, profile_label, blood_type, language_preference)
+      VALUES (p_user_id, 'Me', 'Unknown', 'bm')
+      RETURNING id INTO v_target_profile_id;
+    END IF;
   END IF;
 
   UPDATE public.stickers
   SET 
     status = 'activated',
-    profile_id = v_profile_id,
+    profile_id = v_target_profile_id,
     activated_at = NOW()
   WHERE id = v_sticker.id;
 
   RETURN jsonb_build_object(
     'success', true, 
     'stickerId', v_sticker.id, 
-    'profileId', v_profile_id, 
+    'profileId', v_target_profile_id, 
     'pin', v_cleaned_pin,
     'message', 'Pelekat QR berjaya diaktifkan dan dihubungkan ke profil anda!'
   );

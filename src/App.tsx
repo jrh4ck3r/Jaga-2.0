@@ -51,12 +51,13 @@ import {
   ShieldOff,
   ShieldCheck,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  Trash2
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
 import { getT, Language } from './lib/translations';
-import { User, Profile, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
+import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
 
 export default function App() {
@@ -126,6 +127,41 @@ export default function App() {
 
   // PIECE 5 State (Subscriptions)
   const [subscription, setSubscription] = useState<Subscription | null>(null);
+
+  // Multi-Profile Family & Privacy States
+  const [userProfiles, setUserProfiles] = useState<Profile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [editProfileLabel, setEditProfileLabel] = useState<string>('Me');
+  const [editIsHidden, setEditIsHidden] = useState<boolean>(false);
+  const [editVisibleFields, setEditVisibleFields] = useState<VisibleFieldsConfig>({
+    blood_type: true,
+    allergies: true,
+    conditions: true,
+    medications: true,
+    organ_donor: true,
+    contacts: true
+  });
+  const [activationTargetProfileId, setActivationTargetProfileId] = useState<string>('');
+
+  // Sticker Deactivation Confirmation State
+  const [deactivatingStickerId, setDeactivatingStickerId] = useState<string | null>(null);
+  const [isDeactivatingSticker, setIsDeactivatingSticker] = useState<boolean>(false);
+
+  // Add Family Member Modal State
+  const [showAddFamilyModal, setShowAddFamilyModal] = useState<boolean>(false);
+  const [newFamilyLabel, setNewFamilyLabel] = useState<string>('');
+  const [newFamilyBloodType, setNewFamilyBloodType] = useState<Profile['blood_type']>('Unknown');
+  const [newFamilyAllergies, setNewFamilyAllergies] = useState<string>('');
+  const [newFamilyConditions, setNewFamilyConditions] = useState<string>('');
+  const [newFamilyMedications, setNewFamilyMedications] = useState<string>('');
+  const [newFamilyOrganDonor, setNewFamilyOrganDonor] = useState<boolean>(false);
+  const [isAddingFamily, setIsAddingFamily] = useState<boolean>(false);
+
+  // Profile / Account Deletion Modal State
+  const [deletingProfileId, setDeletingProfileId] = useState<string | null>(null);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState<boolean>(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState<string>('');
+  const [isDeletingLifecycle, setIsDeletingLifecycle] = useState<boolean>(false);
 
   // Emergency Profile Viewing State (Public scanning page)
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -293,12 +329,28 @@ export default function App() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Pre-load user profile information, scans, and subscription
-  const loadUserData = async (userId: string) => {
+  // Pre-load user profile information, family profiles, scans, and subscription
+  const loadUserData = async (userId: string, targetProfileIdToSelect?: string) => {
     try {
-      const userProfile = await db.getProfileByUserId(userId);
+      const allProfiles = await db.getProfilesByUserId(userId);
+      setUserProfiles(allProfiles);
+
+      const activeId = targetProfileIdToSelect || selectedProfileId;
+      const userProfile = allProfiles.find(p => p.id === activeId) || allProfiles[0] || null;
+
       if (userProfile) {
+        setSelectedProfileId(userProfile.id);
         setProfile(userProfile);
+        setEditProfileLabel(userProfile.profile_label || 'Me');
+        setEditIsHidden(!!userProfile.is_hidden);
+        setEditVisibleFields(userProfile.visible_fields || {
+          blood_type: true,
+          allergies: true,
+          conditions: true,
+          medications: true,
+          organ_donor: true,
+          contacts: true
+        });
         setEditBloodType(userProfile.blood_type);
         setEditAllergies(userProfile.allergies || '');
         setEditConditions(userProfile.conditions || '');
@@ -335,6 +387,10 @@ export default function App() {
         // Load active physical stickers
         const userStickers = await db.getStickersByProfileId(userProfile.id);
         setActiveStickers(userStickers);
+      } else {
+        setProfile(null);
+        setContacts([]);
+        setActiveStickers([]);
       }
 
       // Load Subscription
@@ -796,7 +852,11 @@ export default function App() {
         const actRes = await fetch('/api/activate-sticker', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: cleanPin, userId: user.id })
+          body: JSON.stringify({ 
+            pin: cleanPin, 
+            userId: user.id,
+            profileId: activationTargetProfileId || selectedProfileId || profile?.id
+          })
         });
         const actData = await actRes.json();
         if (actData.success) {
@@ -910,6 +970,7 @@ export default function App() {
         body: JSON.stringify({
           pin: cleanPin,
           userId: user.id,
+          profileId: activationTargetProfileId || selectedProfileId || profile?.id,
           paymentMethod: activationPaymentMethod,
           simulateFailure
         })
@@ -1120,6 +1181,9 @@ export default function App() {
 
     const updatedProfile: Profile = {
       ...profile,
+      profile_label: editProfileLabel.trim() || 'Me',
+      is_hidden: editIsHidden,
+      visible_fields: editVisibleFields,
       blood_type: editBloodType,
       allergies: editAllergies,
       conditions: editConditions,
@@ -1197,18 +1261,23 @@ export default function App() {
     }
   };
 
-  const handleDeactivateSticker = async (pin: string) => {
-    if (!profile) return;
+  // Sticker Deactivation by Sticker ID (Feature 1)
+  const handleConfirmDeactivateSticker = async () => {
+    if (!user || !deactivatingStickerId) return;
+    setIsDeactivatingSticker(true);
     try {
-      const res = await db.deactivateSticker(pin, profile.id);
+      const res = await db.deactivateSticker(deactivatingStickerId, user.id);
       if (res.success) {
-        setActiveStickers(prev => prev.map(s => s.pin.toUpperCase() === pin.toUpperCase() ? { ...s, status: 'disabled' } : s));
+        setActiveStickers(prev => prev.map(s => s.id === deactivatingStickerId ? { ...s, status: 'disabled' } : s));
         showToast(t.toastStickerDeactivated, 'success');
+        setDeactivatingStickerId(null);
       } else {
-        showToast(res.message || t.toastErrorGeneric, 'error');
+        showToast(res.error || t.toastErrorGeneric, 'error');
       }
-    } catch (err) {
+    } catch (err: any) {
       showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsDeactivatingSticker(false);
     }
   };
 
@@ -1217,13 +1286,110 @@ export default function App() {
     try {
       const res = await db.reactivateSticker(pin, profile.id);
       if (res.success) {
-        setActiveStickers(prev => prev.map(s => s.pin.toUpperCase() === pin.toUpperCase() ? { ...s, status: 'activated' } : s));
+        setActiveStickers(prev => prev.map(s => (s.pin && s.pin.toUpperCase() === pin.toUpperCase()) ? { ...s, status: 'activated' } : s));
         showToast(t.toastStickerReactivated, 'success');
       } else {
         showToast(res.message || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
       showToast(t.toastErrorGeneric, 'error');
+    }
+  };
+
+  // Switch between family member profiles
+  const handleSwitchProfile = async (targetProfileId: string) => {
+    if (!user || targetProfileId === selectedProfileId) return;
+    setIsLoading(true);
+    await loadUserData(user.id, targetProfileId);
+    setIsLoading(false);
+  };
+
+  // Add a new family member profile (Feature 4)
+  const handleAddFamilySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (!newFamilyLabel.trim()) {
+      showToast(lang === 'bm' ? 'Sila masukkan label profil ahli keluarga (contoh: Isteri, Anak).' : 'Please enter a profile label (e.g. Spouse, Son).', 'error');
+      return;
+    }
+    setIsAddingFamily(true);
+    try {
+      const res = await db.addFamilyProfile({
+        userId: user.id,
+        profile_label: newFamilyLabel.trim(),
+        blood_type: newFamilyBloodType,
+        allergies: newFamilyAllergies,
+        conditions: newFamilyConditions,
+        medications: newFamilyMedications,
+        organ_donor: newFamilyOrganDonor
+      });
+      if (res.success && res.profile) {
+        showToast(lang === 'bm' ? `Profil keluarga "${res.profile.profile_label}" berjaya ditambah!` : `Family profile "${res.profile.profile_label}" added successfully!`, 'success');
+        setShowAddFamilyModal(false);
+        setNewFamilyLabel('');
+        setNewFamilyBloodType('Unknown');
+        setNewFamilyAllergies('');
+        setNewFamilyConditions('');
+        setNewFamilyMedications('');
+        setNewFamilyOrganDonor(false);
+        await loadUserData(user.id, res.profile.id);
+      } else {
+        showToast(res.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsAddingFamily(false);
+    }
+  };
+
+  // Delete individual profile (Feature 3)
+  const handleConfirmDeleteProfile = async () => {
+    if (!user || !deletingProfileId) return;
+    if (deleteConfirmInput.trim().toUpperCase() !== 'DELETE') {
+      showToast(lang === 'bm' ? 'Sila taip DELETE untuk mengesahkan pemadaman.' : 'Please type DELETE to confirm deletion.', 'error');
+      return;
+    }
+    setIsDeletingLifecycle(true);
+    try {
+      const res = await db.deleteProfile(deletingProfileId, user.id);
+      if (res.success) {
+        showToast(lang === 'bm' ? 'Profil berjaya dipadam.' : 'Profile successfully deleted.', 'success');
+        setDeletingProfileId(null);
+        setDeleteConfirmInput('');
+        await loadUserData(user.id);
+      } else {
+        showToast(res.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsDeletingLifecycle(false);
+    }
+  };
+
+  // Delete entire account (Feature 3)
+  const handleConfirmDeleteAccount = async () => {
+    if (!user) return;
+    if (deleteConfirmInput.trim().toUpperCase() !== 'DELETE') {
+      showToast(lang === 'bm' ? 'Sila taip DELETE untuk mengesahkan pemadaman.' : 'Please type DELETE to confirm deletion.', 'error');
+      return;
+    }
+    setIsDeletingLifecycle(true);
+    try {
+      const res = await db.deleteAccount(user.id);
+      if (res.success) {
+        showToast(lang === 'bm' ? 'Akaun dan semua data anda telah dipadam.' : 'Your account and all data have been deleted.', 'success');
+        setShowDeleteAccountModal(false);
+        setDeleteConfirmInput('');
+        await handleSignOut();
+      } else {
+        showToast(res.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsDeletingLifecycle(false);
     }
   };
 
@@ -2485,6 +2651,23 @@ export default function App() {
                       />
                     </div>
 
+                    {user && userProfiles && userProfiles.length > 1 && (
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.selectProfileToLink}</label>
+                        <select
+                          value={activationTargetProfileId || selectedProfileId || profile?.id || ''}
+                          onChange={(e) => setActivationTargetProfileId(e.target.value)}
+                          className="w-full bg-slate-900 border border-white/20 rounded-2xl px-4 py-3 text-xs text-white font-bold focus:outline-none focus:border-emerald-400"
+                        >
+                          {userProfiles.map(p => (
+                            <option key={p.id} value={p.id}>
+                              {p.profile_label || 'Me'} ({p.blood_type})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                     <button 
                       type="submit"
                       disabled={isActivating}
@@ -3516,13 +3699,78 @@ export default function App() {
                         <CheckCircle size={14} /> {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
                       </span>
                     </div>
-                    <h3 className="text-xl font-bold text-white">{lang === 'bm' ? 'RM 3.99 / bulan' : 'RM 3.99 / month'}</h3>
+                    <h3 className="text-xl font-bold text-white">
+                      RM {((Math.max(1, userProfiles.length)) * 3.99).toFixed(2)} / {lang === 'bm' ? 'bulan' : 'month'}
+                      <span className="text-xs font-normal text-white/60 ml-2">
+                        ({Math.max(1, userProfiles.length)} {lang === 'bm' ? 'profil keluarga' : 'family profiles'})
+                      </span>
+                    </h3>
                     <p className="text-xs text-white/60">
                       {lang === 'bm' ? 'Pengebilan seterusnya:' : 'Next billing:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? '30 Hari' : '30 Days')}
                     </p>
                   </div>
                 </div>
               )}
+
+              {/* Family Profiles Switcher & Management (Feature 4) */}
+              <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4 shadow-xl">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                      <Users size={16} className="text-[#FF2A2A]" />
+                      <span>{t.familyProfilesTitle}</span>
+                    </h3>
+                    <p className="text-xs text-white/60">
+                      {lang === 'bm' ? 'Setiap profil memegang maklumat perubatan, waris, dan pelekat fizikal tersendiri.' : 'Each profile holds distinct medical data, contacts, and linked stickers.'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowAddFamilyModal(true)}
+                    className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg transition flex items-center gap-2 hover:scale-105"
+                  >
+                    <PlusCircle size={15} />
+                    <span>{t.addFamilyMemberBtn}</span>
+                  </button>
+                </div>
+
+                {/* Profile Tabs */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {userProfiles.map(p => {
+                    const isSelected = p.id === (profile?.id || selectedProfileId);
+                    return (
+                      <div key={p.id} className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleSwitchProfile(p.id)}
+                          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 border ${
+                            isSelected
+                              ? 'bg-[#FF2A2A] text-white border-[#FF2A2A] shadow-lg shadow-red-500/30'
+                              : 'liquid-glass text-white/70 border-white/10 hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <span>{p.profile_label || 'Me'}</span>
+                          {p.is_hidden && (
+                            <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded text-amber-300">
+                              {lang === 'bm' ? 'Privat' : 'Private'}
+                            </span>
+                          )}
+                        </button>
+                        {userProfiles.length > 1 && (
+                          <button
+                            onClick={() => {
+                              setDeletingProfileId(p.id);
+                              setDeleteConfirmInput('');
+                            }}
+                            title={t.deleteProfileBtn}
+                            className="p-2 rounded-xl text-white/40 hover:text-red-400 hover:bg-red-500/10 transition"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* Main Dashboard Cards Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -3665,10 +3913,10 @@ export default function App() {
                                 </button>
                               ) : (
                                 <button 
-                                  onClick={() => handleDeactivateSticker(st.pin)}
+                                  onClick={() => setDeactivatingStickerId(st.id)}
                                   className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
                                 >
-                                  {t.deactivateStickerBtn}
+                                  {t.deactivateThisStickerBtn}
                                 </button>
                               )}
                             </div>
@@ -3836,6 +4084,316 @@ export default function App() {
                 )}
               </AnimatePresence>
 
+              {/* Account Lifecycle / Danger Zone (Feature 3) */}
+              <div className="pt-8 border-t border-white/10 flex items-center justify-between">
+                <span className="text-xs text-white/40">{t.footerCopyright}</span>
+                <button
+                  onClick={() => {
+                    setShowDeleteAccountModal(true);
+                    setDeleteConfirmInput('');
+                  }}
+                  className="text-white/40 hover:text-red-400 text-xs flex items-center gap-1.5 transition py-1 px-2 rounded-lg hover:bg-red-500/10"
+                >
+                  <Trash2 size={13} />
+                  <span>{t.deleteAccountBtn}</span>
+                </button>
+              </div>
+
+              {/* STICKER DEACTIVATION CONFIRMATION MODAL (Feature 1) */}
+              <AnimatePresence>
+                {deactivatingStickerId && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+                  >
+                    <motion.div 
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="liquid-glass-strong max-w-md w-full rounded-3xl p-6 sm:p-8 space-y-6 border border-red-500/30 text-center shadow-2xl"
+                    >
+                      <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
+                        <ShieldOff size={28} />
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <h3 className="text-xl font-black text-white">
+                          {t.deactivateStickerConfirmTitle}
+                        </h3>
+                        <p className="text-xs text-white/70 leading-relaxed">
+                          {t.deactivateStickerConfirmDesc}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <button 
+                          onClick={() => setDeactivatingStickerId(null)}
+                          className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button 
+                          onClick={handleConfirmDeactivateSticker}
+                          disabled={isDeactivatingSticker}
+                          className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg neon-red-glow disabled:opacity-50"
+                        >
+                          {isDeactivatingSticker ? t.submitting : t.deactivateStickerConfirmBtn}
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* ADD FAMILY MEMBER MODAL (Feature 4) */}
+              <AnimatePresence>
+                {showAddFamilyModal && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto"
+                  >
+                    <motion.div 
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="liquid-glass-strong max-w-lg w-full rounded-3xl p-6 sm:p-8 space-y-6 border border-emerald-500/30 shadow-2xl text-left my-8"
+                    >
+                      <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                        <div>
+                          <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                            <Users size={18} className="text-emerald-400" />
+                            <span>{t.addFamilyModalTitle}</span>
+                          </h3>
+                          <p className="text-xs text-white/60">{t.addFamilyModalSubtitle}</p>
+                        </div>
+                        <button 
+                          onClick={() => setShowAddFamilyModal(false)}
+                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+
+                      <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 text-xs text-emerald-300">
+                        {t.familyBillingNotice}
+                      </div>
+
+                      <form onSubmit={handleAddFamilySubmit} className="space-y-4">
+                        <div className="space-y-1">
+                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.profileLabelInput} *</label>
+                          <input 
+                            type="text" 
+                            value={newFamilyLabel}
+                            onChange={(e) => setNewFamilyLabel(e.target.value)}
+                            placeholder={t.profileLabelPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-emerald-400"
+                            required
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.bloodTypeHeader}</label>
+                            <select 
+                              value={newFamilyBloodType}
+                              onChange={(e) => setNewFamilyBloodType(e.target.value as any)}
+                              className="w-full bg-slate-900 border border-white/20 rounded-xl p-3 text-xs text-white"
+                            >
+                              {['Unknown', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bt => (
+                                <option key={bt} value={bt}>{bt}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.allergiesHeader}</label>
+                            <input 
+                              type="text" 
+                              value={newFamilyAllergies}
+                              onChange={(e) => setNewFamilyAllergies(e.target.value)}
+                              placeholder="e.g. NONE, Penicillin"
+                              className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.conditionsHeader}</label>
+                          <input 
+                            type="text" 
+                            value={newFamilyConditions}
+                            onChange={(e) => setNewFamilyConditions(e.target.value)}
+                            placeholder="e.g. Asthma, NONE"
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.medicationsHeader}</label>
+                          <input 
+                            type="text" 
+                            value={newFamilyMedications}
+                            onChange={(e) => setNewFamilyMedications(e.target.value)}
+                            placeholder="e.g. Ventolin inhaler"
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
+                          />
+                        </div>
+
+                        <label className="flex items-center gap-2 cursor-pointer pt-1">
+                          <input 
+                            type="checkbox" 
+                            checked={newFamilyOrganDonor}
+                            onChange={(e) => setNewFamilyOrganDonor(e.target.checked)}
+                            className="w-4 h-4 accent-emerald-500 rounded"
+                          />
+                          <span className="text-xs text-white/80">{t.organDonorLabel}</span>
+                        </label>
+
+                        <div className="grid grid-cols-2 gap-3 pt-3">
+                          <button 
+                            type="button"
+                            onClick={() => setShowAddFamilyModal(false)}
+                            className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
+                          >
+                            {t.cancel}
+                          </button>
+                          <button 
+                            type="submit"
+                            disabled={isAddingFamily}
+                            className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg disabled:opacity-50"
+                          >
+                            {isAddingFamily ? t.submitting : (lang === 'bm' ? 'Cipta Profil (RM 3.99/bln)' : 'Create Profile (RM 3.99/mo)')}
+                          </button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* DELETE PROFILE MODAL (Feature 3) */}
+              <AnimatePresence>
+                {deletingProfileId && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+                  >
+                    <motion.div 
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="liquid-glass-strong max-w-md w-full rounded-3xl p-6 sm:p-8 space-y-5 border border-red-500/40 text-center shadow-2xl"
+                    >
+                      <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
+                        <Trash2 size={26} />
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xl font-black text-white">{t.deleteProfileBtn}</h3>
+                        <p className="text-xs text-red-300 leading-relaxed">
+                          {t.deleteProfileWarning}
+                        </p>
+                        <p className="text-xs text-white/60">
+                          {t.deleteConfirmPrompt}
+                        </p>
+                      </div>
+
+                      <input 
+                        type="text"
+                        value={deleteConfirmInput}
+                        onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                        placeholder="DELETE"
+                        className="w-full bg-black/40 border border-red-500/40 rounded-xl p-3 text-center text-sm font-mono font-bold text-white uppercase focus:outline-none focus:border-red-400 tracking-widest"
+                      />
+
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <button 
+                          onClick={() => {
+                            setDeletingProfileId(null);
+                            setDeleteConfirmInput('');
+                          }}
+                          className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button 
+                          onClick={handleConfirmDeleteProfile}
+                          disabled={isDeletingLifecycle || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
+                          className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs py-3 rounded-2xl transition shadow-lg"
+                        >
+                          {isDeletingLifecycle ? t.submitting : t.deleteProfileBtn}
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* DELETE ACCOUNT MODAL (Feature 3) */}
+              <AnimatePresence>
+                {showDeleteAccountModal && (
+                  <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+                  >
+                    <motion.div 
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="liquid-glass-strong max-w-md w-full rounded-3xl p-6 sm:p-8 space-y-5 border border-red-500/50 text-center shadow-2xl"
+                    >
+                      <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
+                        <ShieldAlert size={28} />
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xl font-black text-white">{t.deleteAccountBtn}</h3>
+                        <p className="text-xs text-red-300 leading-relaxed">
+                          {t.deleteAccountWarning}
+                        </p>
+                        <p className="text-xs text-white/60">
+                          {t.deleteConfirmPrompt}
+                        </p>
+                      </div>
+
+                      <input 
+                        type="text"
+                        value={deleteConfirmInput}
+                        onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                        placeholder="DELETE"
+                        className="w-full bg-black/40 border border-red-500/40 rounded-xl p-3 text-center text-sm font-mono font-bold text-white uppercase focus:outline-none focus:border-red-400 tracking-widest"
+                      />
+
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <button 
+                          onClick={() => {
+                            setShowDeleteAccountModal(false);
+                            setDeleteConfirmInput('');
+                          }}
+                          className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button 
+                          onClick={handleConfirmDeleteAccount}
+                          disabled={isDeletingLifecycle || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
+                          className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs py-3 rounded-2xl transition shadow-lg"
+                        >
+                          {isDeletingLifecycle ? t.submitting : (lang === 'bm' ? 'Padam Akaun' : 'Delete Account')}
+                        </button>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
             </div>
           )}
 
@@ -3883,6 +4441,82 @@ export default function App() {
                 )}
 
                 <form onSubmit={handleSaveProfile} className="space-y-6">
+                  {/* Master Privacy Toggle (Feature 2) */}
+                  <div className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-3 border border-white/10">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Lock size={16} className={editIsHidden ? "text-amber-400" : "text-white/60"} />
+                          <h4 className="text-sm font-bold text-white">{t.hideProfileTitle}</h4>
+                        </div>
+                        <p className="text-xs text-white/60 leading-relaxed">
+                          {t.hideProfileDesc}
+                        </p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input 
+                          type="checkbox" 
+                          checked={editIsHidden}
+                          onChange={(e) => setEditIsHidden(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#FF2A2A]"></div>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Profile Label (Feature 4) */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.profileLabelInput}</label>
+                    <input 
+                      type="text" 
+                      value={editProfileLabel}
+                      onChange={(e) => setEditProfileLabel(e.target.value)}
+                      placeholder={t.profileLabelPlaceholder}
+                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
+                    />
+                  </div>
+
+                  {/* Granular Field Visibility (Feature 2) */}
+                  <div className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4 border border-white/10">
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                        <Eye size={16} className="text-[#FF2A2A]" />
+                        <span>{t.visibleFieldsTitle}</span>
+                      </h4>
+                      <p className="text-xs text-white/60">{t.visibleFieldsDesc}</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      {[
+                        { key: 'blood_type' as const, label: t.showBloodType },
+                        { key: 'allergies' as const, label: t.showAllergies },
+                        { key: 'conditions' as const, label: t.showConditions },
+                        { key: 'medications' as const, label: t.showMedications },
+                        { key: 'organ_donor' as const, label: t.showOrganDonor },
+                        { key: 'contacts' as const, label: t.showEmergencyContacts }
+                      ].map(field => (
+                        <label key={field.key} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
+                          <input 
+                            type="checkbox"
+                            checked={editVisibleFields[field.key] !== false}
+                            onChange={(e) => setEditVisibleFields(prev => ({ ...prev, [field.key]: e.target.checked }))}
+                            className="w-4 h-4 accent-[#FF2A2A] rounded cursor-pointer"
+                          />
+                          <span className="text-xs font-medium text-white">{field.label}</span>
+                        </label>
+                      ))}
+                    </div>
+
+                    {/* Inline Warning on unchecking blood type or allergies */}
+                    {(!editVisibleFields.blood_type || !editVisibleFields.allergies) && (
+                      <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-amber-300">
+                        <AlertTriangle size={16} className="shrink-0 text-amber-400 mt-0.5" />
+                        <span>{t.hideWarningBloodOrAllergies}</span>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Blood Type */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.bloodTypeHeader}</label>
@@ -4056,8 +4690,40 @@ export default function App() {
                 </button>
               </div>
 
-              {/* DEACTIVATED PROFILE SCREEN */}
-              {viewingProfile.is_active === false ? (
+              {/* NON-BLOCKING EMERGENCY CONSENT BANNER (Feature 5) */}
+              <div className="bg-slate-900/90 border border-white/15 rounded-2xl p-3.5 text-center shadow-lg text-xs text-white/90 leading-relaxed backdrop-blur-md">
+                <span className="inline-flex items-center justify-center gap-2">
+                  <ShieldAlert size={14} className="text-[#FF2A2A] shrink-0 inline" />
+                  <span>{t.emergencyConsentBanner}</span>
+                </span>
+              </div>
+
+              {/* PRIVATE PROFILE SCREEN (Feature 2 & Feature 3) */}
+              {(viewingProfile.is_hidden || (viewingProfile as any).is_private) ? (
+                <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-12 text-center space-y-6 border border-white/15 shadow-2xl">
+                  <div className="w-20 h-20 rounded-3xl bg-slate-800/80 text-white/60 flex items-center justify-center mx-auto border border-white/10">
+                    <Lock size={36} className="text-white/60" />
+                  </div>
+
+                  <div className="space-y-3">
+                    <span className="text-[11px] font-mono font-black text-amber-400 tracking-wider uppercase px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
+                      {lang === 'bm' ? 'STATUS: DIRAHASIAKAN' : 'STATUS: PRIVATE'}
+                    </span>
+                    <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                      {t.profilePrivateNotice}
+                    </h2>
+                    <p className="text-sm text-white/70 max-w-md mx-auto leading-relaxed">
+                      {t.profilePrivateSubtitle}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 border-t border-white/10">
+                    <p className="text-xs text-white/50">
+                      {t.poweredBy}
+                    </p>
+                  </div>
+                </div>
+              ) : viewingProfile.is_active === false ? (
                 <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-12 text-center space-y-6 border border-red-500/40 shadow-2xl">
                   <div className="w-20 h-20 rounded-3xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
                     <ShieldOff size={40} className="animate-pulse" />
@@ -4141,54 +4807,64 @@ export default function App() {
                   <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#FF2A2A] overflow-hidden text-slate-900">
                     
                     {/* BLOOD TYPE (GIANT HIGH IMPACT BADGE) */}
-                    <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
-                      <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
-                        {t.bloodTypeHeader}
-                      </span>
-                      <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
-                        {viewingProfile.blood_type}
-                      </p>
-                    </div>
+                    {viewingProfile.visible_fields?.blood_type !== false && viewingProfile.blood_type && (
+                      <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
+                        <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
+                          {t.bloodTypeHeader}
+                        </span>
+                        <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
+                          {viewingProfile.blood_type}
+                        </p>
+                      </div>
+                    )}
 
                     <div className="p-6 sm:p-8 space-y-6">
                       
                       {/* CRITICAL ALLERGIES WARNING BOX */}
-                      <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
-                        <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
-                          {t.allergiesHeader}
-                        </span>
-                        <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
-                          {viewingProfile.allergies || t.noAllergies}
-                        </p>
-                      </div>
+                      {viewingProfile.visible_fields?.allergies !== false && (
+                        <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
+                          <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
+                            {t.allergiesHeader}
+                          </span>
+                          <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
+                            {viewingProfile.allergies || t.noAllergies}
+                          </p>
+                        </div>
+                      )}
 
                       {/* Conditions */}
-                      <div className="border-b border-slate-100 pb-4 space-y-1">
-                        <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
-                          {t.conditionsHeader}
-                        </span>
-                        <p className="text-base text-slate-900 font-bold leading-relaxed">
-                          {viewingProfile.conditions || t.noConditions}
-                        </p>
-                      </div>
+                      {viewingProfile.visible_fields?.conditions !== false && (
+                        <div className="border-b border-slate-100 pb-4 space-y-1">
+                          <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                            {t.conditionsHeader}
+                          </span>
+                          <p className="text-base text-slate-900 font-bold leading-relaxed">
+                            {viewingProfile.conditions || t.noConditions}
+                          </p>
+                        </div>
+                      )}
 
                       {/* Medications */}
-                      <div className="border-b border-slate-100 pb-4 space-y-1">
-                        <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
-                          {t.medicationsHeader}
-                        </span>
-                        <p className="text-base text-slate-800 font-semibold leading-relaxed">
-                          {viewingProfile.medications || t.noMedications}
-                        </p>
-                      </div>
+                      {viewingProfile.visible_fields?.medications !== false && (
+                        <div className="border-b border-slate-100 pb-4 space-y-1">
+                          <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                            {t.medicationsHeader}
+                          </span>
+                          <p className="text-base text-slate-800 font-semibold leading-relaxed">
+                            {viewingProfile.medications || t.noMedications}
+                          </p>
+                        </div>
+                      )}
 
                       {/* Organ Donor status */}
-                      <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
-                        <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
-                        <span className="text-xs font-bold text-slate-800">
-                          {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
-                        </span>
-                      </div>
+                      {viewingProfile.visible_fields?.organ_donor !== false && (
+                        <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
+                          <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
+                          <span className="text-xs font-bold text-slate-800">
+                            {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Doctor Contact */}
                       {viewingProfile.doctor_contact && (
@@ -4204,44 +4880,46 @@ export default function App() {
                   </div>
 
                   {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
-                  <div className="space-y-4">
-                    <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
-                      {t.emergencyContactsHeader}
-                    </span>
+                  {viewingProfile.visible_fields?.contacts !== false && (
+                    <div className="space-y-4">
+                      <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
+                        {t.emergencyContactsHeader}
+                      </span>
 
-                    {viewingContacts.length === 0 ? (
-                      <div className="bg-white p-6 rounded-3xl border border-slate-200 text-center text-sm font-semibold text-slate-500">
-                        {lang === 'bm' ? 'Tiada waris didaftarkan.' : 'No emergency contacts registered.'}
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {viewingContacts.map((contact, index) => {
-                          const cleanPhone = contact.phone.replace(/[^\d+]/g, '');
-                          return (
-                            <a 
-                              key={contact.id || index}
-                              href={`tel:${cleanPhone}`}
-                              aria-label={`${t.tapToCall} ${contact.name} (${contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')})`}
-                              className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
-                            >
-                              <div className="space-y-1 text-left">
-                                <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
-                                  {lang === 'bm' ? 'WARIS' : 'CONTACT'} {index + 1}
-                                </span>
-                                <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
-                                <p className="text-xs font-bold text-slate-500">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
-                              </div>
-                              
-                              <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
-                                <PhoneCall size={18} className="animate-pulse" />
-                                <span>{t.tapToCall}</span>
-                              </div>
-                            </a>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                      {viewingContacts.length === 0 ? (
+                        <div className="bg-white p-6 rounded-3xl border border-slate-200 text-center text-sm font-semibold text-slate-500">
+                          {lang === 'bm' ? 'Tiada waris didaftarkan.' : 'No emergency contacts registered.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {viewingContacts.map((contact, index) => {
+                            const cleanPhone = contact.phone.replace(/[^\d+]/g, '');
+                            return (
+                              <a 
+                                key={contact.id || index}
+                                href={`tel:${cleanPhone}`}
+                                aria-label={`${t.tapToCall} ${contact.name} (${contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')})`}
+                                className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
+                              >
+                                <div className="space-y-1 text-left">
+                                  <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
+                                    {lang === 'bm' ? 'WARIS' : 'CONTACT'} {index + 1}
+                                  </span>
+                                  <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
+                                  <p className="text-xs font-bold text-slate-500">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
+                                </div>
+                                
+                                <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                                  <PhoneCall size={18} className="animate-pulse" />
+                                  <span>{t.tapToCall}</span>
+                                </div>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Instructions for First Responders */}
                   <div className="bg-white/80 backdrop-blur-md border border-slate-200 p-5 rounded-3xl space-y-2 text-slate-700 text-xs text-center font-sans">
