@@ -60,6 +60,43 @@ import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
 import CodeSlots from './components/CodeSlots';
+import Hyperspeed from './components/Hyperspeed';
+
+const HYPERSPEED_OPTIONS = {
+  distortion: 'xyDistortion',
+  length: 400,
+  roadWidth: 9,
+  islandWidth: 2,
+  lanesPerRoad: 3,
+  fov: 90,
+  fovSpeedUp: 150,
+  speedUp: 3,
+  carLightsFade: 0.4,
+  totalSideLightSticks: 50,
+  lightPairsPerRoadWay: 30,
+  shoulderLinesWidthPercentage: 0.05,
+  brokenLinesWidthPercentage: 0.1,
+  brokenLinesLengthPercentage: 0.5,
+  lightStickWidth: [0.02, 0.05],
+  lightStickHeight: [0.3, 0.7],
+  movingAwaySpeed: [20, 50],
+  movingCloserSpeed: [-150, -230],
+  carLightsLength: [20, 80],
+  carLightsRadius: [0.03, 0.08],
+  carWidthPercentage: [0.1, 0.5],
+  carShiftX: [-0.5, 0.5],
+  carFloorSeparation: [0, 0.1],
+  colors: {
+    roadColor: 0x070a12,
+    islandColor: 0x0a0f1d,
+    background: 0x070a12,
+    shoulderLines: 0xff2a2a,
+    brokenLines: 0x334155,
+    leftCars: [0xff2a2a, 0xef4444, 0xd90429],
+    rightCars: [0x03b3c3, 0x38bdf8, 0xffffff],
+    sticks: 0x03b3c3
+  }
+};
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -1419,20 +1456,12 @@ export default function App() {
   return (
     <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-[#070A12] text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
       
-      {/* 1. Autoplay Background Video */}
+      {/* 1. Background Hyperspeed WebGL Effect */}
       {page !== 'emergency' && (
-        <>
-          <video 
-            autoPlay 
-            loop 
-            muted 
-            playsInline 
-            className="fixed inset-0 w-full h-full object-cover z-0 opacity-30 pointer-events-none filter brightness-90 saturate-125"
-          >
-            <source src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260315_073750_51473149-4350-4920-ae24-c8214286f323.mp4" type="video/mp4" />
-          </video>
-          <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/90 via-[#070A12]/70 to-[#070A12]/95 z-0 pointer-events-none"></div>
-        </>
+        <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
+          <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
+          <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/80 via-[#070A12]/50 to-[#070A12]/90 pointer-events-none"></div>
+        </div>
       )}
       
       {/* Visual Toast Notification Banner */}
