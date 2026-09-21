@@ -59,6 +59,7 @@ import { db } from './lib/db';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
+import CodeSlots from './components/CodeSlots';
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -108,6 +109,8 @@ export default function App() {
   
   // PIECE 1 State (PIN Activation & First-Time Subscription Gate)
   const [pinInput, setPinInput] = useState<string>('');
+  const [pinStatus, setPinStatus] = useState<'idle' | 'error' | 'success'>('idle');
+  const [useManualPinInput, setUseManualPinInput] = useState<boolean>(false);
   const [isActivating, setIsActivating] = useState<boolean>(false);
   const [activationStep, setActivationStep] = useState<'pin' | 'pdpa' | 'profile' | 'payment' | 'complete'>('pin');
   const [isUnactivatedScan, setIsUnactivatedScan] = useState<boolean>(false);
@@ -815,11 +818,13 @@ export default function App() {
   };
 
   // PIECE 1: Handle Sticker PIN Activation Submit & Multi-Step Wizard Handlers
-  const handleCheckPinAndProceed = async (e?: React.FormEvent) => {
+  const handleCheckPinAndProceed = async (e?: React.FormEvent, overridePin?: string) => {
     if (e) e.preventDefault();
-    const cleanPin = pinInput.trim().toUpperCase();
+    const rawPin = overridePin || pinInput;
+    let cleanPin = rawPin.trim().toUpperCase();
     if (!cleanPin) {
       showToast(t.toastFillRequired, 'error');
+      setPinStatus('error');
       return;
     }
 
@@ -834,9 +839,19 @@ export default function App() {
       const checkData = await checkRes.json();
 
       if (!checkData.success) {
+        setPinStatus('error');
         showToast(checkData.error || (lang === 'bm' ? 'PIN tidak sah atau telah diaktifkan.' : 'Invalid PIN or already activated.'), 'error');
         return;
       }
+
+      setPinStatus('success');
+      if (checkData.pin) {
+        cleanPin = checkData.pin;
+        setPinInput(cleanPin);
+      }
+
+      // Allow the success wash and checkmark animation to complete gracefully
+      await new Promise((resolve) => setTimeout(resolve, 600));
 
       // 2. If not logged in, prompt user to register or log in first
       if (!user) {
@@ -868,6 +883,7 @@ export default function App() {
         } else if (actData.requirePayment) {
           setActivationStep('pdpa');
         } else {
+          setPinStatus('error');
           showToast(actData.error || t.toastErrorGeneric, 'error');
           return;
         }
@@ -885,6 +901,7 @@ export default function App() {
         setActivationStep('pdpa');
       }
     } catch (err) {
+      setPinStatus('error');
       showToast(t.toastErrorGeneric, 'error');
     } finally {
       setIsActivating(false);
@@ -2638,17 +2655,65 @@ export default function App() {
                     </p>
                   </div>
 
-                  <form onSubmit={handleCheckPinAndProceed} className="space-y-4 text-left">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.pinLabel}</label>
-                      <input 
-                        type="text" 
-                        value={pinInput}
-                        onChange={(e) => setPinInput(e.target.value.toUpperCase())}
-                        placeholder={t.pinPlaceholder}
-                        className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
-                        required
-                      />
+                  <form onSubmit={handleCheckPinAndProceed} className="space-y-5 text-left">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
+                          {t.pinLabel}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setUseManualPinInput(!useManualPinInput)}
+                          className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold underline transition"
+                        >
+                          {useManualPinInput 
+                            ? (lang === 'bm' ? 'Gunakan slot visual' : 'Switch to interactive slots') 
+                            : (lang === 'bm' ? 'Masukkan teks manual' : 'Enter as text')}
+                        </button>
+                      </div>
+
+                      {!useManualPinInput ? (
+                        <div className="flex flex-col items-center justify-center py-2">
+                          <CodeSlots
+                            length={4}
+                            prefix="JGA-"
+                            value={pinInput}
+                            status={pinStatus}
+                            autoFocus
+                            onChange={(code) => {
+                              setPinStatus('idle');
+                              setPinInput(code);
+                            }}
+                            onComplete={async (code) => {
+                              await handleCheckPinAndProceed(undefined, code);
+                            }}
+                            accentColor="#10b981"
+                            inkColor="#34d399"
+                            slotColor="rgba(255, 255, 255, 0.08)"
+                            digitColor="#ffffff"
+                            dangerColor="#ef4444"
+                            slotSize={48}
+                            gap={10}
+                            radius={14}
+                            bounce={0.2}
+                            settle={0.3}
+                            rise={8}
+                            cascade={20}
+                          />
+                        </div>
+                      ) : (
+                        <input 
+                          type="text" 
+                          value={pinInput}
+                          onChange={(e) => {
+                            setPinStatus('idle');
+                            setPinInput(e.target.value.toUpperCase());
+                          }}
+                          placeholder={t.pinPlaceholder}
+                          className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
+                          required
+                        />
+                      )}
                     </div>
 
                     {user && userProfiles && userProfiles.length > 1 && (

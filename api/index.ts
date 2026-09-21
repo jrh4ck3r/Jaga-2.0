@@ -248,7 +248,10 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
   }
 
-  const cleanedPin = pin.trim().toUpperCase();
+  let cleanedPin = pin.trim().toUpperCase();
+  if (cleanedPin.length === 4 && !cleanedPin.startsWith('JGA-')) {
+    cleanedPin = `JGA-${cleanedPin}`;
+  }
   const supabase = getSupabaseServer();
 
   if (supabase) {
@@ -291,7 +294,10 @@ api.post('/activate-sticker', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
   }
 
-  const cleanedPin = pin.trim().toUpperCase();
+  let cleanedPin = pin.trim().toUpperCase();
+  if (cleanedPin.length === 4 && !cleanedPin.startsWith('JGA-')) {
+    cleanedPin = `JGA-${cleanedPin}`;
+  }
   const supabase = getSupabaseServer();
 
   if (supabase) {
@@ -435,7 +441,10 @@ api.post('/activate-with-payment', async (req, res) => {
     return res.status(401).json({ success: false, error: 'User registration/login required' });
   }
 
-  const cleanedPin = pin.trim().toUpperCase();
+  let cleanedPin = pin.trim().toUpperCase();
+  if (cleanedPin.length === 4 && !cleanedPin.startsWith('JGA-')) {
+    cleanedPin = `JGA-${cleanedPin}`;
+  }
 
   // If user requested simulated failure or test rejection
   if (simulateFailure) {
