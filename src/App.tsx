@@ -179,9 +179,20 @@ export default function App() {
     conditions: true,
     medications: true,
     organ_donor: true,
-    contacts: true
+    contacts: true,
+    medical_insurance: false,
+    vehicle_insurance: false
   });
   const [activationTargetProfileId, setActivationTargetProfileId] = useState<string>('');
+
+  // Feature 6: Optional Insurance Information States
+  const [editMedInsuranceProvider, setEditMedInsuranceProvider] = useState<string>('');
+  const [editMedInsurancePolicy, setEditMedInsurancePolicy] = useState<string>('');
+  const [editMedInsuranceHotline, setEditMedInsuranceHotline] = useState<string>('');
+  const [editVehInsuranceProvider, setEditVehInsuranceProvider] = useState<string>('');
+  const [editVehInsurancePolicy, setEditVehInsurancePolicy] = useState<string>('');
+  const [editVehInsuranceHotline, setEditVehInsuranceHotline] = useState<string>('');
+  const [insuranceConsentChecked, setInsuranceConsentChecked] = useState<boolean>(false);
 
   // Sticker Deactivation Confirmation State
   const [deactivatingStickerId, setDeactivatingStickerId] = useState<string | null>(null);
@@ -380,17 +391,37 @@ export default function App() {
 
       if (userProfile) {
         setSelectedProfileId(userProfile.id);
+        setActivationTargetProfileId(userProfile.id);
         setProfile(userProfile);
         setEditProfileLabel(userProfile.profile_label || 'Me');
         setEditIsHidden(!!userProfile.is_hidden);
-        setEditVisibleFields(userProfile.visible_fields || {
+        const vis = userProfile.visible_fields || {
           blood_type: true,
           allergies: true,
           conditions: true,
           medications: true,
           organ_donor: true,
-          contacts: true
+          contacts: true,
+          medical_insurance: false,
+          vehicle_insurance: false
+        };
+        setEditVisibleFields({
+          blood_type: vis.blood_type !== false,
+          allergies: vis.allergies !== false,
+          conditions: vis.conditions !== false,
+          medications: vis.medications !== false,
+          organ_donor: vis.organ_donor !== false,
+          contacts: vis.contacts !== false,
+          medical_insurance: !!vis.medical_insurance,
+          vehicle_insurance: !!vis.vehicle_insurance
         });
+        setEditMedInsuranceProvider(userProfile.medical_insurance_provider || '');
+        setEditMedInsurancePolicy(userProfile.medical_insurance_policy_number || '');
+        setEditMedInsuranceHotline(userProfile.medical_insurance_hotline || '');
+        setEditVehInsuranceProvider(userProfile.vehicle_insurance_provider || '');
+        setEditVehInsurancePolicy(userProfile.vehicle_insurance_policy_number || '');
+        setEditVehInsuranceHotline(userProfile.vehicle_insurance_hotline || '');
+        setInsuranceConsentChecked(!!(vis.medical_insurance || vis.vehicle_insurance));
         setEditBloodType(userProfile.blood_type);
         setEditAllergies(userProfile.allergies || '');
         setEditConditions(userProfile.conditions || '');
@@ -901,20 +932,21 @@ export default function App() {
       // 3. User is logged in: Check if user already has an active subscription
       if (subscription?.status === 'active') {
         // User already has active subscription: link directly
+        const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
         const actRes = await fetch('/api/activate-sticker', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ 
             pin: cleanPin, 
             userId: user.id,
-            profileId: activationTargetProfileId || selectedProfileId || profile?.id
+            profileId: targetProfId
           })
         });
         const actData = await actRes.json();
         if (actData.success) {
           localStorage.removeItem('pending_activation_pin');
           showToast(t.toastActivateSuccess, 'success');
-          await loadUserData(user.id);
+          await loadUserData(user.id, targetProfId);
           setActivationStep('complete');
           return;
         } else if (actData.requirePayment) {
@@ -1018,13 +1050,14 @@ export default function App() {
 
     setIsActivatingWithPayment(true);
     try {
+      const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
       const res = await fetch('/api/activate-with-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pin: cleanPin,
           userId: user.id,
-          profileId: activationTargetProfileId || selectedProfileId || profile?.id,
+          profileId: targetProfId,
           paymentMethod: activationPaymentMethod,
           simulateFailure
         })
@@ -1035,7 +1068,7 @@ export default function App() {
       if (res.ok && data.success) {
         localStorage.removeItem('pending_activation_pin');
         showToast(lang === 'bm' ? 'Pembayaran RM 3.99 berjaya! Perlindungan anda kini AKTIF 24/7.' : 'Payment of RM 3.99 successful! Your protection is now ACTIVE 24/7.', 'success');
-        await loadUserData(user.id);
+        await loadUserData(user.id, targetProfId);
         setActivationStep('complete');
       } else {
         // Payment failed or abandoned
@@ -1223,6 +1256,17 @@ export default function App() {
       return;
     }
 
+    const isAnyInsuranceEnabled = !!(editVisibleFields.medical_insurance || editVisibleFields.vehicle_insurance);
+    if (isAnyInsuranceEnabled && !insuranceConsentChecked) {
+      showToast(
+        lang === 'bm'
+          ? 'Sila tandakan persetujuan pendedahan maklumat insurans awam untuk memaparkannya.'
+          : 'Please acknowledge the public insurance disclosure consent to display insurance info.',
+        'error'
+      );
+      return;
+    }
+
     setIsLoading(true);
     
     const filteredContacts = editContacts
@@ -1244,6 +1288,12 @@ export default function App() {
       medications: editMedications,
       organ_donor: editOrganDonor,
       doctor_contact: editDoctorContact,
+      medical_insurance_provider: editMedInsuranceProvider.trim() || null,
+      medical_insurance_policy_number: editMedInsurancePolicy.trim() || null,
+      medical_insurance_hotline: editMedInsuranceHotline.trim() || null,
+      vehicle_insurance_provider: editVehInsuranceProvider.trim() || null,
+      vehicle_insurance_policy_number: editVehInsurancePolicy.trim() || null,
+      vehicle_insurance_hotline: editVehInsuranceHotline.trim() || null,
       language_preference: lang,
       updated_at: new Date().toISOString()
     };
@@ -2685,6 +2735,69 @@ export default function App() {
                   </div>
 
                   <form onSubmit={handleCheckPinAndProceed} className="space-y-5 text-left">
+                    {/* Feature 4: Multi-Profile Selector ("Which profile is this sticker for?") */}
+                    {user && userProfiles && userProfiles.length > 1 && (
+                      <div className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
+                        <div>
+                          <label className="text-xs font-mono text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                            <Users size={14} />
+                            <span>{t.whichProfileIsThisFor || 'Which profile is this sticker for?'}</span>
+                          </label>
+                          <p className="text-[11px] text-white/60 pt-0.5">
+                            {t.whichProfileSubtitle || 'Select the family member profile to link this emergency sticker to.'}
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                          {userProfiles.map(p => {
+                            const currentTargetId = activationTargetProfileId || selectedProfileId || profile?.id;
+                            const isSelected = p.id === currentTargetId;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => setActivationTargetProfileId(p.id)}
+                                className={`text-left p-3 rounded-xl border transition flex items-center justify-between cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-md shadow-emerald-500/10'
+                                    : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
+                                }`}
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="font-bold text-xs flex items-center gap-1.5">
+                                    <span>{p.profile_label || 'Me'}</span>
+                                    {p.profile_label === 'Me' && (
+                                      <span className="text-[9px] bg-white/10 px-1 rounded text-white/60 uppercase">Primary</span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-white/50 font-mono">
+                                    {lang === 'bm' ? 'Darah' : 'Blood'}: {p.blood_type || 'Unknown'}
+                                  </div>
+                                </div>
+                                <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                  isSelected ? 'border-emerald-400 bg-emerald-400 text-slate-950' : 'border-white/30'
+                                }`}>
+                                  {isSelected && <Check size={10} strokeWidth={3} />}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <select
+                          value={activationTargetProfileId || selectedProfileId || profile?.id || ''}
+                          onChange={(e) => setActivationTargetProfileId(e.target.value)}
+                          className="w-full bg-slate-950/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white/80 font-bold focus:outline-none focus:border-emerald-400"
+                        >
+                          {userProfiles.map(p => (
+                            <option key={p.id} value={p.id}>
+                              {p.profile_label || 'Me'} ({p.blood_type})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
@@ -2745,27 +2858,10 @@ export default function App() {
                       )}
                     </div>
 
-                    {user && userProfiles && userProfiles.length > 1 && (
-                      <div className="space-y-1.5 text-left">
-                        <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.selectProfileToLink}</label>
-                        <select
-                          value={activationTargetProfileId || selectedProfileId || profile?.id || ''}
-                          onChange={(e) => setActivationTargetProfileId(e.target.value)}
-                          className="w-full bg-slate-900 border border-white/20 rounded-2xl px-4 py-3 text-xs text-white font-bold focus:outline-none focus:border-emerald-400"
-                        >
-                          {userProfiles.map(p => (
-                            <option key={p.id} value={p.id}>
-                              {p.profile_label || 'Me'} ({p.blood_type})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
                     <button 
                       type="submit"
                       disabled={isActivating}
-                      className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       {isActivating ? (
                         <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
@@ -3943,10 +4039,11 @@ export default function App() {
                     {(!activeStickers || activeStickers.length === 0) ? (
                       <button 
                         onClick={() => {
+                          setActivationTargetProfileId(profile?.id || selectedProfileId || '');
                           setPage('activate');
                           setActivationStep('pin');
                         }}
-                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
+                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Tag size={14} />
                         <span>{t.activateBtn}</span>
@@ -4024,8 +4121,12 @@ export default function App() {
                         {t.noStickersNotice}
                       </div>
                       <button 
-                        onClick={() => setPage('activate')}
-                        className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5"
+                        onClick={() => {
+                          setActivationTargetProfileId(profile?.id || selectedProfileId || '');
+                          setPage('activate');
+                          setActivationStep('pin');
+                        }}
+                        className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <QrCode size={14} />
                         <span>{t.activate}</span>
@@ -4744,6 +4845,156 @@ export default function App() {
                     </label>
                   </div>
 
+                  {/* Feature 6: Optional Insurance Information Section */}
+                  <div className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5 border border-white/10">
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                        <Shield size={16} className="text-slate-400" />
+                        <span>{t.insuranceSectionTitle}</span>
+                      </h4>
+                      <p className="text-xs text-white/60 leading-relaxed">
+                        {t.insuranceSectionFraming}
+                      </p>
+                    </div>
+
+                    {/* Medical Insurance Fields */}
+                    <div className="space-y-3 pt-1">
+                      <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
+                        {t.medicalInsuranceHeading}
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.medicalInsuranceProviderLabel}</label>
+                          <input 
+                            type="text"
+                            value={editMedInsuranceProvider}
+                            onChange={(e) => setEditMedInsuranceProvider(e.target.value)}
+                            placeholder={t.medicalInsuranceProviderPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.medicalInsurancePolicyLabel}</label>
+                          <input 
+                            type="text"
+                            value={editMedInsurancePolicy}
+                            onChange={(e) => setEditMedInsurancePolicy(e.target.value)}
+                            placeholder={t.medicalInsurancePolicyPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.medicalInsuranceHotlineLabel}</label>
+                          <input 
+                            type="tel"
+                            value={editMedInsuranceHotline}
+                            onChange={(e) => setEditMedInsuranceHotline(e.target.value)}
+                            placeholder={t.medicalInsuranceHotlinePlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Vehicle Insurance Fields */}
+                    <div className="space-y-3 pt-2 border-t border-white/10">
+                      <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
+                        {t.vehicleInsuranceHeading}
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsuranceProviderLabel}</label>
+                          <input 
+                            type="text"
+                            value={editVehInsuranceProvider}
+                            onChange={(e) => setEditVehInsuranceProvider(e.target.value)}
+                            placeholder={t.vehicleInsuranceProviderPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsurancePolicyLabel}</label>
+                          <input 
+                            type="text"
+                            value={editVehInsurancePolicy}
+                            onChange={(e) => setEditVehInsurancePolicy(e.target.value)}
+                            placeholder={t.vehicleInsurancePolicyPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsuranceHotlineLabel}</label>
+                          <input 
+                            type="tel"
+                            value={editVehInsuranceHotline}
+                            onChange={(e) => setEditVehInsuranceHotline(e.target.value)}
+                            placeholder={t.vehicleInsuranceHotlinePlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Separate Explicit Consent Checkbox for Insurance */}
+                    <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-4 rounded-2xl transition hover:bg-white/10">
+                      <input 
+                        type="checkbox"
+                        id="insurance_consent_checkbox"
+                        checked={insuranceConsentChecked}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setInsuranceConsentChecked(checked);
+                          if (!checked) {
+                            setEditVisibleFields(prev => ({
+                              ...prev,
+                              medical_insurance: false,
+                              vehicle_insurance: false
+                            }));
+                          }
+                        }}
+                        className="w-5 h-5 mt-0.5 accent-emerald-500 rounded shrink-0 cursor-pointer"
+                      />
+                      <label htmlFor="insurance_consent_checkbox" className="text-xs text-white/85 cursor-pointer leading-relaxed select-none font-medium">
+                        {t.insuranceConsentLabel}
+                      </label>
+                    </div>
+
+                    {/* Two Explicit Opt-in Visibility Toggles (Off by default) */}
+                    <div className="space-y-2.5 pt-2 border-t border-white/10">
+                      <label className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
+                        <input 
+                          type="checkbox"
+                          checked={!!editVisibleFields.medical_insurance}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            if (checked && !insuranceConsentChecked) {
+                              setInsuranceConsentChecked(true);
+                            }
+                            setEditVisibleFields(prev => ({ ...prev, medical_insurance: checked }));
+                          }}
+                          className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                        />
+                        <span className="text-xs font-medium text-white">{t.toggleShowMedicalInsurance}</span>
+                      </label>
+
+                      <label className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
+                        <input 
+                          type="checkbox"
+                          checked={!!editVisibleFields.vehicle_insurance}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            if (checked && !insuranceConsentChecked) {
+                              setInsuranceConsentChecked(true);
+                            }
+                            setEditVisibleFields(prev => ({ ...prev, vehicle_insurance: checked }));
+                          }}
+                          className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                        />
+                        <span className="text-xs font-medium text-white">{t.toggleShowVehicleInsurance}</span>
+                      </label>
+                    </div>
+                  </div>
+
                   <button 
                     type="submit"
                     disabled={isLoading || subscription?.status === 'cancelled'}
@@ -4972,6 +5223,125 @@ export default function App() {
 
                     </div>
                   </div>
+
+                  {/* Feature 6: Optional Insurance Information Section on Public Emergency Page */}
+                  {(() => {
+                    const hasMedical = viewingProfile.visible_fields?.medical_insurance === true && 
+                      (!!viewingProfile.medical_insurance_provider || !!viewingProfile.medical_insurance_policy_number || !!viewingProfile.medical_insurance_hotline);
+                    
+                    const hasVehicle = viewingProfile.visible_fields?.vehicle_insurance === true && 
+                      (!!viewingProfile.vehicle_insurance_provider || !!viewingProfile.vehicle_insurance_policy_number || !!viewingProfile.vehicle_insurance_hotline);
+
+                    if (!hasMedical && !hasVehicle) {
+                      return null;
+                    }
+
+                    return (
+                      <div className="bg-slate-900/90 border border-slate-700/60 rounded-[2.5rem] p-6 sm:p-8 space-y-5 shadow-2xl backdrop-blur-md text-white">
+                        <div className="space-y-1">
+                          <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
+                            <Shield size={18} className="text-slate-400" />
+                            <span>{t.publicInsuranceTitle}</span>
+                          </h3>
+                          <p className="text-xs text-slate-400">
+                            {t.publicInsuranceCaption}
+                          </p>
+                        </div>
+
+                        <div className="space-y-4">
+                          {/* Medical Insurance Subsection */}
+                          {hasMedical && (
+                            <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+                              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
+                                {t.medicalInsuranceHeading}
+                              </span>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {viewingProfile.medical_insurance_provider && (
+                                  <div>
+                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                      {t.medicalInsuranceProviderLabel}
+                                    </span>
+                                    <p className="text-sm font-bold text-white pt-0.5">
+                                      {viewingProfile.medical_insurance_provider}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {viewingProfile.medical_insurance_policy_number && (
+                                  <div>
+                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                      {t.medicalInsurancePolicyLabel}
+                                    </span>
+                                    <p className="text-sm font-mono font-bold text-slate-200 pt-0.5">
+                                      {viewingProfile.medical_insurance_policy_number}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+
+                              {viewingProfile.medical_insurance_hotline && (
+                                <div className="pt-1">
+                                  <a
+                                    href={`tel:${viewingProfile.medical_insurance_hotline.replace(/[^\d+]/g, '')}`}
+                                    className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600/50 py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-white font-bold text-xs shadow-md transition hover:scale-[1.01]"
+                                  >
+                                    <PhoneCall size={14} className="text-emerald-400" />
+                                    <span>{t.callMedicalHotlineBtn}</span>
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Vehicle Insurance Subsection */}
+                          {hasVehicle && (
+                            <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+                              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
+                                {t.vehicleInsuranceHeading}
+                              </span>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {viewingProfile.vehicle_insurance_provider && (
+                                  <div>
+                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                      {t.vehicleInsuranceProviderLabel}
+                                    </span>
+                                    <p className="text-sm font-bold text-white pt-0.5">
+                                      {viewingProfile.vehicle_insurance_provider}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {viewingProfile.vehicle_insurance_policy_number && (
+                                  <div>
+                                    <span className="text-[10px] text-slate-400 font-mono block">
+                                      {t.vehicleInsurancePolicyLabel}
+                                    </span>
+                                    <p className="text-sm font-mono font-bold text-slate-200 pt-0.5">
+                                      {viewingProfile.vehicle_insurance_policy_number}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+
+                              {viewingProfile.vehicle_insurance_hotline && (
+                                <div className="pt-1">
+                                  <a
+                                    href={`tel:${viewingProfile.vehicle_insurance_hotline.replace(/[^\d+]/g, '')}`}
+                                    className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600/50 py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-white font-bold text-xs shadow-md transition hover:scale-[1.01]"
+                                  >
+                                    <PhoneCall size={14} className="text-amber-400" />
+                                    <span>{t.callVehicleHotlineBtn}</span>
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
                   {viewingProfile.visible_fields?.contacts !== false && (

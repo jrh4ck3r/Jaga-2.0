@@ -171,7 +171,9 @@ api.get('/profile/:id', async (req, res) => {
         conditions: true,
         medications: true,
         organ_donor: true,
-        contacts: true
+        contacts: true,
+        medical_insurance: false,
+        vehicle_insurance: false
       };
 
       // 3. Fetch Emergency Contacts (only if contacts visibility is enabled)
@@ -213,6 +215,18 @@ api.get('/profile/:id', async (req, res) => {
       }
       if (visibleFields.organ_donor !== false) {
         filteredProfile.organ_donor = profile.organ_donor;
+      }
+
+      // Feature 6: Server-side exclusion for optional insurance fields
+      if (visibleFields.medical_insurance === true) {
+        filteredProfile.medical_insurance_provider = profile.medical_insurance_provider || null;
+        filteredProfile.medical_insurance_policy_number = profile.medical_insurance_policy_number || null;
+        filteredProfile.medical_insurance_hotline = profile.medical_insurance_hotline || null;
+      }
+      if (visibleFields.vehicle_insurance === true) {
+        filteredProfile.vehicle_insurance_provider = profile.vehicle_insurance_provider || null;
+        filteredProfile.vehicle_insurance_policy_number = profile.vehicle_insurance_policy_number || null;
+        filteredProfile.vehicle_insurance_hotline = profile.vehicle_insurance_hotline || null;
       }
 
       return res.json({
@@ -364,19 +378,38 @@ api.post('/activate-sticker', async (req, res) => {
         });
       }
 
-      // 5. Retrieve or ensure profile exists for the user
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .single();
+      // 5. Resolve target profile: validate provided profileId belongs to user and is not deleted
+      let targetProfileId = profileId;
+      if (targetProfileId) {
+        const { data: chosenProf } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('id', targetProfileId)
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .maybeSingle();
+        targetProfileId = chosenProf?.id;
+      }
 
-      let targetProfileId = profile?.id;
+      if (!targetProfileId) {
+        const { data: defaultProf } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        targetProfileId = defaultProf?.id;
+      }
+
       if (!targetProfileId) {
         const newProfId = crypto.randomUUID();
         await supabase.from('profiles').insert([{
           id: newProfId,
           user_id: userId,
+          profile_label: 'Me',
           blood_type: 'Unknown',
           language_preference: 'bm'
         }]);
@@ -690,6 +723,12 @@ api.put('/profile/:id', async (req, res) => {
       if (profile.is_hidden !== undefined) updatePayload.is_hidden = !!profile.is_hidden;
       if (profile.visible_fields !== undefined) updatePayload.visible_fields = profile.visible_fields;
       if (profile.profile_label !== undefined) updatePayload.profile_label = profile.profile_label;
+      if (profile.medical_insurance_provider !== undefined) updatePayload.medical_insurance_provider = profile.medical_insurance_provider;
+      if (profile.medical_insurance_policy_number !== undefined) updatePayload.medical_insurance_policy_number = profile.medical_insurance_policy_number;
+      if (profile.medical_insurance_hotline !== undefined) updatePayload.medical_insurance_hotline = profile.medical_insurance_hotline;
+      if (profile.vehicle_insurance_provider !== undefined) updatePayload.vehicle_insurance_provider = profile.vehicle_insurance_provider;
+      if (profile.vehicle_insurance_policy_number !== undefined) updatePayload.vehicle_insurance_policy_number = profile.vehicle_insurance_policy_number;
+      if (profile.vehicle_insurance_hotline !== undefined) updatePayload.vehicle_insurance_hotline = profile.vehicle_insurance_hotline;
 
       const { error: profileError } = await supabase
         .from('profiles')
@@ -804,7 +843,9 @@ api.post('/profiles/add-family', async (req, res) => {
             conditions: true,
             medications: true,
             organ_donor: true,
-            contacts: true
+            contacts: true,
+            medical_insurance: false,
+            vehicle_insurance: false
           }
         }])
         .select('*')
@@ -1938,11 +1979,14 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
   if (supabase) {
     try {
       const uppercaseId = identifier.toUpperCase();
-      const { data: sticker } = await supabase
-        .from('stickers')
-        .select('*')
-        .or(`id.eq.${identifier},pin.eq.${uppercaseId}`)
-        .single();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
+      let query = supabase.from('stickers').select('*');
+      if (isUuid) {
+        query = query.or(`id.eq.${identifier},pin.eq.${uppercaseId}`);
+      } else {
+        query = query.eq('pin', uppercaseId);
+      }
+      const { data: sticker } = await query.maybeSingle();
 
       if (sticker) {
         // Feature 1: Clear owner-deactivated message for disabled stickers

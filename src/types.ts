@@ -27,6 +27,8 @@ export interface VisibleFieldsConfig {
   medications: boolean;
   organ_donor: boolean;
   contacts: boolean;
+  medical_insurance?: boolean;
+  vehicle_insurance?: boolean;
 }
 
 export interface Profile {
@@ -40,6 +42,12 @@ export interface Profile {
   language_preference: 'bm' | 'en';
   organ_donor: boolean;
   doctor_contact?: string;
+  medical_insurance_provider?: string | null;
+  medical_insurance_policy_number?: string | null;
+  medical_insurance_hotline?: string | null;
+  vehicle_insurance_provider?: string | null;
+  vehicle_insurance_policy_number?: string | null;
+  vehicle_insurance_hotline?: string | null;
   is_active?: boolean;
   is_hidden?: boolean;
   visible_fields?: VisibleFieldsConfig;
