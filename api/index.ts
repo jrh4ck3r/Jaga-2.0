@@ -158,11 +158,24 @@ api.get('/profile/:id', async (req, res) => {
       }
 
       // 2. Fetch Owner Info
-      const { data: user } = await supabase
-        .from('users')
-        .select('id, full_name, phone, email, created_at')
-        .eq('id', profile.user_id)
-        .single();
+      let user = null;
+      if (profile.user_id) {
+        const { data: userData } = await supabase
+          .from('users')
+          .select('id, full_name, phone, email, created_at')
+          .eq('id', profile.user_id)
+          .maybeSingle();
+        user = userData || null;
+      }
+      if (!user && profile.full_name) {
+        user = {
+          id: profile.id,
+          full_name: profile.full_name,
+          phone: '',
+          email: '',
+          created_at: profile.created_at
+        };
+      }
 
       // Feature 2: Granular Field-Level Visibility (server-side exclusion)
       const visibleFields = profile.visible_fields || {
@@ -191,6 +204,7 @@ api.get('/profile/:id', async (req, res) => {
       const filteredProfile: any = {
         id: profile.id,
         user_id: profile.user_id,
+        full_name: profile.full_name || user?.full_name || profile.profile_label || 'Me',
         profile_label: profile.profile_label || 'Me',
         language_preference: profile.language_preference || 'bm',
         doctor_contact: profile.doctor_contact || '',
@@ -227,6 +241,27 @@ api.get('/profile/:id', async (req, res) => {
         filteredProfile.vehicle_insurance_provider = profile.vehicle_insurance_provider || null;
         filteredProfile.vehicle_insurance_policy_number = profile.vehicle_insurance_policy_number || null;
         filteredProfile.vehicle_insurance_hotline = profile.vehicle_insurance_hotline || null;
+      }
+
+      // Feature 4 (B2B): Site Safety Officer and Organization Details
+      if (profile.organization_id) {
+        filteredProfile.organization_id = profile.organization_id;
+        filteredProfile.site_location = profile.site_location || null;
+        filteredProfile.equipment_operated = profile.equipment_operated || null;
+        filteredProfile.vehicle_type = profile.vehicle_type || null;
+        filteredProfile.vehicle_plate = profile.vehicle_plate || null;
+        filteredProfile.safety_officer_name = profile.safety_officer_name || null;
+        filteredProfile.safety_officer_phone = profile.safety_officer_phone || null;
+
+        const { data: orgData } = await supabase
+          .from('organizations')
+          .select('name, category')
+          .eq('id', profile.organization_id)
+          .maybeSingle();
+        if (orgData) {
+          filteredProfile.organization_name = orgData.name;
+          filteredProfile.organization_category = orgData.category;
+        }
       }
 
       return res.json({
@@ -1969,6 +2004,504 @@ api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) =
   }
 
   return res.json({ success: true, message: 'Admin status updated (Demo Mode)' });
+});
+
+// ============================================================================
+// B2B ORGANIZATIONS, FIELD COLLECTIONS, & QUOTATIONS (INTERNAL USE ONLY)
+// ============================================================================
+
+// 1. Get info for worksite field collection tool
+api.get('/organizations/:id/field-info', async (req, res) => {
+  const orgId = req.params.id;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: org, error } = await supabase
+    .from('organizations')
+    .select('id, name, category, status')
+    .eq('id', orgId)
+    .maybeSingle();
+
+  if (error || !org) {
+    return res.status(404).json({ success: false, error: 'Organization not found' });
+  }
+
+  return res.json({ success: true, organization: org });
+});
+
+// 2. Submit worker from worksite field collection tool
+api.post('/field-collections', async (req, res) => {
+  const {
+    organization_id,
+    collected_by,
+    full_name,
+    blood_type,
+    allergies,
+    conditions,
+    medications,
+    emergency_contact_name,
+    emergency_contact_phone,
+    emergency_contact_relationship,
+    safety_officer_name,
+    safety_officer_phone,
+    site_location,
+    equipment_operated,
+    vehicle_type,
+    vehicle_plate,
+    consent_confirmed
+  } = req.body;
+
+  if (!organization_id || !collected_by || !full_name) {
+    return res.status(400).json({ success: false, error: 'Sila lengkapkan maklumat wajib / Required fields missing' });
+  }
+
+  if (!consent_confirmed) {
+    return res.status(400).json({ success: false, error: 'Persetujuan lisan pekerja diperlukan / Verbal consent required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data, error } = await supabase
+    .from('field_collections')
+    .insert([{
+      organization_id,
+      collected_by: collected_by.trim(),
+      full_name: full_name.trim(),
+      blood_type: blood_type || 'Unknown',
+      allergies: allergies ? allergies.trim() : '',
+      conditions: conditions ? conditions.trim() : '',
+      medications: medications ? medications.trim() : '',
+      emergency_contact_name: emergency_contact_name ? emergency_contact_name.trim() : '',
+      emergency_contact_phone: emergency_contact_phone ? emergency_contact_phone.trim() : '',
+      emergency_contact_relationship: emergency_contact_relationship ? emergency_contact_relationship.trim() : '',
+      safety_officer_name: safety_officer_name ? safety_officer_name.trim() : null,
+      safety_officer_phone: safety_officer_phone ? safety_officer_phone.trim() : null,
+      site_location: site_location ? site_location.trim() : null,
+      equipment_operated: equipment_operated ? equipment_operated.trim() : null,
+      vehicle_type: vehicle_type ? vehicle_type.trim() : null,
+      vehicle_plate: vehicle_plate ? vehicle_plate.trim() : null,
+      consent_confirmed: true,
+      review_status: 'pending'
+    }])
+    .select('*')
+    .single();
+
+  if (error) {
+    console.error('Error inserting field collection:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, record: data });
+});
+
+// 3. List all organizations with active worker count
+api.get('/admin/organizations', verifyAdminServer, async (req, res) => {
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: orgs, error } = await supabase
+    .from('organizations')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  // Count active profiles per organization
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('organization_id')
+    .not('organization_id', 'is', null)
+    .is('deleted_at', null);
+
+  const counts: Record<string, number> = {};
+  (profiles || []).forEach((p: any) => {
+    if (p.organization_id) {
+      counts[p.organization_id] = (counts[p.organization_id] || 0) + 1;
+    }
+  });
+
+  const enriched = (orgs || []).map((o: any) => ({
+    ...o,
+    worker_count: counts[o.id] || 0
+  }));
+
+  return res.json({ success: true, organizations: enriched });
+});
+
+// 4. Create new organization
+api.post('/admin/organizations', verifyAdminServer, async (req, res) => {
+  const {
+    name,
+    category,
+    contact_person,
+    contact_email,
+    contact_phone,
+    billing_rate_per_worker = 3.99,
+    sticker_unit_price = 5.00,
+    status = 'active'
+  } = req.body;
+
+  if (!name || !category) {
+    return res.status(400).json({ success: false, error: 'Name and category are required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data, error } = await supabase
+    .from('organizations')
+    .insert([{
+      name: name.trim(),
+      category,
+      contact_person: contact_person ? contact_person.trim() : null,
+      contact_email: contact_email ? contact_email.trim() : null,
+      contact_phone: contact_phone ? contact_phone.trim() : null,
+      billing_rate_per_worker: Number(billing_rate_per_worker) || 3.99,
+      sticker_unit_price: Number(sticker_unit_price) || 5.00,
+      status
+    }])
+    .select('*')
+    .single();
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, organization: data });
+});
+
+// 5. Get organization details with worker count
+api.get('/admin/organizations/:id', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: org, error } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('id', orgId)
+    .single();
+
+  if (error || !org) {
+    return res.status(404).json({ success: false, error: 'Organization not found' });
+  }
+
+  const { count } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true })
+    .eq('organization_id', orgId)
+    .is('deleted_at', null);
+
+  return res.json({
+    success: true,
+    organization: { ...org, worker_count: count || 0 }
+  });
+});
+
+// 6. Review queue: fetch field collections for an org
+api.get('/admin/organizations/:id/review', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const statusFilter = req.query.status as string;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  let query = supabase
+    .from('field_collections')
+    .select('*')
+    .eq('organization_id', orgId);
+
+  if (statusFilter) {
+    query = query.eq('review_status', statusFilter);
+  }
+
+  const { data, error } = await query.order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, records: data || [] });
+});
+
+// 7. Approve field collection entry
+api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, res) => {
+  const recordId = req.params.id;
+  const editedData = req.body?.editedData || {};
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  // Fetch record
+  const { data: record, error: fetchErr } = await supabase
+    .from('field_collections')
+    .select('*')
+    .eq('id', recordId)
+    .single();
+
+  if (fetchErr || !record) {
+    return res.status(404).json({ success: false, error: 'Record not found' });
+  }
+
+  if (record.review_status !== 'pending') {
+    return res.status(400).json({ success: false, error: `Record already ${record.review_status}` });
+  }
+
+  // Merge any edits from reviewer
+  const finalFullName = (editedData.full_name || record.full_name).trim();
+  const finalBloodType = editedData.blood_type || record.blood_type || 'Unknown';
+  const finalAllergies = editedData.allergies !== undefined ? editedData.allergies : (record.allergies || '');
+  const finalConditions = editedData.conditions !== undefined ? editedData.conditions : (record.conditions || '');
+  const finalMedications = editedData.medications !== undefined ? editedData.medications : (record.medications || '');
+  const finalContactName = editedData.emergency_contact_name !== undefined ? editedData.emergency_contact_name : (record.emergency_contact_name || '');
+  const finalContactPhone = editedData.emergency_contact_phone !== undefined ? editedData.emergency_contact_phone : (record.emergency_contact_phone || '');
+  const finalContactRel = editedData.emergency_contact_relationship !== undefined ? editedData.emergency_contact_relationship : (record.emergency_contact_relationship || '');
+  const finalSafetyName = editedData.safety_officer_name !== undefined ? editedData.safety_officer_name : record.safety_officer_name;
+  const finalSafetyPhone = editedData.safety_officer_phone !== undefined ? editedData.safety_officer_phone : record.safety_officer_phone;
+  const finalSiteLoc = editedData.site_location !== undefined ? editedData.site_location : record.site_location;
+  const finalEquip = editedData.equipment_operated !== undefined ? editedData.equipment_operated : record.equipment_operated;
+  const finalVehType = editedData.vehicle_type !== undefined ? editedData.vehicle_type : record.vehicle_type;
+  const finalVehPlate = editedData.vehicle_plate !== undefined ? editedData.vehicle_plate : record.vehicle_plate;
+
+  // 1. Create live profile
+  const profileId = crypto.randomUUID();
+  const { data: newProfile, error: profErr } = await supabase
+    .from('profiles')
+    .insert([{
+      id: profileId,
+      user_id: null,
+      full_name: finalFullName,
+      profile_label: finalFullName,
+      organization_id: record.organization_id,
+      blood_type: finalBloodType,
+      allergies: finalAllergies,
+      conditions: finalConditions,
+      medications: finalMedications,
+      site_location: finalSiteLoc,
+      equipment_operated: finalEquip,
+      vehicle_type: finalVehType,
+      vehicle_plate: finalVehPlate,
+      safety_officer_name: finalSafetyName,
+      safety_officer_phone: finalSafetyPhone,
+      consent_recorded_by: record.collected_by,
+      consent_recorded_at: new Date().toISOString(),
+      consent_method: 'verbal_witnessed',
+      is_active: true,
+      is_hidden: false,
+      visible_fields: {
+        blood_type: true,
+        allergies: true,
+        conditions: true,
+        medications: true,
+        organ_donor: false,
+        contacts: true,
+        medical_insurance: false,
+        vehicle_insurance: false
+      }
+    }])
+    .select('*')
+    .single();
+
+  if (profErr || !newProfile) {
+    console.error('Failed to create worker profile:', profErr);
+    return res.status(500).json({ success: false, error: profErr?.message || 'Failed to create profile' });
+  }
+
+  // 2. Insert emergency contact if provided
+  if (finalContactName && finalContactPhone) {
+    await supabase.from('emergency_contacts').insert([{
+      profile_id: profileId,
+      name: finalContactName,
+      phone: finalContactPhone,
+      relationship: finalContactRel || 'Contact',
+      priority_order: 1
+    }]);
+  }
+
+  // 3. Generate activated sticker PIN
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let pin = '';
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let rand = '';
+    for (let i = 0; i < 4; i++) {
+      rand += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const candidatePin = `JGA-${rand}`;
+    const { data: existing } = await supabase
+      .from('stickers')
+      .select('id')
+      .eq('pin', candidatePin)
+      .maybeSingle();
+    if (!existing) {
+      pin = candidatePin;
+      break;
+    }
+  }
+
+  if (!pin) {
+    pin = `JGA-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+  }
+
+  const { data: newSticker, error: stickerErr } = await supabase
+    .from('stickers')
+    .insert([{
+      pin,
+      status: 'activated',
+      profile_id: profileId,
+      organization_id: record.organization_id,
+      activated_at: new Date().toISOString()
+    }])
+    .select('*')
+    .single();
+
+  if (stickerErr) {
+    console.error('Failed to create sticker for worker:', stickerErr);
+    return res.status(500).json({ success: false, error: stickerErr.message });
+  }
+
+  // 4. Update field_collections record to approved
+  await supabase
+    .from('field_collections')
+    .update({ review_status: 'approved' })
+    .eq('id', recordId);
+
+  return res.json({
+    success: true,
+    profileId,
+    stickerId: newSticker.id,
+    pin,
+    stickerUrl: `/s/${pin}`
+  });
+});
+
+// 8. Reject field collection entry
+api.post('/admin/field-collections/:id/reject', verifyAdminServer, async (req, res) => {
+  const recordId = req.params.id;
+  const { reason = '' } = req.body;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: updatedRecord, error } = await supabase
+    .from('field_collections')
+    .update({
+      review_status: 'rejected',
+      rejection_reason: reason.trim() || null
+    })
+    .eq('id', recordId)
+    .select('*')
+    .single();
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, message: 'Record rejected', record: updatedRecord });
+});
+
+// 9. Generate quotation for organization
+api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const { notes = '', customWorkerCount, worker_count, sticker_cost, monthly_service_cost, total_amount } = req.body;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: org, error: orgErr } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('id', orgId)
+    .single();
+
+  if (orgErr || !org) {
+    return res.status(404).json({ success: false, error: 'Organization not found' });
+  }
+
+  // Count active workers
+  let countToUse = 0;
+  if (worker_count !== undefined && worker_count !== null) {
+    countToUse = Number(worker_count);
+  } else if (customWorkerCount !== undefined && customWorkerCount !== null) {
+    countToUse = Number(customWorkerCount);
+  } else {
+    const { count } = await supabase
+      .from('profiles')
+      .select('*', { count: 'exact', head: true })
+      .eq('organization_id', orgId)
+      .is('deleted_at', null);
+    countToUse = count || 0;
+  }
+
+  const stickerUnitPrice = Number(org.sticker_unit_price || 5.00);
+  const billingRatePerWorker = Number(org.billing_rate_per_worker || 3.99);
+
+  const calculatedStickerCost = sticker_cost !== undefined ? Number(sticker_cost) : Number((countToUse * stickerUnitPrice).toFixed(2));
+  const calculatedMonthlyCost = monthly_service_cost !== undefined ? Number(monthly_service_cost) : Number((countToUse * billingRatePerWorker).toFixed(2));
+  const calculatedTotal = total_amount !== undefined ? Number(total_amount) : Number((calculatedStickerCost + calculatedMonthlyCost).toFixed(2));
+
+  const { data: quotation, error: qErr } = await supabase
+    .from('quotations')
+    .insert([{
+      organization_id: orgId,
+      worker_count: countToUse,
+      sticker_cost: calculatedStickerCost,
+      monthly_service_cost: calculatedMonthlyCost,
+      total_amount: calculatedTotal,
+      status: 'pending',
+      notes: notes ? notes.trim() : null
+    }])
+    .select('*')
+    .single();
+
+  if (qErr) {
+    return res.status(500).json({ success: false, error: qErr.message });
+  }
+
+  return res.json({ success: true, quotation });
+});
+
+// 10. List quotations for an organization
+api.get('/admin/organizations/:id/quotations', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data, error } = await supabase
+    .from('quotations')
+    .select('*, organizations(name, category)')
+    .eq('organization_id', orgId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, quotations: data || [] });
+});
+
+// 11. Update quotation status
+api.put('/admin/quotations/:id/status', verifyAdminServer, async (req, res) => {
+  const quotationId = req.params.id;
+  const { status } = req.body;
+
+  if (!['pending', 'sent', 'paid', 'overdue', 'cancelled'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'Invalid quotation status' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data, error } = await supabase
+    .from('quotations')
+    .update({ status })
+    .eq('id', quotationId)
+    .select('*')
+    .single();
+
+  if (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+
+  return res.json({ success: true, quotation: data });
 });
 
 // QR Code Resolver (/s/:identifier)

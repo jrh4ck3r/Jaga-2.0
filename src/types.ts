@@ -48,6 +48,18 @@ export interface Profile {
   vehicle_insurance_provider?: string | null;
   vehicle_insurance_policy_number?: string | null;
   vehicle_insurance_hotline?: string | null;
+  full_name?: string | null;
+  organization_id?: string | null;
+  org_medical_visible?: boolean;
+  site_location?: string | null;
+  equipment_operated?: string | null;
+  vehicle_type?: string | null;
+  vehicle_plate?: string | null;
+  safety_officer_name?: string | null;
+  safety_officer_phone?: string | null;
+  consent_recorded_by?: string | null;
+  consent_recorded_at?: string | null;
+  consent_method?: string | null;
   is_active?: boolean;
   is_hidden?: boolean;
   visible_fields?: VisibleFieldsConfig;
@@ -84,6 +96,7 @@ export interface Sticker {
   status: 'unclaimed' | 'activated' | 'disabled';
   profile_id?: string;
   order_id?: string;
+  organization_id?: string | null;
   activated_at?: string;
   created_at?: string;
 }
@@ -132,4 +145,61 @@ export interface LocalStorageState {
   scans: Scan[];
   consents?: Record<string, UserConsentRecord[]>;
   currentUser: User | null;
+}
+
+export type OrgCategory = 'construction_heavy_machinery' | 'fleet_gig_logistics' | 'other';
+export type OrgStatus = 'active' | 'suspended' | 'ended';
+export type QuotationStatus = 'pending' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface Organization {
+  id: string;
+  name: string;
+  category: OrgCategory;
+  contact_person?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  billing_rate_per_worker: number;
+  sticker_unit_price: number;
+  status: OrgStatus;
+  created_at: string;
+  worker_count?: number;
+}
+
+export interface Quotation {
+  id: string;
+  organization_id: string;
+  worker_count: number;
+  sticker_cost: number;
+  monthly_service_cost: number;
+  total_amount: number;
+  status: QuotationStatus;
+  notes?: string | null;
+  created_at: string;
+  organizations?: { name: string; category: OrgCategory };
+}
+
+export interface FieldCollectionRecord {
+  id: string;
+  organization_id: string;
+  collected_by: string;
+  full_name: string;
+  blood_type?: string | null;
+  allergies?: string | null;
+  conditions?: string | null;
+  medications?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  emergency_contact_relationship?: string | null;
+  safety_officer_name?: string | null;
+  safety_officer_phone?: string | null;
+  site_location?: string | null;
+  equipment_operated?: string | null;
+  vehicle_type?: string | null;
+  vehicle_plate?: string | null;
+  consent_confirmed: boolean;
+  review_status: ReviewStatus;
+  rejection_reason?: string | null;
+  created_at: string;
+  organizations?: { name: string; category: OrgCategory };
 }

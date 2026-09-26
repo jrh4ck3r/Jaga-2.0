@@ -52,15 +52,22 @@ import {
   ShieldCheck,
   XCircle,
   AlertCircle,
-  Trash2
+  Trash2,
+  Building2,
+  HardHat,
+  Truck,
+  Briefcase
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
 import { getT, Language } from './lib/translations';
-import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats } from './types';
+import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
 import CodeSlots from './components/CodeSlots';
 import Hyperspeed from './components/Hyperspeed';
+import { FieldCollectPage } from './components/FieldCollectPage';
+import { AdminOrganizationsView } from './components/AdminOrganizationsView';
+import { AdminReviewQueueView } from './components/AdminReviewQueueView';
 
 const HYPERSPEED_OPTIONS = {
   distortion: 'xyDistortion',
@@ -105,8 +112,14 @@ export default function App() {
   });
   const [page, setPage] = useState<
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' |
-    'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions'
+    'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
+    'admin-organizations' | 'admin-review' | 'field-collect'
   >('home');
+
+  // B2B Organizations & Worksite Field Collection States
+  const [adminOrganizations, setAdminOrganizations] = useState<Organization[]>([]);
+  const [fieldCollectOrgId, setFieldCollectOrgId] = useState<string>('');
+  const [adminReviewOrgId, setAdminReviewOrgId] = useState<string>('');
   
   // Auth state
   const [user, setUser] = useState<User | null>(null);
@@ -303,6 +316,11 @@ export default function App() {
           window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch}`);
         }
         await loadPublicProfile(profileId);
+      } else if (window.location.pathname.startsWith('/field-collect')) {
+        const parts = window.location.pathname.split('/');
+        const orgId = parts[2] || '';
+        setFieldCollectOrgId(orgId);
+        setPage('field-collect');
       } else if (window.location.pathname.includes('/privacy')) {
         setPage('privacy');
       } else if (window.location.pathname.includes('/activate') || pinParam) {
@@ -322,7 +340,18 @@ export default function App() {
             else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
             else if (window.location.pathname.includes('/admin/orders')) setPage('admin-orders');
             else if (window.location.pathname.includes('/admin/subscriptions')) setPage('admin-subscriptions');
-            else setPage('admin-dashboard');
+            else if (window.location.pathname.includes('/admin/organizations')) {
+              if (window.location.pathname.includes('/review')) {
+                const parts = window.location.pathname.split('/');
+                const orgIdx = parts.indexOf('organizations');
+                const revOrgId = parts[orgIdx + 1] || '';
+                setAdminReviewOrgId(revOrgId);
+                setPage('admin-review');
+              } else {
+                setPage('admin-organizations');
+                await loadAdminOrganizations(currentUser.id);
+              }
+            } else setPage('admin-dashboard');
 
             await loadAdminOverview(currentUser.id);
           } else {
@@ -342,7 +371,22 @@ export default function App() {
     };
 
     const handlePopState = () => {
-      if (window.location.pathname.includes('/privacy')) {
+      if (window.location.pathname.startsWith('/field-collect')) {
+        const parts = window.location.pathname.split('/');
+        const orgId = parts[2] || '';
+        setFieldCollectOrgId(orgId);
+        setPage('field-collect');
+      } else if (window.location.pathname.includes('/admin/organizations')) {
+        if (window.location.pathname.includes('/review')) {
+          const parts = window.location.pathname.split('/');
+          const orgIdx = parts.indexOf('organizations');
+          const revOrgId = parts[orgIdx + 1] || '';
+          setAdminReviewOrgId(revOrgId);
+          setPage('admin-review');
+        } else {
+          setPage('admin-organizations');
+        }
+      } else if (window.location.pathname.includes('/privacy')) {
         setPage('privacy');
       } else if (window.location.pathname.includes('/shop')) {
         setPage('shop');
@@ -569,6 +613,26 @@ export default function App() {
       }
     } catch (err) {
       console.error('Admin subscriptions load error:', err);
+    } finally {
+      setIsAdminLoading(false);
+    }
+  };
+
+  const loadAdminOrganizations = async (overrideUserId?: string) => {
+    const uid = overrideUserId || user?.id;
+    if (!uid) return;
+    setIsAdminLoading(true);
+    try {
+      const res = await fetch('/api/admin/organizations', {
+        headers: { 'x-user-id': uid },
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminOrganizations(data.organizations || []);
+      }
+    } catch (err) {
+      console.error('Admin organizations load error:', err);
     } finally {
       setIsAdminLoading(false);
     }
@@ -1507,7 +1571,7 @@ export default function App() {
     <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-[#070A12] text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
       
       {/* 1. Background Hyperspeed WebGL Effect */}
-      {page !== 'emergency' && (
+      {page !== 'emergency' && page !== 'field-collect' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
           <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
           <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/80 via-[#070A12]/50 to-[#070A12]/90 pointer-events-none"></div>
@@ -1538,7 +1602,7 @@ export default function App() {
       <div className="relative z-10 flex-1 flex flex-col min-h-screen">
         
         {/* Floating Top Nav Bar */}
-        {page !== 'emergency' && (
+        {page !== 'emergency' && page !== 'field-collect' && (
           <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
             <div className="max-w-7xl mx-auto liquid-glass rounded-full px-6 h-16 flex items-center justify-between shadow-2xl border border-white/15">
               
@@ -2137,6 +2201,7 @@ export default function App() {
                         else if (page === 'admin-stickers') await loadAdminStickers();
                         else if (page === 'admin-orders') await loadAdminOrders();
                         else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
+                        else if (page === 'admin-organizations' || page === 'admin-review') await loadAdminOrganizations();
                       }
                     }}
                     disabled={isAdminLoading}
@@ -2179,6 +2244,16 @@ export default function App() {
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-subscriptions' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
                   <CreditCard size={16} /> {t.tabSubs}
+                </button>
+                <button 
+                  onClick={async () => { 
+                    setPage('admin-organizations'); 
+                    window.history.pushState({}, '', '/admin/organizations');
+                    if (user) await loadAdminOrganizations(user.id); 
+                  }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-organizations' || page === 'admin-review' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Building2 size={16} /> {t.tabOrganizations}
                 </button>
               </div>
 
@@ -2695,6 +2770,36 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+              )}
+
+              {/* ADMIN PAGE 6: ORGANIZATIONS & B2B (FEATURE 3) */}
+              {page === 'admin-organizations' && (
+                <AdminOrganizationsView
+                  organizations={adminOrganizations}
+                  lang={lang}
+                  userId={user?.id || ''}
+                  onRefresh={loadAdminOrganizations}
+                  onNavigateToReview={(orgId) => {
+                    setAdminReviewOrgId(orgId);
+                    window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
+                    setPage('admin-review');
+                  }}
+                  showToast={showToast}
+                />
+              )}
+
+              {/* ADMIN PAGE 7: REVIEW QUEUE (FEATURE 2) */}
+              {page === 'admin-review' && adminReviewOrgId && (
+                <AdminReviewQueueView
+                  organizationId={adminReviewOrgId}
+                  lang={lang}
+                  userId={user?.id || ''}
+                  onBackToOrgs={() => {
+                    window.history.pushState({}, '', '/admin/organizations');
+                    setPage('admin-organizations');
+                  }}
+                  showToast={showToast}
+                />
               )}
 
             </div>
@@ -5385,6 +5490,53 @@ export default function App() {
                     </div>
                   )}
 
+                  {/* FEATURE 4: SITE SAFETY OFFICER CONTACT (B2B ONLY - TAP-TO-CALL ONLY, NO RAW PHONE TEXT) */}
+                  {viewingProfile.organization_id && (viewingProfile.safety_officer_name || viewingProfile.safety_officer_phone) && (
+                    <div className="space-y-4 pt-4 border-t border-slate-100">
+                      <div className="text-center space-y-1">
+                        <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block">
+                          {t.siteSafetyOfficerContactTitle}
+                        </span>
+                        {viewingProfile.site_location && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                            <MapPin size={12} className="text-[#FF2A2A]" />
+                            <span>{viewingProfile.site_location}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {viewingProfile.safety_officer_phone ? (
+                        <a
+                          href={`tel:${viewingProfile.safety_officer_phone.replace(/[^\d+]/g, '')}`}
+                          aria-label={`${t.callSafetyOfficerBtn} ${viewingProfile.safety_officer_name || ''}`}
+                          className="w-full bg-slate-900 hover:bg-slate-800 border-2 border-slate-700 py-5 px-6 rounded-3xl flex items-center justify-between text-white shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
+                        >
+                          <div className="space-y-1 text-left">
+                            <span className="text-[10px] font-mono font-bold text-amber-400 uppercase">
+                              {lang === 'bm' ? 'PEGAWAI KESELAMATAN (SHO / SSS)' : 'SAFETY OFFICER (SHO / SSS)'}
+                            </span>
+                            <h4 className="text-lg font-black tracking-tight text-white">
+                              {viewingProfile.safety_officer_name || (lang === 'bm' ? 'Pegawai Keselamatan Tapak' : 'Site Safety Officer')}
+                            </h4>
+                            <p className="text-xs font-bold text-slate-400">
+                              {lang === 'bm' ? 'Hubungan Kecemasan Tapak / Syarikat' : 'Site / Company Safety Dispatch'}
+                            </p>
+                          </div>
+
+                          <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                            <PhoneCall size={18} className="animate-pulse" />
+                            <span>{t.callSafetyOfficerBtn}</span>
+                          </div>
+                        </a>
+                      ) : (
+                        <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200 text-center">
+                          <h4 className="text-base font-black text-slate-900">{viewingProfile.safety_officer_name}</h4>
+                          <p className="text-xs text-slate-500">{lang === 'bm' ? 'Pegawai Keselamatan Tapak' : 'Site Safety Officer'}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Instructions for First Responders */}
                   <div className="bg-white/80 backdrop-blur-md border border-slate-200 p-5 rounded-3xl space-y-2 text-slate-700 text-xs text-center font-sans">
                     <p className="font-bold text-slate-900 uppercase tracking-wider">{t.firstResponderHeading}</p>
@@ -5413,10 +5565,23 @@ export default function App() {
             />
           )}
 
+          {/* FIELD COLLECTION PAGE (/field-collect/:id) */}
+          {page === 'field-collect' && fieldCollectOrgId && (
+            <FieldCollectPage
+              organizationId={fieldCollectOrgId}
+              lang={lang}
+              onToggleLanguage={toggleLanguage}
+              onBackToHome={() => {
+                window.history.pushState({}, '', '/');
+                setPage('home');
+              }}
+            />
+          )}
+
         </main>
 
         {/* Global Footer */}
-        {page !== 'emergency' && (
+        {page !== 'emergency' && page !== 'field-collect' && (
           <footer className="liquid-glass border-t border-white/10 py-8 mt-16 text-center text-xs text-white/50 font-medium">
             <div className="max-w-7xl mx-auto px-4 space-y-3">
               <div className="flex items-center justify-center gap-2">
