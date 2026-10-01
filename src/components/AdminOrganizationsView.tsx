@@ -19,10 +19,16 @@ import {
   HardHat, 
   Truck, 
   Briefcase,
-  X
+  X,
+  QrCode,
+  Search,
+  Download
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { getT, Language } from '../lib/translations';
 import { Organization, Quotation, OrgCategory, QuotationStatus } from '../types';
+import { db } from '../lib/db';
+import { StickerQrModal, StickerQrData } from './StickerQrModal';
 
 interface AdminOrganizationsViewProps {
   organizations: Organization[];
@@ -72,6 +78,270 @@ export function AdminOrganizationsView({
   // Printable Quotation Modal
   const [printableQuotation, setPrintableQuotation] = useState<{ quotation: Quotation; org: Organization } | null>(null);
 
+  // Workers & QR Stickers Modal
+  const [workersOrg, setWorkersOrg] = useState<Organization | null>(null);
+  const [orgWorkers, setOrgWorkers] = useState<any[]>([]);
+  const [isLoadingWorkers, setIsLoadingWorkers] = useState<boolean>(false);
+  const [selectedWorkerSticker, setSelectedWorkerSticker] = useState<StickerQrData | null>(null);
+  const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
+
+  // Main view tab (Organizations vs Workers Roster)
+  const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers'>('organizations');
+  const [selectedRosterOrgId, setSelectedRosterOrgId] = useState<string>('');
+  const [rosterWorkers, setRosterWorkers] = useState<any[]>([]);
+  const [isLoadingRoster, setIsLoadingRoster] = useState<boolean>(false);
+  const [rosterSearch, setRosterSearch] = useState<string>('');
+  const [showPrintSheetModal, setShowPrintSheetModal] = useState<boolean>(false);
+  const [printQrCodeUrls, setPrintQrCodeUrls] = useState<Record<string, string>>({});
+  const [isGeneratingSheetQrs, setIsGeneratingSheetQrs] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!selectedRosterOrgId && organizations.length > 0) {
+      setSelectedRosterOrgId(organizations[0].id);
+    }
+  }, [organizations, selectedRosterOrgId]);
+
+  const loadRosterWorkers = async (orgId: string) => {
+    if (!orgId) return;
+    setIsLoadingRoster(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${orgId}/workers`, {
+        headers: { ...authHeaders },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setRosterWorkers(data.workers || []);
+      } else {
+        showToast(data.error || 'Failed to load workers roster', 'error');
+      }
+    } catch (err) {
+      console.error('Error loading workers roster:', err);
+      showToast('Network error loading workers', 'error');
+    } finally {
+      setIsLoadingRoster(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedRosterOrgId && activeMainTab === 'workers') {
+      loadRosterWorkers(selectedRosterOrgId);
+    }
+  }, [selectedRosterOrgId, activeMainTab]);
+
+  const handleOpenWorkersTab = (org: Organization) => {
+    setSelectedRosterOrgId(org.id);
+    setActiveMainTab('workers');
+  };
+
+  const handleOpenPrintSheetModal = async () => {
+    const activeWorkers = rosterWorkers.filter(w => w.sticker?.pin);
+    if (activeWorkers.length === 0) {
+      showToast(lang === 'bm' ? 'Tiada pelekat pekerja aktif dijumpai untuk dicetak' : 'No active worker stickers found to print', 'info');
+      return;
+    }
+
+    setIsGeneratingSheetQrs(true);
+    setShowPrintSheetModal(true);
+
+    try {
+      const urls: Record<string, string> = {};
+      for (const w of activeWorkers) {
+        const pin = w.sticker.pin;
+        const scanUrl = `${window.location.origin}/s/${pin}`;
+        urls[pin] = await QRCode.toDataURL(scanUrl, {
+          width: 320,
+          margin: 2,
+          color: {
+            dark: '#070A12',
+            light: '#ffffff'
+          }
+        });
+      }
+      setPrintQrCodeUrls(urls);
+    } catch (err) {
+      console.error('Error generating sheet QR codes:', err);
+      showToast('Failed to generate all QR codes for sheet', 'error');
+    } finally {
+      setIsGeneratingSheetQrs(false);
+    }
+  };
+
+  const handlePrintQrSheet = () => {
+    const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+    const activeWorkers = rosterWorkers.filter(w => w.sticker?.pin);
+    if (activeWorkers.length === 0) {
+      showToast(lang === 'bm' ? 'Tiada pelekat aktif untuk dicetak' : 'No active stickers to print', 'error');
+      return;
+    }
+
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+      showToast('Pop-up blocked. Please allow pop-ups to print.', 'error');
+      return;
+    }
+
+    const stickersHtml = activeWorkers.map(w => {
+      const pin = w.sticker.pin;
+      const scanUrl = `${window.location.origin}/s/${pin}`;
+      const qrData = printQrCodeUrls[pin] || '';
+      return `
+        <div class="sticker-card">
+          <div class="header">
+            <div class="worker-name">${w.full_name || 'Worker'}</div>
+            <div class="org-name">${selectedOrg?.name || 'JAGA B2B'}</div>
+          </div>
+          <div class="qr-wrapper">
+            <img src="${qrData}" alt="QR" />
+          </div>
+          <div class="pin">${pin}</div>
+          <div class="url">${scanUrl}</div>
+        </div>
+      `;
+    }).join('');
+
+    printWin.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>QR Sheet - ${selectedOrg?.name || 'Organization'}</title>
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 10mm;
+            }
+            * {
+              box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+            }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              color: #111;
+              background: #fff;
+              padding: 0;
+            }
+            .sheet-header {
+              text-align: center;
+              margin-bottom: 6mm;
+              padding-bottom: 3mm;
+              border-bottom: 2px solid #111;
+            }
+            .sheet-header h1 {
+              font-size: 16pt;
+              font-weight: 800;
+              text-transform: uppercase;
+              letter-spacing: 1px;
+            }
+            .sheet-header p {
+              font-size: 9pt;
+              color: #555;
+            }
+            .grid {
+              display: grid;
+              grid-template-columns: repeat(3, 1fr);
+              gap: 4mm;
+            }
+            .sticker-card {
+              border: 1px dashed #777;
+              border-radius: 8px;
+              padding: 4mm;
+              text-align: center;
+              page-break-inside: avoid;
+              break-inside: avoid;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: space-between;
+              min-height: 52mm;
+            }
+            .worker-name {
+              font-size: 10pt;
+              font-weight: 800;
+              line-height: 1.2;
+              word-break: break-word;
+              color: #000;
+            }
+            .org-name {
+              font-size: 7.5pt;
+              font-weight: 600;
+              color: #666;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              margin-top: 1mm;
+            }
+            .qr-wrapper {
+              margin: 2mm 0;
+            }
+            .qr-wrapper img {
+              width: 32mm;
+              height: 32mm;
+              display: block;
+            }
+            .pin {
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+              font-size: 9pt;
+              font-weight: 900;
+              letter-spacing: 1.5px;
+              color: #000;
+            }
+            .url {
+              font-family: ui-monospace, monospace;
+              font-size: 6pt;
+              color: #666;
+              margin-top: 1mm;
+              word-break: break-all;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="sheet-header">
+            <h1>${selectedOrg?.name || 'Organization'} - Sticker Sheet</h1>
+            <p>Sistem Keselamatan Kecemasan Jaga | ${activeWorkers.length} Pelekat Aktif | Dicetak: ${new Date().toLocaleDateString('ms-MY')}</p>
+          </div>
+          <div class="grid">
+            ${stickersHtml}
+          </div>
+          <script>
+            window.onload = function() {
+              window.print();
+              window.close();
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    printWin.document.close();
+  };
+
+  const handleExportCsv = () => {
+    const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+    const activeWorkers = rosterWorkers.filter(w => w.sticker?.pin);
+    if (activeWorkers.length === 0) {
+      showToast(lang === 'bm' ? 'Tiada data pelekat untuk dieksport' : 'No sticker data to export', 'error');
+      return;
+    }
+
+    const header = 'Worker Name,PIN,Scan URL';
+    const lines = activeWorkers.map(w => {
+      const name = (w.full_name || '').replace(/"/g, '""');
+      const pin = w.sticker.pin;
+      const url = `${window.location.origin}/s/${pin}`;
+      return `"${name}","${pin}","${url}"`;
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent([header, ...lines].join('\n'));
+    const link = document.createElement('a');
+    link.setAttribute('href', csvContent);
+    const sanitizedOrg = (selectedOrg?.name || 'organization').replace(/[^a-zA-Z0-9]/g, '_');
+    link.setAttribute('download', `jaga_workers_${sanitizedOrg}_qrcodes.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(lang === 'bm' ? 'Fail CSV berjaya dimuat turun!' : 'CSV file downloaded successfully!', 'success');
+  };
+
   // Copy status tracker
   const [copiedOrgId, setCopiedOrgId] = useState<string | null>(null);
 
@@ -91,11 +361,12 @@ export function AdminOrganizationsView({
 
     setIsCreatingOrg(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/organizations', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({
           name: name.trim(),
@@ -149,11 +420,12 @@ export function AdminOrganizationsView({
 
     setIsSubmittingQuotation(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/organizations/${selectedOrgForQuotation.id}/quotations`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({
           worker_count: Number(qWorkerCount),
@@ -187,8 +459,9 @@ export function AdminOrganizationsView({
     setHistoryOrg(org);
     setIsLoadingQuotations(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/organizations/${org.id}/quotations`, {
-        headers: { 'x-user-id': userId },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       const data = await res.json();
@@ -205,11 +478,12 @@ export function AdminOrganizationsView({
   // Update quotation status
   const handleUpdateStatus = async (quotationId: string, newStatus: QuotationStatus) => {
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/quotations/${quotationId}/status`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({ status: newStatus })
       });
@@ -219,6 +493,69 @@ export function AdminOrganizationsView({
       }
     } catch (err) {
       console.error('Failed to update quotation status:', err);
+    }
+  };
+
+  // Open Workers & QR Stickers modal
+  const handleOpenWorkersModal = async (org: Organization) => {
+    setWorkersOrg(org);
+    setIsLoadingWorkers(true);
+    setOrgWorkers([]);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${org.id}/workers`, {
+        headers: { ...authHeaders },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setOrgWorkers(data.workers || []);
+      } else {
+        showToast(data.error || 'Failed to load workers', 'error');
+      }
+    } catch (err) {
+      console.error('Error loading workers:', err);
+      showToast('Network error loading workers', 'error');
+    } finally {
+      setIsLoadingWorkers(false);
+    }
+  };
+
+  const handleUpdateStickerStatus = async (stickerId: string, newStatus: string) => {
+    setIsUpdatingStickerStatus(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/stickers/${stickerId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSelectedWorkerSticker(prev => prev ? { ...prev, status: newStatus } : null);
+        setOrgWorkers(prev => prev.map(w => {
+          if (w.sticker && w.sticker.id === stickerId) {
+            return { ...w, sticker: { ...w.sticker, status: newStatus } };
+          }
+          return w;
+        }));
+        showToast(
+          lang === 'bm'
+            ? `Status pelekat dikemas kini ke: ${newStatus.toUpperCase()}`
+            : `Sticker status updated to: ${newStatus.toUpperCase()}`,
+          'success'
+        );
+      } else {
+        showToast(data.error || 'Failed to update status', 'error');
+      }
+    } catch (err) {
+      console.error('Failed to update sticker status:', err);
+      showToast('Error updating sticker status', 'error');
+    } finally {
+      setIsUpdatingStickerStatus(false);
     }
   };
 
@@ -270,8 +607,51 @@ export function AdminOrganizationsView({
         </button>
       </div>
 
+      {/* View Switcher Tabs: Organizations vs Workers */}
+      <div className="flex items-center gap-3 border-b border-white/10 pb-4">
+        <button
+          type="button"
+          onClick={() => setActiveMainTab('organizations')}
+          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+            activeMainTab === 'organizations'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-lg'
+              : 'liquid-glass text-white/70 hover:text-white'
+          }`}
+        >
+          <Building2 size={16} />
+          <span>{lang === 'bm' ? 'Organisasi' : 'Organizations'}</span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/20 text-current ml-1">
+            {organizations.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMainTab('workers');
+            if (!selectedRosterOrgId && organizations.length > 0) {
+              setSelectedRosterOrgId(organizations[0].id);
+            }
+          }}
+          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+            activeMainTab === 'workers'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-lg'
+              : 'liquid-glass text-white/70 hover:text-white'
+          }`}
+        >
+          <Users size={16} />
+          <span>{lang === 'bm' ? 'Pekerja & Pelekat QR' : 'Workers'}</span>
+          {activeMainTab === 'workers' && (
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/20 text-current ml-1">
+              {rosterWorkers.length}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* Organizations Grid */}
-      {organizations.length === 0 ? (
+      {activeMainTab === 'organizations' && (
+        organizations.length === 0 ? (
         <div className="liquid-glass rounded-3xl p-12 text-center space-y-4 border border-white/10">
           <Building2 size={40} className="text-white/30 mx-auto" />
           <div className="space-y-1">
@@ -388,6 +768,31 @@ export function AdminOrganizationsView({
                       )}
                     </button>
                   </div>
+
+                  {/* Field Access Code Box */}
+                  {org.field_access_code && (
+                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-3 flex items-center justify-between gap-3">
+                      <div className="truncate text-left">
+                        <span className="text-[10px] font-mono text-amber-300 uppercase block">
+                          {lang === 'bm' ? 'Kod Akses Lapangan' : 'Field Access Code'}
+                        </span>
+                        <span className="text-sm font-mono font-black text-amber-400 tracking-wider">
+                          {org.field_access_code}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(org.field_access_code!);
+                          showToast(lang === 'bm' ? 'Kod akses tapak disalin!' : 'Field access code copied!', 'info');
+                        }}
+                        className="liquid-glass hover:bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-300 flex items-center gap-1.5 transition shrink-0 border border-amber-500/20"
+                      >
+                        <Copy size={14} />
+                        <span>{lang === 'bm' ? 'Salin Kod' : 'Copy Code'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Bottom Actions */}
@@ -403,6 +808,15 @@ export function AdminOrganizationsView({
                         {pendingReviews}
                       </span>
                     )}
+                  </button>
+
+                  <button
+                    onClick={() => handleOpenWorkersTab(org)}
+                    className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10 cursor-pointer"
+                    title={lang === 'bm' ? 'Pelekat Pekerja & Kod QR' : 'Worker Stickers & QR'}
+                  >
+                    <QrCode size={14} className="text-amber-400" />
+                    <span>{t.workerStickersBtn}</span>
                   </button>
 
                   <button
@@ -424,6 +838,228 @@ export function AdminOrganizationsView({
               </div>
             );
           })}
+        </div>
+      ))}
+
+      {/* TAB 2: Workers Roster & QR Codes Table */}
+      {activeMainTab === 'workers' && (
+        <div className="space-y-6">
+          {/* Controls Bar: Org select, search input, Print QR Sheet, Export CSV */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+              {/* Organization Selector */}
+              <div className="sm:w-72 shrink-0">
+                <select
+                  value={selectedRosterOrgId}
+                  onChange={(e) => setSelectedRosterOrgId(e.target.value)}
+                  className="w-full bg-slate-900 border border-white/20 rounded-2xl px-4 py-2.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 cursor-pointer"
+                >
+                  {organizations.map(o => (
+                    <option key={o.id} value={o.id}>
+                      {o.name} ({o.worker_count || 0} {lang === 'bm' ? 'pekerja' : 'workers'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Search Input */}
+              <div className="relative flex-1">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+                <input
+                  type="text"
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  placeholder={lang === 'bm' ? 'Cari nama, PIN, darah, lokasi tapak...' : 'Search worker, PIN, blood type, site...'}
+                  className="w-full bg-white/10 border border-white/20 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+            </div>
+
+            {/* Quick Action Buttons */}
+            <div className="flex items-center gap-2.5 shrink-0 justify-end">
+              <button
+                type="button"
+                onClick={handleOpenPrintSheetModal}
+                disabled={isLoadingRoster || rosterWorkers.filter(w => w.sticker?.pin).length === 0}
+                className="liquid-glass hover:bg-white/15 text-white font-bold text-xs px-4 py-2.5 rounded-2xl border border-white/15 flex items-center gap-2 transition disabled:opacity-40 cursor-pointer"
+              >
+                <Printer size={15} className="text-amber-400" />
+                <span>{lang === 'bm' ? 'Cetak Helaian QR' : 'Print QR Sheet'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={isLoadingRoster || rosterWorkers.filter(w => w.sticker?.pin).length === 0}
+                className="liquid-glass hover:bg-white/15 text-white font-bold text-xs px-4 py-2.5 rounded-2xl border border-white/15 flex items-center gap-2 transition disabled:opacity-40 cursor-pointer"
+              >
+                <Download size={15} className="text-emerald-400" />
+                <span>{lang === 'bm' ? 'Eksport CSV' : 'Export CSV'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Roster Workers Table */}
+          <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-white">
+                <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                  <tr>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Nama Pekerja' : 'Worker Name'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Darah' : 'Blood'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Lokasi Tapak' : 'Site Location'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Kontak Kecemasan' : 'Emergency Contact'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Pegawai Keselamatan' : 'Safety Officer'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Imbasan Terakhir' : 'Last Scan'}</th>
+                    <th className="py-4 px-6">{lang === 'bm' ? 'Pelekat & PIN' : 'Sticker & PIN'}</th>
+                    <th className="py-4 px-6 text-right">{lang === 'bm' ? 'Tindakan' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {isLoadingRoster ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center">
+                        <div className="flex items-center justify-center gap-2 text-white/60 font-mono">
+                          <RefreshCw size={16} className="animate-spin text-amber-400" />
+                          <span>{lang === 'bm' ? 'Memuatkan senarai pekerja...' : 'Loading worker roster...'}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : rosterWorkers.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-white/40">
+                        {lang === 'bm'
+                          ? 'Tiada pekerja berdaftar dijumpai untuk organisasi ini.'
+                          : 'No registered workers found for this organization.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    rosterWorkers
+                      .filter(w => {
+                        if (!rosterSearch.trim()) return true;
+                        const q = rosterSearch.toLowerCase();
+                        const nameMatch = (w.full_name || '').toLowerCase().includes(q);
+                        const pinMatch = (w.sticker?.pin || '').toLowerCase().includes(q);
+                        const siteMatch = (w.site_location || '').toLowerCase().includes(q);
+                        const bloodMatch = (w.blood_type || '').toLowerCase().includes(q);
+                        const officerMatch = (w.safety_officer_name || '').toLowerCase().includes(q);
+                        return nameMatch || pinMatch || siteMatch || bloodMatch || officerMatch;
+                      })
+                      .map(w => {
+                        const sticker = w.sticker;
+                        const org = organizations.find(o => o.id === selectedRosterOrgId);
+                        return (
+                          <tr key={w.id} className="hover:bg-white/5 transition">
+                            <td className="py-4 px-6">
+                              <span className="font-bold text-white block text-sm">{w.full_name}</span>
+                              <span className="text-[10px] font-mono text-white/40">{w.id.slice(0, 8)}...</span>
+                            </td>
+                            <td className="py-4 px-6">
+                              <span className="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 border border-red-500/30 font-bold font-mono text-xs">
+                                {w.blood_type || 'Unknown'}
+                              </span>
+                            </td>
+                            <td className="py-4 px-6 text-white/70">
+                              {w.site_location || '-'}
+                            </td>
+                            <td className="py-4 px-6">
+                              {w.has_emergency_contact ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                  <Check size={11} />
+                                  <span>{lang === 'bm' ? 'Wujud' : 'Yes'}</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-white/40 border border-white/10">
+                                  <X size={11} />
+                                  <span>{lang === 'bm' ? 'Tiada' : 'No'}</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-4 px-6 text-white/70">
+                              {w.safety_officer_name || '-'}
+                            </td>
+                            <td className="py-4 px-6 font-mono text-white/60">
+                              {w.last_scan_date ? (
+                                new Date(w.last_scan_date).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })
+                              ) : (
+                                <span className="text-white/30 italic">{lang === 'bm' ? 'Belum diimbas' : 'Never scanned'}</span>
+                              )}
+                            </td>
+                            <td className="py-4 px-6">
+                              {sticker?.pin ? (
+                                <div className="space-y-1">
+                                  <span className="font-mono font-bold text-amber-400 text-sm block">
+                                    {sticker.pin}
+                                  </span>
+                                  <span className={`inline-block px-2 py-0.2 rounded-full text-[9px] font-mono font-bold uppercase ${
+                                    sticker.status === 'activated'
+                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                      : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                  }`}>
+                                    {sticker.status}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-white/30 italic text-xs">
+                                  {lang === 'bm' ? 'Tiada pelekat' : 'No sticker'}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-4 px-6 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                {sticker?.pin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedWorkerSticker({
+                                        id: sticker.id,
+                                        pin: sticker.pin,
+                                        status: sticker.status || 'activated',
+                                        activated_at: sticker.activated_at,
+                                        scan_url: sticker.scan_url || `/s/${sticker.pin}`,
+                                        profile: {
+                                          id: w.id,
+                                          full_name: w.full_name,
+                                          site_location: w.site_location
+                                        },
+                                        organization: org ? {
+                                          id: org.id,
+                                          name: org.name
+                                        } : null
+                                      });
+                                    }}
+                                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-1.5 px-3 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <QrCode size={13} />
+                                    <span>{t.showQrBtn}</span>
+                                  </button>
+                                )}
+
+                                <a
+                                  href={`/p/${w.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-1.5 px-2.5 rounded-xl border border-white/20 transition flex items-center gap-1"
+                                  title={lang === 'bm' ? 'Laman Kecemasan' : 'Emergency Page'}
+                                >
+                                  <span>{lang === 'bm' ? 'Kecemasan' : 'Emergency'}</span>
+                                  <ExternalLink size={12} />
+                                </a>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
@@ -925,6 +1561,240 @@ export function AdminOrganizationsView({
           </div>
         </div>
       )}
+
+      {/* ORGANIZATION WORKERS & QR STICKERS MODAL */}
+      {workersOrg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="max-w-3xl w-full liquid-glass-strong rounded-3xl p-6 sm:p-8 border border-white/20 shadow-2xl space-y-5 text-left max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-black text-white">{workersOrg.name}</h3>
+                  <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    {lang === 'bm' ? 'Pelekat Pekerja' : 'Worker Stickers'}
+                  </span>
+                </div>
+                <p className="text-xs text-white/50 font-mono">
+                  {lang === 'bm' ? 'Jumlah pekerja aktif:' : 'Total active workers:'} <strong className="text-white/80">{orgWorkers.length}</strong>
+                </p>
+              </div>
+
+              <button
+                onClick={() => setWorkersOrg(null)}
+                className="text-white/50 hover:text-white p-1 rounded-xl transition"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Content List */}
+            {isLoadingWorkers ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3">
+                <RefreshCw size={24} className="animate-spin text-amber-400" />
+                <span className="text-xs text-white/60 font-mono">
+                  {lang === 'bm' ? 'Memuatkan senarai pekerja...' : 'Loading workers list...'}
+                </span>
+              </div>
+            ) : orgWorkers.length === 0 ? (
+              <div className="py-12 text-center text-xs text-white/50">
+                {lang === 'bm'
+                  ? 'Tiada pekerja aktif dijumpai untuk organisasi ini. Lengkapkan pengumpulan dan luluskan di barisan semakan.'
+                  : 'No active workers found for this organization. Complete collection and approve them in the review queue.'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {orgWorkers.map(w => {
+                  const sticker = w.sticker;
+                  return (
+                    <div
+                      key={w.id}
+                      className="bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 hover:border-white/20 transition"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-white">
+                            {w.full_name || w.profile_label}
+                          </span>
+                          {sticker?.pin && (
+                            <span className="text-xs font-mono font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                              {sticker.pin}
+                            </span>
+                          )}
+                          {sticker?.status && (
+                            <span className={`text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full ${
+                              sticker.status === 'activated'
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                            }`}>
+                              {sticker.status}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-white/50 font-mono">
+                          {w.worker_phone ? `Tel: ${w.worker_phone}` : ''} 
+                          {w.site_location ? ` | Lokasi: ${w.site_location}` : ''}
+                          {w.equipment_operated ? ` | Jentera: ${w.equipment_operated}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                        {sticker?.pin ? (
+                          <button
+                            onClick={() => {
+                              setSelectedWorkerSticker({
+                                id: sticker.id,
+                                pin: sticker.pin,
+                                status: sticker.status || 'activated',
+                                activated_at: sticker.activated_at,
+                                scan_url: sticker.scan_url || `/s/${sticker.pin}`,
+                                profile: {
+                                  id: w.id,
+                                  full_name: w.full_name || w.profile_label,
+                                  site_location: w.site_location
+                                },
+                                organization: {
+                                  id: workersOrg.id,
+                                  name: workersOrg.name
+                                }
+                              });
+                            }}
+                            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-2 px-3.5 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer hover:scale-105"
+                          >
+                            <QrCode size={14} />
+                            <span>{t.showQrBtn}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-white/40 italic">
+                            {lang === 'bm' ? 'Tiada pelekat' : 'No sticker'}
+                          </span>
+                        )}
+
+                        <a
+                          href={`/p/${w.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2 px-3 rounded-xl border border-white/20 transition flex items-center gap-1"
+                        >
+                          <span>{lang === 'bm' ? 'Kecemasan' : 'Emergency'}</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PRINTABLE QR SHEET MODAL */}
+      {showPrintSheetModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md">
+          <div className="max-w-4xl w-full bg-slate-900 rounded-3xl border border-white/20 shadow-2xl flex flex-col max-h-[95vh] overflow-hidden">
+            {/* Modal header */}
+            <div className="p-4 sm:p-6 border-b border-white/10 flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <Printer size={18} className="text-amber-400" />
+                  <span>{lang === 'bm' ? 'Helaian Cetakan Pelekat QR (A4)' : 'Print QR Sheet (A4)'}</span>
+                </h3>
+                <p className="text-xs text-white/60">
+                  {(organizations.find(o => o.id === selectedRosterOrgId)?.name || 'Organisasi')} • {rosterWorkers.filter(w => w.sticker?.pin).length} {lang === 'bm' ? 'pelekat aktif' : 'active stickers'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintQrSheet}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Printer size={15} />
+                  <span>{lang === 'bm' ? 'Cetak Helaian' : 'Print Sheet'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPrintSheetModal(false)}
+                  className="text-white/50 hover:text-white p-2 rounded-xl transition"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+
+            {/* Preview Sheet Area */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-950/60">
+              <div className="max-w-[210mm] mx-auto bg-white text-slate-950 p-6 sm:p-8 rounded-xl shadow-2xl space-y-4">
+                <div className="text-center border-b-2 border-slate-900 pb-3">
+                  <h2 className="text-lg font-black tracking-tight uppercase text-slate-900">
+                    {organizations.find(o => o.id === selectedRosterOrgId)?.name || 'JAGA B2B'}
+                  </h2>
+                  <p className="text-[11px] font-mono text-slate-600">
+                    SISTEM KESELAMATAN KECEMASAN JAGA • HELAIAN PELEKAT QR PEKERJA (A4)
+                  </p>
+                </div>
+
+                {isGeneratingSheetQrs ? (
+                  <div className="py-16 text-center space-y-3">
+                    <RefreshCw size={28} className="animate-spin text-amber-500 mx-auto" />
+                    <p className="text-xs text-slate-600 font-mono">
+                      {lang === 'bm' ? 'Menjana kod QR untuk semua pelekat...' : 'Generating QR codes for all stickers...'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {rosterWorkers.filter(w => w.sticker?.pin).map(w => {
+                      const pin = w.sticker.pin;
+                      const qrUrl = printQrCodeUrls[pin];
+                      const scanUrl = `${window.location.origin}/s/${pin}`;
+                      const orgName = organizations.find(o => o.id === selectedRosterOrgId)?.name || 'JAGA';
+                      return (
+                        <div
+                          key={w.id}
+                          className="border border-dashed border-slate-400 rounded-lg p-3 text-center flex flex-col items-center justify-between min-h-[190px] bg-slate-50/50"
+                        >
+                          <div className="space-y-0.5 w-full">
+                            <h4 className="text-xs font-black text-slate-900 truncate" title={w.full_name}>{w.full_name}</h4>
+                            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block truncate">{orgName}</span>
+                          </div>
+
+                          <div className="my-1.5 p-1 bg-white rounded border border-slate-200 shadow-sm">
+                            {qrUrl ? (
+                              <img src={qrUrl} alt={`QR for ${pin}`} className="w-24 h-24 block mx-auto" />
+                            ) : (
+                              <div className="w-24 h-24 flex items-center justify-center text-slate-300">
+                                <RefreshCw size={16} className="animate-spin" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="w-full">
+                            <span className="font-mono text-xs font-black text-slate-900 tracking-wider block">{pin}</span>
+                            <span className="font-mono text-[8px] text-slate-500 block truncate">{scanUrl}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STICKER QR DISPLAY MODAL */}
+      <StickerQrModal
+        isOpen={!!selectedWorkerSticker}
+        onClose={() => setSelectedWorkerSticker(null)}
+        sticker={selectedWorkerSticker}
+        lang={lang}
+        onStatusChange={handleUpdateStickerStatus}
+        isUpdatingStatus={isUpdatingStickerStatus}
+      />
     </div>
   );
 }

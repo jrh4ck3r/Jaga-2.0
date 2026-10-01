@@ -35,8 +35,14 @@ export function FieldCollectPage({
   const workerInputRef = useRef<HTMLInputElement>(null);
 
   // Authentication gate state
+  // Saved field access code for this org
+  const [fieldAccessCode, setFieldAccessCode] = useState<string>(() => {
+    return sessionStorage.getItem(`jaga_field_code_${organizationId}`) || '';
+  });
+
+  // Authentication gate state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem('jaga_field_auth') === 'true';
+    return !!sessionStorage.getItem(`jaga_field_code_${organizationId}`);
   });
   const [accessCodeInput, setAccessCodeInput] = useState<string>('');
   const [authError, setAuthError] = useState<string>('');
@@ -53,6 +59,7 @@ export function FieldCollectPage({
 
   // Worker form fields
   const [fullName, setFullName] = useState<string>('');
+  const [workerPhone, setWorkerPhone] = useState<string>('');
   const [bloodType, setBloodType] = useState<string>('Unknown');
   const [allergies, setAllergies] = useState<string>('');
   const [conditions, setConditions] = useState<string>('');
@@ -67,6 +74,7 @@ export function FieldCollectPage({
   const [vehicleType, setVehicleType] = useState<string>('');
   const [vehiclePlate, setVehiclePlate] = useState<string>('');
   const [consentConfirmed, setConsentConfirmed] = useState<boolean>(false);
+  const [contactConsentConfirmed, setContactConsentConfirmed] = useState<boolean>(false);
 
   // Submission status
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -77,7 +85,7 @@ export function FieldCollectPage({
     return saved ? parseInt(saved, 10) : 0;
   });
 
-  // Load organization details
+  // Load organization details if code already saved
   useEffect(() => {
     const fetchOrg = async () => {
       if (!organizationId) {
@@ -86,18 +94,28 @@ export function FieldCollectPage({
         return;
       }
 
+      const existingCode = sessionStorage.getItem(`jaga_field_code_${organizationId}`);
+      if (!existingCode) {
+        setIsLoadingOrg(false);
+        return;
+      }
+
       setIsLoadingOrg(true);
       try {
-        const res = await fetch(`/api/organizations/${organizationId}/field-info`, { cache: 'no-store' });
+        const res = await fetch(`/api/organizations/${organizationId}/field-info?code=${encodeURIComponent(existingCode)}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.organization) {
             setOrg(data.organization);
+            setIsAuthenticated(true);
           } else {
+            sessionStorage.removeItem(`jaga_field_code_${organizationId}`);
+            setIsAuthenticated(false);
             setOrgError(data.error || (lang === 'bm' ? 'Organisasi tidak sah.' : 'Invalid organization.'));
           }
         } else {
-          setOrgError(lang === 'bm' ? 'Organisasi tidak dijumpai.' : 'Organization not found.');
+          sessionStorage.removeItem(`jaga_field_code_${organizationId}`);
+          setIsAuthenticated(false);
         }
       } catch (err) {
         console.error('Failed to load org for field collect:', err);
@@ -110,16 +128,35 @@ export function FieldCollectPage({
     fetchOrg();
   }, [organizationId, lang]);
 
-  // Handle password gate submit
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  // Handle password gate submit with real server-side validation
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (accessCodeInput.trim() === 'jaga2026' || accessCodeInput.trim().toLowerCase() === 'lordshan@31') {
-      sessionStorage.setItem('jaga_field_auth', 'true');
-      setIsAuthenticated(true);
-      setAuthError('');
-      setTimeout(() => workerInputRef.current?.focus(), 150);
-    } else {
-      setAuthError(lang === 'bm' ? 'Kod akses tidak sah.' : 'Invalid access code.');
+    const cleanCode = accessCodeInput.trim().toUpperCase();
+    if (!cleanCode) {
+      setAuthError(lang === 'bm' ? 'Sila masukkan kod akses organisasi anda.' : 'Please enter your organization access code.');
+      return;
+    }
+
+    setAuthError('');
+    setIsLoadingOrg(true);
+    try {
+      const res = await fetch(`/api/organizations/${organizationId}/field-info?code=${encodeURIComponent(cleanCode)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.success && data?.organization) {
+        sessionStorage.setItem(`jaga_field_code_${organizationId}`, cleanCode);
+        setFieldAccessCode(cleanCode);
+        setOrg(data.organization);
+        setIsAuthenticated(true);
+        setAuthError('');
+        setTimeout(() => workerInputRef.current?.focus(), 150);
+      } else {
+        setAuthError(lang === 'bm' ? 'Kod akses tidak sah atau organisasi tidak dijumpai.' : 'Invalid access code or organization not found.');
+      }
+    } catch (err) {
+      setAuthError(lang === 'bm' ? 'Ralat rangkaian. Sila cuba lagi.' : 'Network error. Please try again.');
+    } finally {
+      setIsLoadingOrg(false);
     }
   };
 
@@ -132,6 +169,7 @@ export function FieldCollectPage({
   // Reset form for next worker while retaining session values
   const resetFormForNextWorker = () => {
     setFullName('');
+    setWorkerPhone('');
     setBloodType('Unknown');
     setAllergies('');
     setConditions('');
@@ -144,6 +182,7 @@ export function FieldCollectPage({
     setVehiclePlate('');
     setEquipmentOperated('');
     setConsentConfirmed(false);
+    setContactConsentConfirmed(false);
     setTimeout(() => workerInputRef.current?.focus(), 100);
   };
 
@@ -162,17 +201,35 @@ export function FieldCollectPage({
       return;
     }
 
+    if (!emergencyContactName.trim() || !emergencyContactPhone.trim()) {
+      setErrorMessage(lang === 'bm' ? 'Nama dan nombor telefon hubungan kecemasan wajib diisi.' : 'Emergency contact name and phone number are both required.');
+      return;
+    }
+
+    if (!safetyOfficerPhone.trim()) {
+      setErrorMessage(lang === 'bm' ? 'Nombor telefon pegawai keselamatan tapak (Safety Officer) wajib diisi.' : 'Site safety officer phone number is required.');
+      return;
+    }
+
     if (!consentConfirmed) {
       setErrorMessage(lang === 'bm' ? 'Persetujuan lisan pekerja wajib disahkan.' : 'Worker verbal consent is required.');
       return;
     }
 
+    if (!contactConsentConfirmed) {
+      setErrorMessage(lang === 'bm' ? 'Persetujuan perkongsian maklumat hubungan kecemasan dan pegawai keselamatan wajib disahkan.' : 'Confirmation of permission to share emergency contact and safety officer details is required.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
+      const codeToSend = fieldAccessCode || sessionStorage.getItem(`jaga_field_code_${organizationId}`) || '';
       const payload = {
         organization_id: organizationId,
+        field_access_code: codeToSend,
         collected_by: collectedBy.trim(),
         full_name: fullName.trim(),
+        worker_phone: workerPhone.trim() || null,
         blood_type: bloodType,
         allergies: allergies.trim(),
         conditions: conditions.trim(),
@@ -186,7 +243,8 @@ export function FieldCollectPage({
         equipment_operated: equipmentOperated.trim(),
         vehicle_type: vehicleType.trim(),
         vehicle_plate: vehiclePlate.trim(),
-        consent_confirmed: true
+        consent_confirmed: true,
+        contact_consent_confirmed: true
       };
 
       const res = await fetch('/api/field-collections', {
@@ -441,6 +499,24 @@ export function FieldCollectPage({
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-mono text-white/70 uppercase">
+                {t.workerPhoneLabel}
+              </label>
+              <input
+                type="tel"
+                value={workerPhone}
+                onChange={(e) => setWorkerPhone(e.target.value)}
+                placeholder={t.workerPhonePlaceholder}
+                className="w-full bg-slate-900/90 border border-white/20 rounded-2xl py-3 px-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#FF2A2A] transition"
+              />
+              <p className="text-[10px] text-white/40">
+                {lang === 'bm'
+                  ? 'Nombor telefon sendiri pekerja untuk tuntutan akaun masa depan dan sandaran amaran kecemasan (pilihan).'
+                  : 'Worker personal phone number for potential future account claim and fallback alerts (optional).'}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-mono text-white/70 uppercase">
                 {t.bloodTypeHeader}
               </label>
               <select
@@ -583,7 +659,7 @@ export function FieldCollectPage({
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-mono text-white/70 uppercase">
-                  {t.safetyOfficerPhoneLabel}
+                  {t.safetyOfficerPhoneLabel} *
                 </label>
                 <input
                   type="tel"
@@ -591,6 +667,7 @@ export function FieldCollectPage({
                   onChange={(e) => setSafetyOfficerPhone(e.target.value)}
                   placeholder={t.safetyOfficerPhonePlaceholder}
                   className="w-full bg-slate-900/90 border border-white/20 rounded-2xl py-3 px-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-amber-400 transition"
+                  required
                 />
               </div>
             </div>
@@ -668,8 +745,8 @@ export function FieldCollectPage({
             )}
           </div>
 
-          {/* Section 5: Verbal Consent Confirmation Checkbox (MANDATORY) */}
-          <div className="bg-amber-500/10 border-2 border-amber-500/30 rounded-3xl p-5 space-y-3 shadow-xl">
+          {/* Section 5: Consent Confirmations (MANDATORY) */}
+          <div className="bg-amber-500/10 border-2 border-amber-500/30 rounded-3xl p-5 space-y-4 shadow-xl">
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
@@ -682,12 +759,27 @@ export function FieldCollectPage({
                 {t.verbalConsentCheckbox}
               </span>
             </label>
+
+            <label className="flex items-start gap-3 cursor-pointer pt-3 border-t border-amber-500/20">
+              <input
+                type="checkbox"
+                checked={contactConsentConfirmed}
+                onChange={(e) => setContactConsentConfirmed(e.target.checked)}
+                className="mt-1 w-5 h-5 rounded-lg border-2 border-amber-400 bg-slate-900 text-amber-500 focus:ring-0 cursor-pointer"
+                required
+              />
+              <span className="text-xs text-amber-200 leading-relaxed font-semibold">
+                {lang === 'bm'
+                  ? 'Pekerja mengesahkan mereka mempunyai kebenaran daripada individu hubungan kecemasan dan pegawai keselamatan yang disenaraikan untuk berkongsi nama dan nombor telefon mereka.'
+                  : 'Worker confirms they have permission from the emergency contact and safety officer listed to share their name and phone number.'}
+              </span>
+            </label>
           </div>
 
           {/* Submit Action Button */}
           <button
             type="submit"
-            disabled={isSubmitting || !consentConfirmed}
+            disabled={isSubmitting || !consentConfirmed || !contactConsentConfirmed}
             className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2"
           >
             {isSubmitting ? (

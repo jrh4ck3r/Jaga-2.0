@@ -68,6 +68,7 @@ import Hyperspeed from './components/Hyperspeed';
 import { FieldCollectPage } from './components/FieldCollectPage';
 import { AdminOrganizationsView } from './components/AdminOrganizationsView';
 import { AdminReviewQueueView } from './components/AdminReviewQueueView';
+import { AdminStickerLookupView } from './components/AdminStickerLookupView';
 
 const HYPERSPEED_OPTIONS = {
   distortion: 'xyDistortion',
@@ -113,7 +114,7 @@ export default function App() {
   const [page, setPage] = useState<
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-    'admin-organizations' | 'admin-review' | 'field-collect'
+    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'field-collect'
   >('home');
 
   // B2B Organizations & Worksite Field Collection States
@@ -254,6 +255,7 @@ export default function App() {
   
   const [adminStickers, setAdminStickers] = useState<Sticker[]>([]);
   const [stickerFilter, setStickerFilter] = useState<'all' | 'unclaimed' | 'activated' | 'disabled'>('all');
+  const [adminStickerSearch, setAdminStickerSearch] = useState<string>('');
   const [showGenerateStickersModal, setShowGenerateStickersModal] = useState<boolean>(false);
   const [generateStickersQty, setGenerateStickersQty] = useState<number>(10);
   const [generatedPinsList, setGeneratedPinsList] = useState<string[] | null>(null);
@@ -338,6 +340,7 @@ export default function App() {
           if (verifiedAdmin) {
             if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
             else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
+            else if (window.location.pathname.includes('/admin/sticker-lookup')) setPage('admin-sticker-lookup');
             else if (window.location.pathname.includes('/admin/orders')) setPage('admin-orders');
             else if (window.location.pathname.includes('/admin/subscriptions')) setPage('admin-subscriptions');
             else if (window.location.pathname.includes('/admin/organizations')) {
@@ -376,6 +379,8 @@ export default function App() {
         const orgId = parts[2] || '';
         setFieldCollectOrgId(orgId);
         setPage('field-collect');
+      } else if (window.location.pathname.includes('/admin/sticker-lookup')) {
+        setPage('admin-sticker-lookup');
       } else if (window.location.pathname.includes('/admin/organizations')) {
         if (window.location.pathname.includes('/review')) {
           const parts = window.location.pathname.split('/');
@@ -408,8 +413,9 @@ export default function App() {
   // Server-side Admin Verification Check
   const checkAdminAccessServer = async (userId: string): Promise<boolean> => {
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/check-access', {
-        headers: { 'x-user-id': userId },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       return res.ok;
@@ -510,7 +516,11 @@ export default function App() {
 
       // Load Subscription
       try {
-        const subRes = await fetch(`/api/subscription/${userId}`, { cache: 'no-store' });
+        const authHeaders = await db.getAuthHeaders();
+        const subRes = await fetch(`/api/subscription/${userId}`, {
+          headers: { ...authHeaders },
+          cache: 'no-store'
+        });
         const subData = await subRes.json();
         if (subData.success && subData.subscription) {
           setSubscription(subData.subscription);
@@ -524,11 +534,12 @@ export default function App() {
   };
 
   // ADMIN DATA FETCHERS
-  const loadAdminOverview = async (userId: string) => {
+  const loadAdminOverview = async (_userId?: string) => {
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/overview', {
-        headers: { 'x-user-id': userId },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -546,8 +557,9 @@ export default function App() {
     if (!user) return;
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/users?search=${encodeURIComponent(searchQuery)}`, {
-        headers: { 'x-user-id': user.id },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -561,12 +573,15 @@ export default function App() {
     }
   };
 
-  const loadAdminStickers = async () => {
+  const loadAdminStickers = async (query?: string) => {
     if (!user) return;
     setIsAdminLoading(true);
     try {
-      const res = await fetch('/api/admin/stickers', {
-        headers: { 'x-user-id': user.id },
+      const authHeaders = await db.getAuthHeaders();
+      const q = query !== undefined ? query.trim() : adminStickerSearch.trim();
+      const url = q ? `/api/admin/stickers?q=${encodeURIComponent(q)}` : '/api/admin/stickers';
+      const res = await fetch(url, {
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -584,8 +599,9 @@ export default function App() {
     if (!user) return;
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/orders', {
-        headers: { 'x-user-id': user.id },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -603,8 +619,9 @@ export default function App() {
     if (!user) return;
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/subscriptions', {
-        headers: { 'x-user-id': user.id },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -618,13 +635,12 @@ export default function App() {
     }
   };
 
-  const loadAdminOrganizations = async (overrideUserId?: string) => {
-    const uid = overrideUserId || user?.id;
-    if (!uid) return;
+  const loadAdminOrganizations = async (_overrideUserId?: string) => {
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/organizations', {
-        headers: { 'x-user-id': uid },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
@@ -644,13 +660,14 @@ export default function App() {
     if (!user) return;
     setIsAdminLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/stickers/generate', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-id': user.id 
+          ...authHeaders
         },
-        body: JSON.stringify({ userId: user.id, quantity: generateStickersQty })
+        body: JSON.stringify({ quantity: generateStickersQty })
       });
       const data = await res.json();
       if (data.success) {
@@ -670,11 +687,12 @@ export default function App() {
   const handleAdminUpdateStickerStatus = async (stickerId: string, newStatus: string) => {
     if (!user) return;
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/stickers/${stickerId}/status`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-id': user.id 
+          ...authHeaders
         },
         body: JSON.stringify({ status: newStatus })
       });
@@ -699,11 +717,12 @@ export default function App() {
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     if (!user) return;
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-id': user.id 
+          ...authHeaders
         },
         body: JSON.stringify({ status: newStatus })
       });
@@ -724,11 +743,12 @@ export default function App() {
   const handleUpdateSubStatus = async (targetUserId: string, newStatus: string) => {
     if (!user) return;
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/subscriptions/${targetUserId}/status`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-id': user.id 
+          ...authHeaders
         },
         body: JSON.stringify({ status: newStatus })
       });
@@ -752,11 +772,12 @@ export default function App() {
     if (!user) return;
     setIsReactivatingSub(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/subscription/${user.id}/reactivate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': user.id
+          ...authHeaders
         }
       });
       const data = await res.json();
@@ -785,11 +806,12 @@ export default function App() {
     if (!user) return;
     const newFlag = !currentFlag;
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/users/${targetUserId}/admin-flag`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'x-user-id': user.id 
+          ...authHeaders
         },
         body: JSON.stringify({ isAdmin: newFlag })
       });
@@ -997,9 +1019,13 @@ export default function App() {
       if (subscription?.status === 'active') {
         // User already has active subscription: link directly
         const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
+        const authHeaders = await db.getAuthHeaders();
         const actRes = await fetch('/api/activate-sticker', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 
+            'Content-Type': 'application/json',
+            ...authHeaders
+          },
           body: JSON.stringify({ 
             pin: cleanPin, 
             userId: user.id,
@@ -1115,9 +1141,13 @@ export default function App() {
     setIsActivatingWithPayment(true);
     try {
       const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/activate-with-payment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
         body: JSON.stringify({
           pin: cleanPin,
           userId: user.id,
@@ -1179,9 +1209,13 @@ export default function App() {
 
     setIsPurchasing(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/shop/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
         body: JSON.stringify({
           userId: user.id,
           quantity: shopQuantity,
@@ -2255,6 +2289,15 @@ export default function App() {
                 >
                   <Building2 size={16} /> {t.tabOrganizations}
                 </button>
+                <button 
+                  onClick={() => { 
+                    setPage('admin-sticker-lookup'); 
+                    window.history.pushState({}, '', '/admin/sticker-lookup');
+                  }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-sticker-lookup' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Search size={16} /> {t.tabStickerLookup}
+                </button>
               </div>
 
               {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
@@ -2512,8 +2555,8 @@ export default function App() {
               {/* ADMIN PAGE 3: STICKERS MANAGEMENT */}
               {page === 'admin-stickers' && (
                 <div className="space-y-6">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {(['all', 'unclaimed', 'activated', 'disabled'] as const).map(f => (
                         <button 
                           key={f}
@@ -2525,13 +2568,31 @@ export default function App() {
                       ))}
                     </div>
 
-                    <button 
-                      onClick={() => setShowGenerateStickersModal(true)}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-3 rounded-2xl shadow-lg flex items-center gap-2 transition"
-                    >
-                      <PlusCircle size={16} />
-                      <span>{t.generatePinsBtn}</span>
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {/* Search PIN input */}
+                      <div className="relative">
+                        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+                        <input
+                          type="text"
+                          value={adminStickerSearch}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAdminStickerSearch(val);
+                            loadAdminStickers(val);
+                          }}
+                          placeholder={lang === 'bm' ? 'Cari PIN (cth. JGA-ABCD)...' : 'Search PIN (e.g. JGA-ABCD)...'}
+                          className="w-56 bg-white/10 border border-white/20 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-white/40 font-mono focus:outline-none focus:border-amber-400 transition"
+                        />
+                      </div>
+
+                      <button 
+                        onClick={() => setShowGenerateStickersModal(true)}
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 transition shrink-0"
+                      >
+                        <PlusCircle size={16} />
+                        <span>{t.generatePinsBtn}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Stickers Table */}
@@ -2798,6 +2859,15 @@ export default function App() {
                     window.history.pushState({}, '', '/admin/organizations');
                     setPage('admin-organizations');
                   }}
+                  showToast={showToast}
+                />
+              )}
+
+              {/* ADMIN PAGE 8: STICKER LOOKUP */}
+              {page === 'admin-sticker-lookup' && (
+                <AdminStickerLookupView
+                  lang={lang}
+                  userId={user?.id || ''}
                   showToast={showToast}
                 />
               )}

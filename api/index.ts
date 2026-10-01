@@ -61,6 +61,63 @@ if (rawSecretKey && !isValidApiKey(rawSecretKey)) {
 const resendApiKey = process.env.RESEND_API_KEY || '';
 const isResendConfigured = resendApiKey && !resendApiKey.includes('placeholder') && !resendApiKey.includes('your_resend_key');
 
+// ============================================================================
+// PAID SMS GATEWAY INTEGRATION (B2B EMERGENCY ALERTS)
+// NOTE: Requires a production SMS Gateway account (e.g. Twilio, Infobip, or a Malaysian
+// SMS gateway provider like SMS123, Macro Kiosk, or Mocean API). Configure SMS_API_ENDPOINT
+// and SMS_API_KEY in environment variables. Generic REST API client handles outbound dispatch.
+// ============================================================================
+const smsApiKey = process.env.SMS_API_KEY || '';
+const smsApiEndpoint = process.env.SMS_API_ENDPOINT || '';
+
+async function sendSmsAlert(toPhone: string, message: string): Promise<{ success: boolean; details?: any; error?: string }> {
+  if (!toPhone) {
+    return { success: false, error: 'Recipient phone number is missing' };
+  }
+
+  // Format Malaysian or international phone number
+  let formattedPhone = toPhone.replace(/[\s\-\(\)]/g, '');
+  if (formattedPhone.startsWith('0')) {
+    formattedPhone = `60${formattedPhone.slice(1)}`;
+  } else if (!formattedPhone.startsWith('+') && !formattedPhone.startsWith('60')) {
+    formattedPhone = `60${formattedPhone}`;
+  }
+
+  // If no live SMS provider is configured, safely simulate success in development/testing
+  if (!smsApiEndpoint || !smsApiKey || smsApiKey.includes('placeholder')) {
+    console.log(`[SMS Gateway Simulated] Outbound SMS to ${formattedPhone}: "${message}"`);
+    return { success: true, details: { simulated: true, recipient: formattedPhone, message } };
+  }
+
+  try {
+    const res = await fetch(smsApiEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${smsApiKey}`,
+        'x-api-key': smsApiKey
+      },
+      body: JSON.stringify({
+        to: formattedPhone,
+        message: message,
+        text: message,
+        sender_id: 'JAGA'
+      })
+    });
+
+    const data = await res.json().catch(() => ({ status: res.status }));
+    if (!res.ok) {
+      console.error(`[SMS Gateway Error] Status ${res.status}:`, data);
+      return { success: false, error: `SMS gateway responded with HTTP ${res.status}` };
+    }
+
+    return { success: true, details: data };
+  } catch (err: any) {
+    console.error('[SMS Gateway Network Exception]:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
 // Initialize lazy server-side Supabase with resilient key resolution
 const getSupabaseServer = () => {
   if (!isSupabaseConfigured) return null;
@@ -84,6 +141,133 @@ function generateStickerPin(): string {
 
 // Router for all API routes (allows matching both /api/path and /path on Vercel)
 const api = express.Router();
+
+// ============================================================================
+// SECURITY HARDENING: TOKEN-BASED AUTH & FAIL-CLOSED HELPERS
+// ============================================================================
+
+function extractBearerToken(req: express.Request): string | null {
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || typeof authHeader !== 'string') return null;
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+async function getAuthenticatedUser(req: express.Request): Promise<{ authUser: any; dbUser: any } | null> {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return null;
+
+  try {
+    const { data: authData, error: authError } = await supabase.auth.getUser(token);
+    if (authError || !authData?.user) return null;
+
+    const authUser = authData.user;
+    const { data: dbUser, error: dbError } = await supabase
+      .from('users')
+      .select('*')
+      .or(`auth_user_id.eq.${authUser.id},id.eq.${authUser.id}`)
+      .maybeSingle();
+
+    if (dbError || !dbUser) return null;
+
+    return { authUser, dbUser };
+  } catch (err) {
+    return null;
+  }
+}
+
+// User-level authentication middleware (Step 4)
+async function verifyUserServer(req: express.Request, res: express.Response, next: express.NextFunction) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const authResult = await getAuthenticatedUser(req);
+  if (!authResult) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Sila log masuk semula / Please log in again.' });
+  }
+
+  (req as any).user = authResult.dbUser;
+  (req as any).authUser = authResult.authUser;
+  return next();
+}
+
+// Admin-level authentication middleware (Step 3: Fail-Closed 404, No Header Spoofing)
+async function verifyAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const authResult = await getAuthenticatedUser(req);
+  if (!authResult || authResult.dbUser.is_admin !== true) {
+    return res.status(404).json({ success: false, error: 'Not Found' });
+  }
+
+  (req as any).user = authResult.dbUser;
+  (req as any).authUser = authResult.authUser;
+  return next();
+}
+
+// Step 6: Gate Simulated Payments in Production
+function isSimulatedPaymentAllowed(): boolean {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SIMULATED_PAYMENTS !== 'true') {
+    return false;
+  }
+}
+
+// Shared Phone Normalization Helper to E.164 (+60...)
+export function normalizePhoneE164(rawPhone: string | null | undefined): string | null {
+  if (!rawPhone || typeof rawPhone !== 'string') return null;
+  const trimmed = rawPhone.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return null;
+
+  // Malaysian phone number formats:
+  // Starts with '60' and 9-11 following digits: e.g. 60123456789
+  if (digits.startsWith('60') && digits.length >= 10 && digits.length <= 13) {
+    return `+${digits}`;
+  }
+  // Starts with '0' followed by 8-10 digits: e.g. 0123456789 -> +60123456789
+  if (digits.startsWith('0') && digits.length >= 9 && digits.length <= 12) {
+    return `+60${digits.slice(1)}`;
+  }
+  // International format already (+...)
+  if (trimmed.startsWith('+') && digits.length >= 10 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+
+  return null;
+}
+
+// Step 5: In-memory sliding IP Rate Limiter for Field Collections
+const fieldCollectionRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkFieldCollectionRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 1000; // 1 minute
+  const maxRequests = 10; // max 10 submissions per minute per IP
+
+  const entry = fieldCollectionRateLimits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    fieldCollectionRateLimits.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+
+  if (entry.count >= maxRequests) {
+    return false;
+  }
+
+  entry.count++;
+  return true;
+}
+
+// Step 5: Helper to generate 6-character uppercase alphanumeric field access code
+function generateFieldAccessCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return code;
+}
+
 
 // API Route: Configuration & Connection Status Check
 api.get('/config', (req, res) => {
@@ -120,7 +304,14 @@ api.get('/profile/:id', async (req, res) => {
       }
 
       // Feature 2 & 3: Master Privacy Toggle (is_hidden) and Soft Delete (deleted_at)
-      if (profile.deleted_at || profile.is_hidden) {
+      if (profile.deleted_at) {
+        return res.status(404).json({
+          error: 'Emergency profile not found',
+          error_bm: 'Profil kecemasan tidak dijumpai.'
+        });
+      }
+
+      if (profile.is_hidden) {
         return res.json({
           success: true,
           is_private: true,
@@ -246,6 +437,7 @@ api.get('/profile/:id', async (req, res) => {
       // Feature 4 (B2B): Site Safety Officer and Organization Details
       if (profile.organization_id) {
         filteredProfile.organization_id = profile.organization_id;
+        filteredProfile.worker_phone = profile.worker_phone || null;
         filteredProfile.site_location = profile.site_location || null;
         filteredProfile.equipment_operated = profile.equipment_operated || null;
         filteredProfile.vehicle_type = profile.vehicle_type || null;
@@ -335,9 +527,11 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
 });
 
 // PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
-api.post('/activate-sticker', async (req, res) => {
+api.post('/activate-sticker', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { pin, userId, profileId } = req.body;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const { pin, profileId } = req.body;
 
   if (!pin || typeof pin !== 'string') {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
@@ -351,14 +545,18 @@ api.post('/activate-sticker', async (req, res) => {
 
   if (supabase) {
     try {
-      // 1. Check if user is logged in
-      if (!userId) {
-        return res.json({
-          success: false,
-          requireAuth: true,
-          pin: cleanedPin,
-          error: 'Sila log masuk atau daftar akaun Jaga untuk mengaktifkan pelekat ini.'
-        });
+      // 1. Verify profile ownership if profileId is passed
+      if (profileId) {
+        const { data: chosenProf } = await supabase
+          .from('profiles')
+          .select('id, user_id')
+          .eq('id', profileId)
+          .is('deleted_at', null)
+          .maybeSingle();
+
+        if (!chosenProf || chosenProf.user_id !== actingUser.id) {
+          return res.status(403).json({ success: false, error: 'Forbidden: Profile not owned by user' });
+        }
       }
 
       // 2. Check user subscription status (Must be active to activate sticker)
@@ -497,16 +695,24 @@ api.post('/activate-sticker', async (req, res) => {
 });
 
 // Dedicated First-Time Activation Endpoint with Payment Processing
-api.post('/activate-with-payment', async (req, res) => {
+api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { pin, userId, profileId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
+
+  // Step 6: Gate simulated payments in production
+  if (!isSimulatedPaymentAllowed()) {
+    return res.status(503).json({
+      success: false,
+      error: 'Simulated payments are disabled in production environment. Real payment gateway integration required.',
+      error_bm: 'Pembayaran simulasi dinyahdayakan dalam persekitaran produksi. Gerbang pembayaran sebenar diperlukan.'
+    });
+  }
+
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const { pin, profileId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
 
   if (!pin || typeof pin !== 'string') {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Valid PIN required' });
-  }
-
-  if (!userId) {
-    return res.status(401).json({ success: false, error: 'User registration/login required' });
   }
 
   let cleanedPin = pin.trim().toUpperCase();
@@ -554,12 +760,15 @@ api.post('/activate-with-payment', async (req, res) => {
       if (targetProfileId) {
         const { data: chosenProf } = await supabase
           .from('profiles')
-          .select('id')
+          .select('id, user_id')
           .eq('id', targetProfileId)
-          .eq('user_id', userId)
           .is('deleted_at', null)
           .maybeSingle();
-        targetProfileId = chosenProf?.id;
+
+        if (!chosenProf || chosenProf.user_id !== actingUser.id) {
+          return res.status(403).json({ success: false, error: 'Forbidden: Profile not owned by user' });
+        }
+        targetProfileId = chosenProf.id;
       }
 
       if (!targetProfileId) {
@@ -652,8 +861,9 @@ api.post('/activate-with-payment', async (req, res) => {
 });
 
 // API Route: Toggle Profile QR Active Status (Deactivate / Reactivate)
-api.post('/profile/toggle-status', async (req, res) => {
+api.post('/profile/toggle-status', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const actingUser = (req as any).user;
   const { profileId, newStatus } = req.body;
 
   if (!profileId) {
@@ -663,6 +873,15 @@ api.post('/profile/toggle-status', async (req, res) => {
   const supabase = getSupabaseServer();
   if (supabase) {
     try {
+      const { data: prof, error: profErr } = await supabase
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', profileId)
+        .maybeSingle();
+
+      if (profErr || !prof) return res.status(404).json({ success: false, error: 'Profile not found' });
+      if (prof.user_id !== actingUser.id) return res.status(403).json({ success: false, error: 'Forbidden: You do not own this profile.' });
+
       const { error } = await supabase
         .from('profiles')
         .update({ is_active: !!newStatus, updated_at: new Date().toISOString() })
@@ -680,15 +899,12 @@ api.post('/profile/toggle-status', async (req, res) => {
 });
 
 // API Route: Update Profile & Emergency Contacts with Subscription Check (Gate 2)
-api.put('/profile/:id', async (req, res) => {
+api.put('/profile/:id', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const profileId = req.params.id;
-  const userId = (req.headers['x-user-id'] || req.body?.userId || req.body?.profile?.user_id) as string;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
   const { profile, contacts } = req.body;
-
-  if (!userId) {
-    return res.status(401).json({ success: false, error: 'User authentication required' });
-  }
 
   const supabase = getSupabaseServer();
   let subStatus = 'active';
@@ -696,6 +912,20 @@ api.put('/profile/:id', async (req, res) => {
 
   if (supabase) {
     try {
+      // Verify profile ownership
+      const { data: existingProfile, error: fetchErr } = await supabase
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', profileId)
+        .maybeSingle();
+
+      if (fetchErr || !existingProfile) {
+        return res.status(404).json({ success: false, error: 'Profile not found' });
+      }
+      if (existingProfile.user_id !== actingUser.id) {
+        return res.status(403).json({ success: false, error: 'Forbidden: You do not own this profile.' });
+      }
+
       const { data: sub } = await supabase
         .from('subscriptions')
         .select('status, past_due_since')
@@ -796,13 +1026,14 @@ api.put('/profile/:id', async (req, res) => {
 });
 
 // FEATURE 1: Self-Service Sticker Deactivate (by sticker ID, verified owner)
-api.post('/stickers/:stickerId/deactivate', async (req, res) => {
+api.post('/stickers/:stickerId/deactivate', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const stickerId = req.params.stickerId;
-  const userId = (req.headers['x-user-id'] || req.body?.userId) as string;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
 
-  if (!stickerId || !userId) {
-    return res.status(400).json({ success: false, error: 'Sticker ID and User ID are required' });
+  if (!stickerId) {
+    return res.status(400).json({ success: false, error: 'Sticker ID is required' });
   }
 
   const supabase = getSupabaseServer();
@@ -848,12 +1079,14 @@ api.post('/stickers/:stickerId/deactivate', async (req, res) => {
 });
 
 // FEATURE 4: Add Family Member Profile & Update Subscription Billing Total
-api.post('/profiles/add-family', async (req, res) => {
+api.post('/profiles/add-family', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { userId, profile_label, blood_type, allergies, conditions, medications, organ_donor, doctor_contact, contacts } = req.body;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const { profile_label, blood_type, allergies, conditions, medications, organ_donor, doctor_contact, contacts } = req.body;
 
-  if (!userId || !profile_label) {
-    return res.status(400).json({ success: false, error: 'User ID and Profile Label are required' });
+  if (!profile_label) {
+    return res.status(400).json({ success: false, error: 'Profile Label is required' });
   }
 
   const supabase = getSupabaseServer();
@@ -954,10 +1187,11 @@ api.post('/profiles/add-family', async (req, res) => {
 const handleProfileDelete = async (req: express.Request, res: express.Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const profileId = req.params.profileId;
-  const userId = (req.headers['x-user-id'] || req.body?.userId) as string;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
 
-  if (!profileId || !userId) {
-    return res.status(400).json({ success: false, error: 'Profile ID and User ID are required' });
+  if (!profileId) {
+    return res.status(400).json({ success: false, error: 'Profile ID is required' });
   }
 
   const supabase = getSupabaseServer();
@@ -968,9 +1202,13 @@ const handleProfileDelete = async (req: express.Request, res: express.Response) 
         .from('profiles')
         .select('id, user_id')
         .eq('id', profileId)
-        .single();
+        .maybeSingle();
 
-      if (!prof || prof.user_id !== userId) {
+      if (!prof) {
+        return res.status(404).json({ success: false, error: 'Profile not found' });
+      }
+
+      if (prof.user_id !== userId) {
         return res.status(403).json({ success: false, error: 'Unauthorized to delete this profile' });
       }
 
@@ -1018,15 +1256,17 @@ const handleProfileDelete = async (req: express.Request, res: express.Response) 
   return res.json({ success: true, profileId, message: 'Profile soft-deleted (Demo Mode)' });
 };
 
-api.post('/profile/:profileId/delete', handleProfileDelete);
-api.delete('/profile/:profileId', handleProfileDelete);
+api.post('/profile/:profileId/delete', verifyUserServer, handleProfileDelete);
+api.delete('/profile/:profileId', verifyUserServer, handleProfileDelete);
 
 // FEATURE 3: Self-Service Complete Account Soft-Deletion
-api.post('/account/delete', async (req, res) => {
+api.post('/account/delete', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { userId, confirmation } = req.body;
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const { confirmation } = req.body;
 
-  if (!userId || confirmation !== 'DELETE') {
+  if (confirmation !== 'DELETE') {
     return res.status(400).json({ success: false, error: 'Confirmation string "DELETE" is required.' });
   }
 
@@ -1075,9 +1315,16 @@ api.post('/account/delete', async (req, res) => {
 });
 
 // FEATURE 4: Fetch All Non-Deleted Profiles for User (Multi-Profile)
-api.get('/profiles/user/:userId', async (req, res) => {
+api.get('/profiles/user/:userId', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const userId = req.params.userId;
+  const actingUser = (req as any).user;
+  const requestedUserId = req.params.userId;
+
+  if (requestedUserId && requestedUserId !== actingUser.id) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Cannot access other users profiles' });
+  }
+
+  const userId = actingUser.id;
   const supabase = getSupabaseServer();
 
   if (supabase) {
@@ -1101,8 +1348,9 @@ api.get('/profiles/user/:userId', async (req, res) => {
 });
 
 // API Route: Reactivate Physical Sticker
-api.post('/sticker/reactivate', async (req, res) => {
+api.post('/sticker/reactivate', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const actingUser = (req as any).user;
   const { pin, profileId } = req.body;
 
   if (!pin || !profileId) {
@@ -1112,6 +1360,20 @@ api.post('/sticker/reactivate', async (req, res) => {
   const supabase = getSupabaseServer();
   if (supabase) {
     try {
+      // Verify profile belongs to acting user
+      const { data: prof, error: profErr } = await supabase
+        .from('profiles')
+        .select('id, user_id')
+        .eq('id', profileId)
+        .maybeSingle();
+
+      if (profErr || !prof) {
+        return res.status(404).json({ success: false, error: 'Profile not found' });
+      }
+      if (prof.user_id !== actingUser.id) {
+        return res.status(403).json({ success: false, error: 'Forbidden: You do not own this profile.' });
+      }
+
       const { error } = await supabase
         .from('stickers')
         .update({ status: 'activated', activated_at: new Date().toISOString() })
@@ -1129,13 +1391,21 @@ api.post('/sticker/reactivate', async (req, res) => {
 });
 
 // PIECE 2 - Shop Purchase / Order Creation & PIN Generation
-api.post('/shop/checkout', async (req, res) => {
+api.post('/shop/checkout', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { userId, quantity = 1, shippingAddress = '', channel = 'website' } = req.body;
 
-  if (!userId) {
-    return res.status(401).json({ success: false, error: 'User registration/login required for purchase.' });
+  // Step 6: Gate simulated payments in production
+  if (!isSimulatedPaymentAllowed()) {
+    return res.status(503).json({
+      success: false,
+      error: 'Simulated payments are disabled in production environment. Real payment gateway integration required.',
+      error_bm: 'Pembayaran simulasi dinyahdayakan dalam persekitaran produksi. Gerbang pembayaran sebenar diperlukan.'
+    });
   }
+
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const { quantity = 1, shippingAddress = '', channel = 'website' } = req.body;
 
   const supabase = getSupabaseServer();
 
@@ -1245,9 +1515,16 @@ api.post('/shop/checkout', async (req, res) => {
 });
 
 // PIECE 5 - User Subscription Status Route with 14-Day Grace Period Transition
-api.get('/subscription/:userId', async (req, res) => {
+api.get('/subscription/:userId', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const userId = req.params.userId;
+  const actingUser = (req as any).user;
+  const requestedUserId = req.params.userId;
+
+  if (requestedUserId && requestedUserId !== actingUser.id) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Cannot access other users subscription' });
+  }
+
+  const userId = actingUser.id;
   const supabase = getSupabaseServer();
 
   if (supabase) {
@@ -1324,9 +1601,16 @@ api.get('/subscription/:userId', async (req, res) => {
 });
 
 // Reactivate Subscription Route
-api.post('/subscription/:userId/reactivate', async (req, res) => {
+api.post('/subscription/:userId/reactivate', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const userId = req.params.userId;
+  const actingUser = (req as any).user;
+  const requestedUserId = req.params.userId;
+
+  if (requestedUserId && requestedUserId !== actingUser.id) {
+    return res.status(403).json({ success: false, error: 'Forbidden: Cannot reactivate other users subscription' });
+  }
+
+  const userId = actingUser.id;
   const supabase = getSupabaseServer();
   const nextPeriod = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -1433,10 +1717,39 @@ api.post('/scan', async (req, res) => {
           longitude: longitude || null,
           location_shared: !!locationShared,
           email_sent: false,
-          sms_sent: false
+          sms_sent: false,
+          alert_suppressed: false
         }]);
     } catch (logException) {
       console.error('Exception writing scan to DB:', logException);
+    }
+  }
+
+  // 24-hour rate limit check: count scans for this profile in the last 24 hours (excluding the current one)
+  let alertSuppressed24h = false;
+  if (supabase && profileData) {
+    try {
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data: scans24h } = await supabase
+        .from('scans')
+        .select('id, location_shared, scanned_at')
+        .eq('profile_id', profileId)
+        .gte('scanned_at', twentyFourHoursAgo)
+        .neq('id', scanRecordId);
+
+      const recentCount = scans24h ? scans24h.length : 0;
+      if (recentCount >= 5) {
+        const hasLocationShared = (scans24h || []).some(s => s.location_shared === true);
+        if (!hasLocationShared) {
+          alertSuppressed24h = true;
+          await supabase
+            .from('scans')
+            .update({ alert_suppressed: true })
+            .eq('id', scanRecordId);
+        }
+      }
+    } catch (countErr) {
+      console.error('Error checking 24h scans for alert suppression:', countErr);
     }
   }
 
@@ -1479,94 +1792,175 @@ api.post('/scan', async (req, res) => {
     }
   }
 
-  // Gate 1: If subscription is cancelled, suppress outbound alert email completely
-  if (victimSubStatus === 'cancelled') {
+  let emailSent = false;
+  let smsSent = false;
+  let alertChannel = 'none';
+  let targetRecipient = '';
+  let statusMessage = cooldownActive 
+    ? 'Cooldown active (alert suppressed)' 
+    : alertSuppressed24h 
+    ? '24-hour ungrounded scan limit exceeded (alert suppressed)' 
+    : 'No alert needed';
+
+  const isB2BProfile = !!profileData?.organization_id;
+
+  // B2C Subscription Gate: If B2C profile and subscription is cancelled, suppress outbound alert
+  if (!isB2BProfile && victimSubStatus === 'cancelled') {
     return res.json({
       success: true,
       alertSent: false,
       emailSent: false,
+      smsSent: false,
       cooldownActive: false,
+      alertSuppressed: alertSuppressed24h,
       subscriptionStatus: 'cancelled',
       message: 'Scan logged in database. Outbound alert email suppressed because user subscription is cancelled.'
     });
   }
 
-  let emailSent = false;
-  let statusMessage = cooldownActive ? 'Cooldown active (alert email suppressed)' : 'No alert needed';
+  // Active / Grace period alert dispatch (suppressed if 30-min cooldown or 24h suppression is active)
+  if (!cooldownActive && !alertSuppressed24h) {
+    if (isB2BProfile) {
+      // B2B FLOW: Primary alert recipient is safety_officer_phone
+      const safetyPhone = profileData?.safety_officer_phone ? String(profileData.safety_officer_phone).trim() : '';
+      const workerPhone = profileData?.worker_phone ? String(profileData.worker_phone).trim() : '';
+      const recipientPhone = safetyPhone || workerPhone;
 
-  // For active or past_due (within 14-day grace period): Send email if not on cooldown
-  if (!cooldownActive && isResendConfigured && userData?.email) {
-    try {
-      const { Resend } = await import('resend');
-      const resend = new Resend(resendApiKey);
+      if (recipientPhone) {
+        alertChannel = 'sms';
+        targetRecipient = recipientPhone;
+        const victimName = profileData?.full_name || 'Pekerja';
+        let locationText = '';
+        if (latitude && longitude) {
+          locationText = ` Lokasi: https://maps.google.com/?q=${latitude},${longitude}`;
+        }
+        const smsMessage = `[KECEMASAN JAGA] Profil kecemasan pekerja tapak ${victimName} baru sahaja diimbas.${locationText} Sila hubungi / semak segera.`;
 
-      const victimName = userData?.full_name || 'Penunggang Jaga';
-      const bloodType = profileData?.blood_type || 'Unknown';
-      const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
+        const smsResult = await sendSmsAlert(recipientPhone, smsMessage);
+        if (smsResult.success) {
+          smsSent = true;
+          statusMessage = `Emergency alert SMS sent to safety officer / contact (${recipientPhone})`;
 
-      let locationSection = '<p style="color: #64748b; font-size: 13px;">Lokasi GPS tidak dikongsi oleh pengimbas.</p>';
-      if (latitude && longitude) {
-        const mapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-        locationSection = `
-          <div style="background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 12px; padding: 16px; margin: 16px 0;">
-            <p style="margin: 0 0 8px 0; font-weight: bold; color: #991b1b;">Lokasi Kemalangan / Imbasan GPS Disahkan:</p>
-            <p style="margin: 0 0 12px 0; color: #4b5563; font-size: 13px;">Koordinat: ${latitude}, ${longitude}</p>
-            <a href="${mapsUrl}" target="_blank" style="background-color: #dc2626; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block; font-size: 14px;">
-              Buka di Google Maps
-            </a>
-          </div>
-        `;
+          if (supabase) {
+            await supabase
+              .from('scans')
+              .update({ sms_sent: true, email_sent: false })
+              .eq('id', scanRecordId);
+          }
+        } else {
+          statusMessage = `SMS gateway error: ${smsResult.error}`;
+        }
+      } else if (isResendConfigured && userData?.email) {
+        // Fallback to email as last resort if no phone exists for B2B profile
+        alertChannel = 'email';
+        targetRecipient = userData.email;
+        try {
+          const { Resend } = await import('resend');
+          const resend = new Resend(resendApiKey);
+          const victimName = profileData?.full_name || 'Pekerja Tapak Jaga';
+          const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
+
+          await resend.emails.send({
+            from: 'Jaga.my Alerts <alerts@jaga.my>',
+            to: userData.email,
+            subject: `[KECEMASAN B2B] Profil pekerja tapak telah diimbas - ${victimName}`,
+            html: `<p>Profil pekerja ${victimName} baru sahaja diimbas pada ${scanTime}.</p>`
+          });
+
+          emailSent = true;
+          statusMessage = 'Emergency alert email dispatched via Resend (B2B fallback)';
+          if (supabase) {
+            await supabase
+              .from('scans')
+              .update({ email_sent: true, sms_sent: false })
+              .eq('id', scanRecordId);
+          }
+        } catch (emailErr: any) {
+          console.error('Failed to send fallback B2B alert email:', emailErr);
+        }
       }
+    } else {
+      // B2C FLOW: Unchanged email-based alert to account owner
+      alertChannel = 'email';
+      targetRecipient = userData?.email || '';
 
-      await resend.emails.send({
-        from: 'Jaga.my Alerts <alerts@jaga.my>',
-        to: userData.email,
-        subject: `[KECEMASAN] Profil Jaga anda telah diimbas - ${victimName}`,
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #070A12; color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #1f2937;">
-            <div style="background-color: #dc2626; padding: 24px; text-align: center;">
-              <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 2px;">AMARAN IMBASAN KECEMASAN</h1>
-              <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">JAGA.MY EMERGENCY RESPONSE NETWORK</p>
-            </div>
-            <div style="padding: 24px;">
-              <p style="font-size: 16px; margin-top: 0;">Pelekat QR kecemasan milik <strong>${victimName}</strong> baru sahaja diimbas di tempat kejadian.</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-                <tr><td style="padding: 8px 0; color: #9ca3af;">Waktu Imbasan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${scanTime} (MYT)</td></tr>
-                <tr><td style="padding: 8px 0; color: #9ca3af;">Jenis Darah:</td><td style="padding: 8px 0; font-weight: bold; color: #ef4444; text-align: right;">${bloodType}</td></tr>
-                <tr><td style="padding: 8px 0; color: #9ca3af;">Alahan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${profileData?.allergies || 'Tiada'}</td></tr>
-              </table>
-              ${locationSection}
-              <p style="font-size: 12px; color: #9ca3af; margin-top: 24px; border-top: 1px solid #1f2937; padding-top: 16px; text-align: center;">
-                E-mel ini dijana secara automatik oleh platform Jaga.my. Sekiranya ini bukan kecemasan, sila semak papan pemuka anda.
-              </p>
-            </div>
-          </div>
-        `
-      });
+      if (isResendConfigured && userData?.email) {
+        try {
+          const { Resend } = await import('resend');
+          const resend = new Resend(resendApiKey);
 
-      emailSent = true;
-      statusMessage = 'Emergency alert email dispatched via Resend';
+          const victimName = userData?.full_name || 'Penunggang Jaga';
+          const bloodType = profileData?.blood_type || 'Unknown';
+          const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
 
-      // Update scan row with email_sent: true
-      if (supabase) {
-        await supabase
-          .from('scans')
-          .update({ email_sent: true, sms_sent: true })
-          .eq('id', scanRecordId);
+          let locationSection = '<p style="color: #64748b; font-size: 13px;">Lokasi GPS tidak dikongsi oleh pengimbas.</p>';
+          if (latitude && longitude) {
+            const mapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+            locationSection = `
+              <div style="background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 12px; padding: 16px; margin: 16px 0;">
+                <p style="margin: 0 0 8px 0; font-weight: bold; color: #991b1b;">Lokasi Kemalangan / Imbasan GPS Disahkan:</p>
+                <p style="margin: 0 0 12px 0; color: #4b5563; font-size: 13px;">Koordinat: ${latitude}, ${longitude}</p>
+                <a href="${mapsUrl}" target="_blank" style="background-color: #dc2626; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block; font-size: 14px;">
+                  Buka di Google Maps
+                </a>
+              </div>
+            `;
+          }
+
+          await resend.emails.send({
+            from: 'Jaga.my Alerts <alerts@jaga.my>',
+            to: userData.email,
+            subject: `[KECEMASAN] Profil Jaga anda telah diimbas - ${victimName}`,
+            html: `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #070A12; color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #1f2937;">
+                <div style="background-color: #dc2626; padding: 24px; text-align: center;">
+                  <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 2px;">AMARAN IMBASAN KECEMASAN</h1>
+                  <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">JAGA.MY EMERGENCY RESPONSE NETWORK</p>
+                </div>
+                <div style="padding: 24px;">
+                  <p style="font-size: 16px; margin-top: 0;">Pelekat QR kecemasan milik <strong>${victimName}</strong> baru sahaja diimbas di tempat kejadian.</p>
+                  <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
+                    <tr><td style="padding: 8px 0; color: #9ca3af;">Waktu Imbasan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${scanTime} (MYT)</td></tr>
+                    <tr><td style="padding: 8px 0; color: #9ca3af;">Jenis Darah:</td><td style="padding: 8px 0; font-weight: bold; color: #ef4444; text-align: right;">${bloodType}</td></tr>
+                    <tr><td style="padding: 8px 0; color: #9ca3af;">Alahan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${profileData?.allergies || 'Tiada'}</td></tr>
+                  </table>
+                  ${locationSection}
+                  <p style="font-size: 12px; color: #9ca3af; margin-top: 24px; border-top: 1px solid #1f2937; padding-top: 16px; text-align: center;">
+                    E-mel ini dijana secara automatik oleh platform Jaga.my. Sekiranya ini bukan kecemasan, sila semak papan pemuka anda.
+                  </p>
+                </div>
+              </div>
+            `
+          });
+
+          emailSent = true;
+          statusMessage = 'Emergency alert email dispatched via Resend';
+
+          if (supabase) {
+            await supabase
+              .from('scans')
+              .update({ email_sent: true, sms_sent: false })
+              .eq('id', scanRecordId);
+          }
+        } catch (emailErr) {
+          console.error('Failed to send emergency alert email via Resend:', emailErr);
+          statusMessage = 'Resend email dispatch error';
+        }
       }
-    } catch (emailErr) {
-      console.error('Failed to send emergency alert email via Resend:', emailErr);
-      statusMessage = 'Resend email dispatch error';
     }
   }
 
-  const alertSent = cooldownActive ? false : emailSent;
+  const alertSent = (cooldownActive || alertSuppressed24h) ? false : (emailSent || smsSent);
 
   return res.json({
     success: true,
-    alertSent: alertSent,
-    emailSent: alertSent,
-    cooldownActive: cooldownActive,
+    alertSent,
+    emailSent: isB2BProfile ? false : emailSent,
+    smsSent,
+    channel: alertChannel,
+    recipient: targetRecipient,
+    cooldownActive,
+    alertSuppressed: alertSuppressed24h,
     message: statusMessage
   });
 });
@@ -1575,36 +1969,6 @@ api.post('/scan', async (req, res) => {
 // INTERNAL ADMIN PANEL API ROUTES (PROTECTED SERVER-SIDE)
 // ============================================================================
 
-async function verifyAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const userId = (req.headers['x-user-id'] || req.query.userId || req.body?.userId) as string;
-
-  if (!userId || typeof userId !== 'string') {
-    return res.status(404).json({ success: false, error: 'Not Found' });
-  }
-
-  const supabase = getSupabaseServer();
-  if (supabase) {
-    try {
-      const { data: user, error } = await supabase
-        .from('users')
-        .select('is_admin')
-        .eq('id', userId)
-        .single();
-
-      if (!error && user && user.is_admin === true) {
-        return next();
-      }
-
-      console.warn(`Admin access denied for user: ${userId}. Reason:`, error?.message || 'is_admin is not true in DB');
-      return res.status(404).json({ success: false, error: 'Akaun anda belum mempunyai akses admin. Sila jalankan SQL migration V3.' });
-    } catch (err: any) {
-      return res.status(404).json({ success: false, error: 'Not Found' });
-    }
-  }
-
-  return next();
-}
 
 api.get('/admin/check-access', verifyAdminServer, (req, res) => {
   res.json({ success: true, isAdmin: true });
@@ -1735,13 +2099,25 @@ api.get('/admin/users', verifyAdminServer, async (req, res) => {
 
 api.get('/admin/stickers', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
+  const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
 
   if (supabase) {
     try {
-      const { data: stickers, error } = await supabase
+      let query = supabase
         .from('stickers')
-        .select('*')
-        .order('created_at', { ascending: false });
+        .select('*');
+
+      if (rawQ) {
+        let cleaned = rawQ.toUpperCase().replace(/\s+/g, '');
+        if (cleaned.startsWith('JGA-')) {
+          cleaned = cleaned.slice(4);
+        } else if (cleaned.startsWith('JGA')) {
+          cleaned = cleaned.slice(3);
+        }
+        query = query.ilike('pin', `%${cleaned}%`);
+      }
+
+      const { data: stickers, error } = await query.order('created_at', { ascending: false });
 
       if (error) throw error;
       return res.json({ success: true, stickers: stickers || [] });
@@ -1830,6 +2206,153 @@ api.put('/admin/stickers/:id/status', verifyAdminServer, async (req, res) => {
 
   return res.json({ success: true, message: 'Sticker status updated (Demo Mode)' });
 });
+
+// ============================================================================
+// ADMIN STICKER LOOKUP & AUDIT TRAIL (/admin/sticker-lookup)
+// ============================================================================
+
+// In-memory rate limiter: maximum 30 lookups per minute per admin session
+const stickerLookupRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+api.post('/admin/sticker-lookup', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const activeUserId = (req as any).user?.id || '00000000-0000-0000-0000-000000000000';
+  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket.remoteAddress || '127.0.0.1';
+  const clientUA = (req.headers['user-agent'] as string) || 'Unknown Browser';
+
+  // 1. Rate Limiting: 30 lookups per 60 seconds per admin session
+  const rateLimitKey = `${activeUserId || clientIp}`;
+  const now = Date.now();
+  const rateLimitRecord = stickerLookupRateLimitMap.get(rateLimitKey);
+
+  if (rateLimitRecord && now < rateLimitRecord.resetAt) {
+    if (rateLimitRecord.count >= 30) {
+      return res.status(429).json({
+        success: false,
+        error: 'Kadar carian melebihi had (30 seminit). Sila tunggu sebentar. / Rate limit exceeded (30 lookups per minute). Please try again shortly.'
+      });
+    }
+    rateLimitRecord.count += 1;
+  } else {
+    stickerLookupRateLimitMap.set(rateLimitKey, { count: 1, resetAt: now + 60 * 1000 });
+  }
+
+  const rawPin = req.body?.pin;
+  if (!rawPin || typeof rawPin !== 'string') {
+    return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat / Please enter a sticker PIN.' });
+  }
+
+  // 2. Normalize PIN: case-insensitive, trim whitespace, accept with or without dash/spaces
+  let cleanedPin = rawPin.trim().toUpperCase().replace(/\s+/g, '');
+  if (cleanedPin.startsWith('JGA') && !cleanedPin.startsWith('JGA-')) {
+    cleanedPin = `JGA-${cleanedPin.slice(3)}`;
+  } else if (cleanedPin.length === 4 && !cleanedPin.startsWith('JGA-')) {
+    cleanedPin = `JGA-${cleanedPin}`;
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) {
+    return res.status(500).json({ success: false, error: 'Supabase server unavailable' });
+  }
+
+  try {
+    // 3. Exact query on stickers table (do not reveal near matches)
+    const { data: sticker, error: stickerErr } = await supabase
+      .from('stickers')
+      .select('id, pin, status, activated_at, created_at, profile_id, organization_id, order_id')
+      .eq('pin', cleanedPin)
+      .maybeSingle();
+
+    if (stickerErr) throw stickerErr;
+
+    // 4. Log lookup attempt to admin_audit_log and sticker_lookup_audit tables
+    try {
+      await Promise.all([
+        supabase.from('admin_audit_log').insert([{
+          admin_user_id: activeUserId,
+          searched_pin: cleanedPin,
+          found: !!sticker,
+          created_at: new Date().toISOString()
+        }]),
+        supabase.from('sticker_lookup_audit').insert([{
+          admin_user_id: activeUserId,
+          searched_pin: cleanedPin,
+          found: !!sticker,
+          sticker_id: sticker ? sticker.id : null,
+          ip_address: clientIp,
+          user_agent: clientUA
+        }])
+      ]);
+    } catch (auditErr) {
+      console.warn('[Audit Warning] Could not record sticker lookup audit row:', auditErr);
+    }
+
+    if (!sticker) {
+      return res.status(404).json({
+        success: false,
+        found: false,
+        error: 'No sticker found for this PIN'
+      });
+    }
+
+    // 5. Enrich with linked profile, organization, and order details
+    let profileData: any = null;
+    let organizationData: any = null;
+    let orderData: any = null;
+
+    if (sticker.profile_id) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('id, full_name, profile_label, is_active, is_hidden, site_location, worker_phone')
+        .eq('id', sticker.profile_id)
+        .maybeSingle();
+      profileData = prof;
+    }
+
+    if (sticker.organization_id) {
+      const { data: org } = await supabase
+        .from('organizations')
+        .select('id, name, category, status')
+        .eq('id', sticker.organization_id)
+        .maybeSingle();
+      organizationData = org;
+    }
+
+    if (sticker.order_id) {
+      const { data: ord } = await supabase
+        .from('orders')
+        .select('id, quantity, status, created_at, total_price')
+        .eq('id', sticker.order_id)
+        .maybeSingle();
+      orderData = ord;
+    }
+
+    const qrScanUrl = `${req.protocol}://${req.get('host')}/s/${sticker.pin}`;
+    return res.json({
+      success: true,
+      found: true,
+      qrScanUrl,
+      sticker: {
+        id: sticker.id,
+        pin: sticker.pin,
+        status: sticker.status,
+        activated_at: sticker.activated_at,
+        created_at: sticker.created_at,
+        profile_id: sticker.profile_id,
+        organization_id: sticker.organization_id,
+        order_id: sticker.order_id,
+        scan_url: `/s/${sticker.pin}`,
+        profile: profileData,
+        organization: organizationData,
+        order: orderData
+      }
+    });
+  } catch (err: any) {
+    console.error('Sticker lookup server error:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 api.get('/admin/orders', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
@@ -2013,28 +2536,53 @@ api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) =
 // 1. Get info for worksite field collection tool
 api.get('/organizations/:id/field-info', async (req, res) => {
   const orgId = req.params.id;
+  const accessCode = (req.query.code || req.query.field_access_code || req.headers['x-field-access-code']) as string;
+
+  if (!accessCode || typeof accessCode !== 'string') {
+    return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
+  }
+
   const supabase = getSupabaseServer();
   if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
 
   const { data: org, error } = await supabase
     .from('organizations')
-    .select('id, name, category, status')
+    .select('id, name, category, status, field_access_code')
     .eq('id', orgId)
     .maybeSingle();
 
-  if (error || !org) {
-    return res.status(404).json({ success: false, error: 'Organization not found' });
+  if (error || !org || (org.field_access_code && org.field_access_code.toUpperCase() !== accessCode.trim().toUpperCase())) {
+    return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
   }
 
-  return res.json({ success: true, organization: org });
+  return res.json({ 
+    success: true, 
+    organization: {
+      id: org.id,
+      name: org.name,
+      category: org.category,
+      status: org.status
+    }
+  });
 });
 
 // 2. Submit worker from worksite field collection tool
 api.post('/field-collections', async (req, res) => {
+  const clientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown') as string;
+  if (!checkFieldCollectionRateLimit(clientIp)) {
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak permintaan penghantaran. Sila tunggu sebentar sebelum mencuba lagi. / Too many requests. Please wait a moment.'
+    });
+  }
+
   const {
     organization_id,
+    field_access_code,
+    access_code,
     collected_by,
     full_name,
+    worker_phone,
     blood_type,
     allergies,
     conditions,
@@ -2051,16 +2599,84 @@ api.post('/field-collections', async (req, res) => {
     consent_confirmed
   } = req.body;
 
+  const codeProvided = (field_access_code || access_code || req.headers['x-field-access-code']) as string;
+  if (!codeProvided || typeof codeProvided !== 'string') {
+    return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  // Validate organization and field_access_code
+  const { data: org, error: orgErr } = await supabase
+    .from('organizations')
+    .select('id, field_access_code')
+    .eq('id', organization_id)
+    .maybeSingle();
+
+  if (orgErr || !org || (org.field_access_code && org.field_access_code.toUpperCase() !== codeProvided.trim().toUpperCase())) {
+    return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
+  }
+
   if (!organization_id || !collected_by || !full_name) {
     return res.status(400).json({ success: false, error: 'Sila lengkapkan maklumat wajib / Required fields missing' });
+  }
+
+  // Emergency contact name AND phone are BOTH strictly required
+  if (!emergency_contact_name || !emergency_contact_name.trim() || !emergency_contact_phone || !emergency_contact_phone.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama dan nombor telefon hubungan kecemasan adalah wajib / Emergency contact name and phone are both required.'
+    });
+  }
+
+  const normContactPhone = normalizePhoneE164(emergency_contact_phone);
+  if (!normContactPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon hubungan kecemasan mestilah nombor sah (+60...) / Emergency contact phone must be a valid Malaysian phone number (+60...).'
+    });
+  }
+
+  // Safety Officer phone is strictly required for worksite alert routing
+  if (!safety_officer_phone || !safety_officer_phone.trim()) {
+    return res.status(400).json({ 
+      success: false, 
+      error: 'Nombor telefon pegawai keselamatan tapak (Safety Officer) wajib diisi / Safety officer phone number is required.' 
+    });
+  }
+
+  const normSafetyPhone = normalizePhoneE164(safety_officer_phone);
+  if (!normSafetyPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon pegawai keselamatan mestilah nombor sah (+60...) / Safety officer phone must be a valid Malaysian phone number (+60...).'
+    });
+  }
+
+  // Worker phone (if provided) must be normalized
+  let normWorkerPhone: string | null = null;
+  if (worker_phone && worker_phone.trim()) {
+    normWorkerPhone = normalizePhoneE164(worker_phone);
+    if (!normWorkerPhone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Nombor telefon pekerja tidak sah (+60...) / Worker phone number must be valid (+60...).'
+      });
+    }
   }
 
   if (!consent_confirmed) {
     return res.status(400).json({ success: false, error: 'Persetujuan lisan pekerja diperlukan / Verbal consent required' });
   }
 
-  const supabase = getSupabaseServer();
-  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+  const { contact_consent_confirmed } = req.body;
+  if (contact_consent_confirmed !== true) {
+    return res.status(400).json({
+      success: false,
+      error: 'Persetujuan perkongsian maklumat hubungan kecemasan dan pegawai keselamatan adalah wajib / Confirmation of permission to share emergency contact and safety officer details is required.'
+    });
+  }
 
   const { data, error } = await supabase
     .from('field_collections')
@@ -2068,20 +2684,22 @@ api.post('/field-collections', async (req, res) => {
       organization_id,
       collected_by: collected_by.trim(),
       full_name: full_name.trim(),
+      worker_phone: normWorkerPhone,
       blood_type: blood_type || 'Unknown',
       allergies: allergies ? allergies.trim() : '',
       conditions: conditions ? conditions.trim() : '',
       medications: medications ? medications.trim() : '',
-      emergency_contact_name: emergency_contact_name ? emergency_contact_name.trim() : '',
-      emergency_contact_phone: emergency_contact_phone ? emergency_contact_phone.trim() : '',
-      emergency_contact_relationship: emergency_contact_relationship ? emergency_contact_relationship.trim() : '',
+      emergency_contact_name: emergency_contact_name.trim(),
+      emergency_contact_phone: normContactPhone,
+      emergency_contact_relationship: emergency_contact_relationship ? emergency_contact_relationship.trim() : 'Contact',
       safety_officer_name: safety_officer_name ? safety_officer_name.trim() : null,
-      safety_officer_phone: safety_officer_phone ? safety_officer_phone.trim() : null,
+      safety_officer_phone: normSafetyPhone,
       site_location: site_location ? site_location.trim() : null,
       equipment_operated: equipment_operated ? equipment_operated.trim() : null,
       vehicle_type: vehicle_type ? vehicle_type.trim() : null,
       vehicle_plate: vehicle_plate ? vehicle_plate.trim() : null,
       consent_confirmed: true,
+      contact_consent_confirmed: true,
       review_status: 'pending'
     }])
     .select('*')
@@ -2161,10 +2779,12 @@ api.post('/admin/organizations', verifyAdminServer, async (req, res) => {
       contact_phone: contact_phone ? contact_phone.trim() : null,
       billing_rate_per_worker: Number(billing_rate_per_worker) || 3.99,
       sticker_unit_price: Number(sticker_unit_price) || 5.00,
+      field_access_code: generateFieldAccessCode(),
       status
     }])
     .select('*')
     .single();
+
 
   if (error) {
     return res.status(500).json({ success: false, error: error.message });
@@ -2208,6 +2828,12 @@ api.get('/admin/organizations/:id/review', verifyAdminServer, async (req, res) =
   const supabase = getSupabaseServer();
   if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
 
+  const { data: org } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('id', orgId)
+    .maybeSingle();
+
   let query = supabase
     .from('field_collections')
     .select('*')
@@ -2223,10 +2849,135 @@ api.get('/admin/organizations/:id/review', verifyAdminServer, async (req, res) =
     return res.status(500).json({ success: false, error: error.message });
   }
 
-  return res.json({ success: true, records: data || [] });
+  // Fetch stickers for this org to enrich approved records with QR/Sticker details
+  const { data: orgStickers } = await supabase
+    .from('stickers')
+    .select('id, pin, status, activated_at, profile_id')
+    .eq('organization_id', orgId);
+
+  const stickerMapByStickerId = new Map<string, any>();
+  const stickerMapByProfileId = new Map<string, any>();
+  (orgStickers || []).forEach((st: any) => {
+    if (st.id) stickerMapByStickerId.set(st.id, st);
+    if (st.profile_id) stickerMapByProfileId.set(st.profile_id, st);
+  });
+
+  const enrichedRecords = (data || []).map((rec: any) => {
+    let linkedSticker = null;
+    if (rec.sticker_id && stickerMapByStickerId.has(rec.sticker_id)) {
+      linkedSticker = stickerMapByStickerId.get(rec.sticker_id);
+    } else if (rec.profile_id && stickerMapByProfileId.has(rec.profile_id)) {
+      linkedSticker = stickerMapByProfileId.get(rec.profile_id);
+    }
+    return {
+      ...rec,
+      sticker: linkedSticker ? {
+        id: linkedSticker.id,
+        pin: linkedSticker.pin,
+        status: linkedSticker.status,
+        activated_at: linkedSticker.activated_at,
+        scan_url: `/s/${linkedSticker.pin}`
+      } : null
+    };
+  });
+
+  return res.json({ success: true, organization: org || null, records: enrichedRecords });
 });
 
-// 7. Approve field collection entry
+// 6b. Get active workers for an organization with sticker details
+api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  try {
+    // 1. Fetch non-deleted profiles for this organization
+    const { data: profiles, error: profErr } = await supabase
+      .from('profiles')
+      .select('id, full_name, profile_label, blood_type, site_location, safety_officer_name, created_at')
+      .eq('organization_id', orgId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+
+    if (profErr) {
+      return res.status(500).json({ success: false, error: profErr.message });
+    }
+
+    const profileList = profiles || [];
+    const profileIds = profileList.map(p => p.id);
+
+    // 2. Fetch emergency contacts existence for these profiles (boolean only)
+    const contactsMap = new Map<string, boolean>();
+    if (profileIds.length > 0) {
+      const { data: contacts } = await supabase
+        .from('emergency_contacts')
+        .select('profile_id')
+        .in('profile_id', profileIds);
+
+      (contacts || []).forEach(c => contactsMap.set(c.profile_id, true));
+    }
+
+    // 3. Fetch latest scan date for these profiles
+    const lastScanMap = new Map<string, string>();
+    if (profileIds.length > 0) {
+      const { data: scans } = await supabase
+        .from('scans')
+        .select('profile_id, scanned_at')
+        .in('profile_id', profileIds)
+        .order('scanned_at', { ascending: false });
+
+      (scans || []).forEach(s => {
+        if (!lastScanMap.has(s.profile_id)) {
+          lastScanMap.set(s.profile_id, s.scanned_at);
+        }
+      });
+    }
+
+    // 4. Fetch stickers linked directly to these profiles
+    const stickerMap = new Map<string, any>();
+    if (profileIds.length > 0) {
+      const { data: stickers } = await supabase
+        .from('stickers')
+        .select('id, pin, status, activated_at, profile_id')
+        .in('profile_id', profileIds);
+
+      (stickers || []).forEach((st: any) => {
+        if (st.profile_id && !stickerMap.has(st.profile_id)) {
+          stickerMap.set(st.profile_id, st);
+        }
+      });
+    }
+
+    // 5. Construct response workers list
+    const workers = profileList.map((p: any) => {
+      const st = stickerMap.get(p.id);
+      const sticker = st ? {
+        id: st.id,
+        pin: st.pin,
+        status: st.status,
+        activated_at: st.activated_at,
+        scan_url: `/s/${st.pin}`
+      } : null;
+
+      return {
+        id: p.id,
+        full_name: p.full_name || p.profile_label || 'Pekerja',
+        blood_type: p.blood_type || 'Unknown',
+        site_location: p.site_location || '',
+        has_emergency_contact: !!contactsMap.get(p.id),
+        safety_officer_name: p.safety_officer_name || '',
+        last_scan_date: lastScanMap.get(p.id) || null,
+        sticker
+      };
+    });
+
+    return res.json({ success: true, workers });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. Approve field collection entry atomically via Postgres Function (SECURITY DEFINER)
 api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, res) => {
   const recordId = req.params.id;
   const editedData = req.body?.editedData || {};
@@ -2249,130 +3000,106 @@ api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, 
   }
 
   // Merge any edits from reviewer
-  const finalFullName = (editedData.full_name || record.full_name).trim();
+  const finalFullName = (editedData.full_name || record.full_name || '').trim();
+  const finalWorkerPhone = editedData.worker_phone !== undefined ? editedData.worker_phone : (record.worker_phone || null);
   const finalBloodType = editedData.blood_type || record.blood_type || 'Unknown';
   const finalAllergies = editedData.allergies !== undefined ? editedData.allergies : (record.allergies || '');
   const finalConditions = editedData.conditions !== undefined ? editedData.conditions : (record.conditions || '');
   const finalMedications = editedData.medications !== undefined ? editedData.medications : (record.medications || '');
-  const finalContactName = editedData.emergency_contact_name !== undefined ? editedData.emergency_contact_name : (record.emergency_contact_name || '');
-  const finalContactPhone = editedData.emergency_contact_phone !== undefined ? editedData.emergency_contact_phone : (record.emergency_contact_phone || '');
-  const finalContactRel = editedData.emergency_contact_relationship !== undefined ? editedData.emergency_contact_relationship : (record.emergency_contact_relationship || '');
-  const finalSafetyName = editedData.safety_officer_name !== undefined ? editedData.safety_officer_name : record.safety_officer_name;
-  const finalSafetyPhone = editedData.safety_officer_phone !== undefined ? editedData.safety_officer_phone : record.safety_officer_phone;
-  const finalSiteLoc = editedData.site_location !== undefined ? editedData.site_location : record.site_location;
-  const finalEquip = editedData.equipment_operated !== undefined ? editedData.equipment_operated : record.equipment_operated;
-  const finalVehType = editedData.vehicle_type !== undefined ? editedData.vehicle_type : record.vehicle_type;
-  const finalVehPlate = editedData.vehicle_plate !== undefined ? editedData.vehicle_plate : record.vehicle_plate;
+  const finalContactName = (editedData.emergency_contact_name !== undefined ? editedData.emergency_contact_name : (record.emergency_contact_name || '')).trim();
+  const finalContactPhone = (editedData.emergency_contact_phone !== undefined ? editedData.emergency_contact_phone : (record.emergency_contact_phone || '')).trim();
+  const finalContactRel = (editedData.emergency_contact_relationship !== undefined ? editedData.emergency_contact_relationship : (record.emergency_contact_relationship || '')).trim();
+  const finalSafetyName = (editedData.safety_officer_name !== undefined ? editedData.safety_officer_name : (record.safety_officer_name || '')).trim();
+  const finalSafetyPhone = (editedData.safety_officer_phone !== undefined ? editedData.safety_officer_phone : (record.safety_officer_phone || '')).trim();
+  const finalSiteLoc = (editedData.site_location !== undefined ? editedData.site_location : (record.site_location || '')).trim();
+  const finalEquip = (editedData.equipment_operated !== undefined ? editedData.equipment_operated : (record.equipment_operated || '')).trim();
+  const finalVehType = (editedData.vehicle_type !== undefined ? editedData.vehicle_type : (record.vehicle_type || '')).trim();
+  const finalVehPlate = (editedData.vehicle_plate !== undefined ? editedData.vehicle_plate : (record.vehicle_plate || '')).trim();
 
-  // 1. Create live profile
-  const profileId = crypto.randomUUID();
-  const { data: newProfile, error: profErr } = await supabase
-    .from('profiles')
-    .insert([{
-      id: profileId,
-      user_id: null,
-      full_name: finalFullName,
-      profile_label: finalFullName,
-      organization_id: record.organization_id,
-      blood_type: finalBloodType,
-      allergies: finalAllergies,
-      conditions: finalConditions,
-      medications: finalMedications,
-      site_location: finalSiteLoc,
-      equipment_operated: finalEquip,
-      vehicle_type: finalVehType,
-      vehicle_plate: finalVehPlate,
-      safety_officer_name: finalSafetyName,
-      safety_officer_phone: finalSafetyPhone,
-      consent_recorded_by: record.collected_by,
-      consent_recorded_at: new Date().toISOString(),
-      consent_method: 'verbal_witnessed',
-      is_active: true,
-      is_hidden: false,
-      visible_fields: {
-        blood_type: true,
-        allergies: true,
-        conditions: true,
-        medications: true,
-        organ_donor: false,
-        contacts: true,
-        medical_insurance: false,
-        vehicle_insurance: false
-      }
-    }])
-    .select('*')
-    .single();
-
-  if (profErr || !newProfile) {
-    console.error('Failed to create worker profile:', profErr);
-    return res.status(500).json({ success: false, error: profErr?.message || 'Failed to create profile' });
+  // Validation: require BOTH emergency contact name and phone
+  if (!finalContactName || !finalContactPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama dan nombor telefon hubungan kecemasan adalah wajib / Emergency contact name and phone are both required.'
+    });
   }
 
-  // 2. Insert emergency contact if provided
-  if (finalContactName && finalContactPhone) {
-    await supabase.from('emergency_contacts').insert([{
-      profile_id: profileId,
-      name: finalContactName,
-      phone: finalContactPhone,
-      relationship: finalContactRel || 'Contact',
-      priority_order: 1
-    }]);
+  const normContactPhone = normalizePhoneE164(finalContactPhone);
+  if (!normContactPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon hubungan kecemasan tidak sah (+60...) / Emergency contact phone number is invalid.'
+    });
   }
 
-  // 3. Generate activated sticker PIN
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let pin = '';
-  for (let attempt = 0; attempt < 10; attempt++) {
-    let rand = '';
-    for (let i = 0; i < 4; i++) {
-      rand += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    const candidatePin = `JGA-${rand}`;
-    const { data: existing } = await supabase
-      .from('stickers')
-      .select('id')
-      .eq('pin', candidatePin)
-      .maybeSingle();
-    if (!existing) {
-      pin = candidatePin;
-      break;
+  // Validation: require safety_officer_phone for org-linked profiles
+  if (!finalSafetyPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon pegawai keselamatan adalah wajib / Safety officer phone number is required.'
+    });
+  }
+
+  const normSafetyPhone = normalizePhoneE164(finalSafetyPhone);
+  if (!normSafetyPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon pegawai keselamatan tidak sah (+60...) / Safety officer phone number is invalid.'
+    });
+  }
+
+  // Validation: normalize worker phone if provided
+  let normWorkerPhone: string | null = null;
+  if (finalWorkerPhone && String(finalWorkerPhone).trim()) {
+    normWorkerPhone = normalizePhoneE164(String(finalWorkerPhone));
+    if (!normWorkerPhone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Nombor telefon pekerja tidak sah (+60...) / Worker phone number is invalid.'
+      });
     }
   }
 
-  if (!pin) {
-    pin = `JGA-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+  // Execute atomic approval inside Postgres transaction
+  try {
+    const { data: rpcResult, error: rpcErr } = await supabase.rpc('approve_field_collection', {
+      p_record_id: recordId,
+      p_full_name: finalFullName,
+      p_worker_phone: normWorkerPhone,
+      p_blood_type: finalBloodType,
+      p_allergies: finalAllergies,
+      p_conditions: finalConditions,
+      p_medications: finalMedications,
+      p_contact_name: finalContactName,
+      p_contact_phone: normContactPhone,
+      p_contact_relationship: finalContactRel || 'Contact',
+      p_safety_officer_name: finalSafetyName || '',
+      p_safety_officer_phone: normSafetyPhone,
+      p_site_location: finalSiteLoc || '',
+      p_equipment_operated: finalEquip || '',
+      p_vehicle_type: finalVehType || '',
+      p_vehicle_plate: finalVehPlate || ''
+    });
+
+    if (rpcErr || !rpcResult) {
+      console.error('[Atomic Approval RPC Failed]:', rpcErr);
+      return res.status(500).json({
+        success: false,
+        error: rpcErr?.message || 'Database error during atomic approval'
+      });
+    }
+
+    return res.json({
+      success: true,
+      profileId: rpcResult.profile_id,
+      stickerId: rpcResult.sticker_id,
+      pin: rpcResult.pin,
+      stickerUrl: rpcResult.sticker_url
+    });
+  } catch (err: any) {
+    console.error('[Atomic Approval Exception]:', err);
+    return res.status(500).json({ success: false, error: err.message });
   }
-
-  const { data: newSticker, error: stickerErr } = await supabase
-    .from('stickers')
-    .insert([{
-      pin,
-      status: 'activated',
-      profile_id: profileId,
-      organization_id: record.organization_id,
-      activated_at: new Date().toISOString()
-    }])
-    .select('*')
-    .single();
-
-  if (stickerErr) {
-    console.error('Failed to create sticker for worker:', stickerErr);
-    return res.status(500).json({ success: false, error: stickerErr.message });
-  }
-
-  // 4. Update field_collections record to approved
-  await supabase
-    .from('field_collections')
-    .update({ review_status: 'approved' })
-    .eq('id', recordId);
-
-  return res.json({
-    success: true,
-    profileId,
-    stickerId: newSticker.id,
-    pin,
-    stickerUrl: `/s/${pin}`
-  });
 });
 
 // 8. Reject field collection entry
@@ -2578,8 +3305,7 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
 app.get('/s/:identifier', handleQrResolver);
 api.get('/s/:identifier', handleQrResolver);
 
-// Mount API router to handle both /api/* and /* (essential for Vercel serverless rewrites)
+// Mount API router strictly under /api (never at root, to prevent intercepting SPA routes)
 app.use('/api', api);
-app.use(api);
 
 export default app;

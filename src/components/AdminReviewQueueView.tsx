@@ -17,10 +17,16 @@ import {
   Truck, 
   Tag, 
   Check, 
-  X
+  X,
+  QrCode,
+  Download,
+  Printer
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { getT, Language } from '../lib/translations';
 import { FieldCollectionRecord, Organization, ReviewStatus } from '../types';
+import { db } from '../lib/db';
+import { StickerQrModal, StickerQrData } from './StickerQrModal';
 
 interface AdminReviewQueueViewProps {
   organizationId: string;
@@ -59,13 +65,91 @@ export function AdminReviewQueueView({
     stickerUrl: string;
     workerName: string;
   } | null>(null);
+  const [approvalQrUrl, setApprovalQrUrl] = useState<string>('');
+
+  // Sticker QR display modal
+  const [selectedWorkerSticker, setSelectedWorkerSticker] = useState<StickerQrData | null>(null);
+  const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
+
+  // Generate QR image when approvalResult is present
+  useEffect(() => {
+    if (approvalResult?.pin) {
+      const scanUrl = approvalResult.stickerUrl || `${window.location.origin}/s/${approvalResult.pin}`;
+      QRCode.toDataURL(scanUrl, {
+        width: 320,
+        margin: 2,
+        color: {
+          dark: '#070A12',
+          light: '#ffffff',
+        },
+      }).then(url => {
+        setApprovalQrUrl(url);
+      }).catch(err => {
+        console.error('Failed to generate approval QR:', err);
+      });
+    } else {
+      setApprovalQrUrl('');
+    }
+  }, [approvalResult]);
+
+  const handleDownloadApprovalQr = () => {
+    if (!approvalQrUrl || !approvalResult) return;
+    const link = document.createElement('a');
+    link.href = approvalQrUrl;
+    link.download = `jaga-qr-${approvalResult.pin}-${approvalResult.workerName.replace(/[^a-zA-Z0-9]/g, '_')}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handlePrintApprovalQr = () => {
+    if (!approvalQrUrl || !approvalResult) return;
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const scanUrl = approvalResult.stickerUrl || `${window.location.origin}/s/${approvalResult.pin}`;
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Print QR - ${approvalResult.workerName}</title>
+          <style>
+            @page { size: auto; margin: 15mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+            .card { border: 2px dashed #333; border-radius: 16px; padding: 24px; text-align: center; max-width: 320px; }
+            h2 { margin: 0 0 4px 0; font-size: 18px; font-weight: 800; color: #111; }
+            p.org { margin: 0 0 16px 0; font-size: 13px; color: #666; font-weight: 600; text-transform: uppercase; }
+            img { width: 220px; height: 220px; }
+            .pin { font-family: monospace; font-size: 18px; font-weight: 900; margin-top: 12px; letter-spacing: 2px; color: #000; }
+            .url { font-size: 11px; color: #666; margin-top: 6px; word-break: break-all; font-family: monospace; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h2>${approvalResult.workerName}</h2>
+            <p class="org">${org?.name || 'JAGA B2B'}</p>
+            <img src="${approvalQrUrl}" />
+            <div class="pin">${approvalResult.pin}</div>
+            <div class="url">${scanUrl}</div>
+          </div>
+          <script>
+            window.onload = function() {
+              window.print();
+              window.close();
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
   // Fetch review records and org info
   const fetchRecords = async () => {
     setIsLoading(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/organizations/${organizationId}/review`, {
-        headers: { 'x-user-id': userId },
+        headers: { ...authHeaders },
         cache: 'no-store'
       });
       const data = await res.json();
@@ -87,7 +171,7 @@ export function AdminReviewQueueView({
 
   useEffect(() => {
     fetchRecords();
-  }, [organizationId]);
+  }, [organizationId, userId]);
 
   // Handler for modifying an inline edited field
   const handleFieldChange = (recordId: string, field: keyof FieldCollectionRecord, value: any) => {
@@ -113,12 +197,13 @@ export function AdminReviewQueueView({
   const handleApprove = async (record: FieldCollectionRecord) => {
     setIsProcessingAction(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const edits = editStates[record.id] || {};
       const res = await fetch(`/api/admin/field-collections/${record.id}/approve`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({ editedData: edits })
       });
@@ -132,18 +217,33 @@ export function AdminReviewQueueView({
           'success'
         );
 
-        // Update local list
-        setRecords(prev => prev.map(r => r.id === record.id ? { ...r, review_status: 'approved' } : r));
+        const approvedWorkerName = (getVal(record, 'full_name') as string) || record.full_name;
+        
+        // Update local list with sticker details
+        setRecords(prev => prev.map(r => r.id === record.id ? { 
+          ...r, 
+          review_status: 'approved',
+          profile_id: data.profileId,
+          sticker_id: data.stickerId,
+          sticker: {
+            id: data.stickerId,
+            pin: data.pin,
+            status: 'activated',
+            scan_url: data.stickerUrl || `/s/${data.pin}`,
+            activated_at: new Date().toISOString()
+          }
+        } as any : r));
 
-        // Open approval result modal with live URL
+        // Open approval result modal with QR + Download + Print
         setApprovalResult({
           profileId: data.profileId,
           pin: data.pin,
-          stickerUrl: data.stickerUrl || `/s/${data.pin}`,
-          workerName: (getVal(record, 'full_name') as string) || record.full_name
+          stickerUrl: data.stickerUrl || `${window.location.origin}/s/${data.pin}`,
+          workerName: approvedWorkerName
         });
       } else {
-        showToast(data.error || 'Failed to approve record', 'error');
+        const errMsg = data.error || 'Failed to approve record';
+        showToast(errMsg, 'error');
       }
     } catch (err) {
       console.error('Approve record error:', err);
@@ -153,16 +253,104 @@ export function AdminReviewQueueView({
     }
   };
 
+  // Show QR code modal for an approved worker
+  const handleShowWorkerQr = async (record: FieldCollectionRecord) => {
+    const recAny = record as any;
+    if (recAny.sticker) {
+      setSelectedWorkerSticker({
+        id: recAny.sticker.id,
+        pin: recAny.sticker.pin,
+        status: recAny.sticker.status || 'activated',
+        activated_at: recAny.sticker.activated_at,
+        scan_url: recAny.sticker.scan_url || `/s/${recAny.sticker.pin}`,
+        profile: {
+          id: recAny.profile_id || recAny.sticker.profile_id,
+          full_name: (getVal(record, 'full_name') as string) || record.full_name
+        },
+        organization: org ? { id: org.id, name: org.name } : null
+      });
+      return;
+    }
+
+    // Fallback: look up worker from organization workers endpoint
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${organizationId}/workers`, {
+        headers: { ...authHeaders },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.workers) {
+        const match = data.workers.find((w: any) => 
+          w.full_name === record.full_name || (record.worker_phone && w.worker_phone === record.worker_phone)
+        );
+        if (match && match.sticker) {
+          setSelectedWorkerSticker({
+            id: match.sticker.id,
+            pin: match.sticker.pin,
+            status: match.sticker.status || 'activated',
+            activated_at: match.sticker.activated_at,
+            scan_url: match.sticker.scan_url || `/s/${match.sticker.pin}`,
+            profile: {
+              id: match.id,
+              full_name: match.full_name
+            },
+            organization: org ? { id: org.id, name: org.name } : null
+          });
+          return;
+        }
+      }
+      showToast(lang === 'bm' ? 'Pelekat untuk pekerja ini belum didaftarkan.' : 'No sticker found for this worker.', 'error');
+    } catch (err) {
+      console.error('Failed to lookup worker sticker:', err);
+      showToast('Error looking up worker sticker', 'error');
+    }
+  };
+
+  const handleUpdateStickerStatus = async (stickerId: string, newStatus: string) => {
+    setIsUpdatingStickerStatus(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/stickers/${stickerId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSelectedWorkerSticker(prev => prev ? { ...prev, status: newStatus } : null);
+        showToast(
+          lang === 'bm' 
+            ? `Status pelekat dikemas kini ke: ${newStatus.toUpperCase()}` 
+            : `Sticker status updated to: ${newStatus.toUpperCase()}`,
+          'success'
+        );
+        await fetchRecords();
+      } else {
+        showToast(data.error || 'Failed to update status', 'error');
+      }
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      showToast('Error updating sticker status', 'error');
+    } finally {
+      setIsUpdatingStickerStatus(false);
+    }
+  };
+
   // Reject a record
   const handleConfirmReject = async () => {
     if (!rejectingRecord) return;
     setIsProcessingAction(true);
     try {
+      const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/field-collections/${rejectingRecord.id}/reject`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({ reason: rejectionReason.trim() })
       });
@@ -367,6 +555,24 @@ export function AdminReviewQueueView({
                       />
                     ) : (
                       <p className="text-xs font-bold text-white">{record.full_name}</p>
+                    )}
+                  </div>
+
+                  {/* Worker Phone */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono text-white/50 uppercase">
+                      {t.workerPhoneLabel}
+                    </label>
+                    {isPending ? (
+                      <input
+                        type="tel"
+                        value={(getVal(record, 'worker_phone') as string) || ''}
+                        onChange={(e) => handleFieldChange(record.id, 'worker_phone', e.target.value)}
+                        placeholder="012-3456789"
+                        className="w-full bg-slate-900 border border-white/20 rounded-xl py-2 px-3 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    ) : (
+                      <p className="text-xs font-bold text-white font-mono">{record.worker_phone || '-'}</p>
                     )}
                   </div>
 
@@ -618,6 +824,44 @@ export function AdminReviewQueueView({
                     </button>
                   </div>
                 )}
+
+                {/* Bottom Actions for Approved Worker Entry */}
+                {isApproved && (
+                  <div className="pt-4 border-t border-white/10 flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                        {lang === 'bm' ? 'Telah Diluluskan & Aktif' : 'Approved & Active'}
+                      </span>
+                      {(record as any).sticker?.pin && (
+                        <span className="text-xs font-mono font-black text-amber-400">
+                          PIN: {(record as any).sticker.pin}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleShowWorkerQr(record)}
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-2 px-4 rounded-xl shadow transition flex items-center gap-1.5 hover:scale-105 cursor-pointer"
+                      >
+                        <QrCode size={14} />
+                        <span>{t.showQrBtn}</span>
+                      </button>
+
+                      {((record as any).profile_id || (record as any).sticker?.profile_id) && (
+                        <a
+                          href={`/p/${(record as any).profile_id || (record as any).sticker?.profile_id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2 px-3.5 rounded-xl border border-white/20 transition flex items-center gap-1.5"
+                        >
+                          <span>{lang === 'bm' ? 'Laman Kecemasan' : 'Emergency Page'}</span>
+                          <ExternalLink size={13} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -703,6 +947,21 @@ export function AdminReviewQueueView({
               </p>
             </div>
 
+            {/* QR Code Container */}
+            <div className="bg-white p-4 rounded-2xl mx-auto w-fit shadow-lg border-2 border-white/20">
+              {approvalQrUrl ? (
+                <img
+                  src={approvalQrUrl}
+                  alt={`QR Code for ${approvalResult.workerName}`}
+                  className="w-44 h-44 mx-auto block"
+                />
+              ) : (
+                <div className="w-44 h-44 flex items-center justify-center text-slate-400">
+                  <RefreshCw size={24} className="animate-spin text-amber-500" />
+                </div>
+              )}
+            </div>
+
             <div className="bg-slate-950/80 border border-white/10 rounded-2xl p-4 space-y-2 text-left">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-white/50 font-mono uppercase">Kod PIN Pelekat:</span>
@@ -714,7 +973,28 @@ export function AdminReviewQueueView({
               </div>
             </div>
 
-            <div className="space-y-3 pt-2">
+            {/* Quick Actions: Download PNG & Print */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadApprovalQr}
+                className="liquid-glass hover:bg-white/15 text-white font-bold text-xs py-2.5 px-3 rounded-xl border border-white/15 flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Download size={14} className="text-emerald-400" />
+                <span>{lang === 'bm' ? 'Muat Turun PNG' : 'Download PNG'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintApprovalQr}
+                className="liquid-glass hover:bg-white/15 text-white font-bold text-xs py-2.5 px-3 rounded-xl border border-white/15 flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Printer size={14} className="text-amber-400" />
+                <span>{lang === 'bm' ? 'Cetak Pelekat' : 'Print Sticker'}</span>
+              </button>
+            </div>
+
+            <div className="space-y-3 pt-1">
               <a
                 href={`/p/${approvalResult.profileId}`}
                 target="_blank"
@@ -735,6 +1015,16 @@ export function AdminReviewQueueView({
           </div>
         </div>
       )}
+
+      {/* STICKER QR DISPLAY MODAL */}
+      <StickerQrModal
+        isOpen={!!selectedWorkerSticker}
+        onClose={() => setSelectedWorkerSticker(null)}
+        sticker={selectedWorkerSticker}
+        lang={lang}
+        onStatusChange={handleUpdateStickerStatus}
+        isUpdatingStatus={isUpdatingStickerStatus}
+      />
     </div>
   );
 }

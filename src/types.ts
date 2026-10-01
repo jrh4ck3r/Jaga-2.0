@@ -4,6 +4,8 @@ export interface User {
   phone: string;
   email: string;
   is_admin?: boolean;
+  is_org_placeholder?: boolean;
+  auth_user_id?: string | null;
   pdpa_consent_at?: string;
   pdpa_consent_version?: string;
   pdpa_consent_lang?: 'bm' | 'en';
@@ -49,6 +51,7 @@ export interface Profile {
   vehicle_insurance_policy_number?: string | null;
   vehicle_insurance_hotline?: string | null;
   full_name?: string | null;
+  worker_phone?: string | null;
   organization_id?: string | null;
   org_medical_visible?: boolean;
   site_location?: string | null;
@@ -164,6 +167,7 @@ export interface Organization {
   status: OrgStatus;
   created_at: string;
   worker_count?: number;
+  field_access_code?: string | null;
 }
 
 export interface Quotation {
@@ -184,6 +188,7 @@ export interface FieldCollectionRecord {
   organization_id: string;
   collected_by: string;
   full_name: string;
+  worker_phone?: string | null;
   blood_type?: string | null;
   allergies?: string | null;
   conditions?: string | null;

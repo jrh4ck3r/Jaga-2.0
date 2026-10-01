@@ -167,6 +167,23 @@ export const db = {
     }
   },
 
+  async getAccessToken(): Promise<string | null> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data: { session } } = await supabase.auth.getSession();
+      return session?.access_token || null;
+    }
+    return null;
+  },
+
+  async getAuthHeaders(): Promise<Record<string, string>> {
+    const token = await this.getAccessToken();
+    if (token) {
+      return { 'Authorization': `Bearer ${token}` };
+    }
+    return {};
+  },
+
   async signUp(
     email: string, 
     password: string, 
@@ -191,6 +208,7 @@ export const db = {
       if (data.user) {
         const newUser: User = {
           id: data.user.id,
+          auth_user_id: data.user.id,
           full_name: fullName,
           phone,
           email,
@@ -485,11 +503,12 @@ export const db = {
     contacts: EmergencyContact[]
   ): Promise<{ success: boolean; error: string | null }> {
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch(`/api/profile/${profile.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': profile.user_id
+          ...authHeaders
         },
         body: JSON.stringify({ profile, contacts })
       });
@@ -565,7 +584,7 @@ export const db = {
 
   // Family Profiles & Lifecycle Management
   async addFamilyProfile(payload: {
-    userId: string;
+    userId?: string;
     profile_label: string;
     blood_type?: string;
     allergies?: string;
@@ -576,9 +595,13 @@ export const db = {
     contacts?: Array<{ name: string; phone: string; relationship: string }>;
   }): Promise<{ success: boolean; profile?: Profile; error?: string }> {
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch('/api/profiles/add-family', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
@@ -588,13 +611,14 @@ export const db = {
     }
   },
 
-  async deleteProfile(profileId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+  async deleteProfile(profileId: string, userId?: string): Promise<{ success: boolean; error?: string }> {
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch(`/api/profile/${profileId}/delete`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({ userId })
       });
@@ -605,12 +629,16 @@ export const db = {
     }
   },
 
-  async deleteAccount(userId: string): Promise<{ success: boolean; error?: string }> {
+  async deleteAccount(userId?: string): Promise<{ success: boolean; error?: string }> {
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch('/api/account/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, confirmation: 'DELETE' })
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ confirmation: 'DELETE' })
       });
       const data = await res.json();
       return data;
@@ -619,13 +647,14 @@ export const db = {
     }
   },
 
-  async deactivateSticker(stickerId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+  async deactivateSticker(stickerId: string, userId?: string): Promise<{ success: boolean; error?: string }> {
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch(`/api/stickers/${stickerId}/deactivate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId
+          ...authHeaders
         },
         body: JSON.stringify({ userId })
       });
@@ -742,36 +771,23 @@ export const db = {
 
   // Toggle QR Profile Active status (Deactivate / Reactivate QR)
   async toggleProfileStatus(profileId: string, newStatus: boolean): Promise<{ success: boolean; message?: string }> {
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        const { data, error } = await supabase.rpc('toggle_profile_status', {
-          target_profile_id: profileId,
-          new_status: newStatus
-        });
-        if (!error && data) {
-          return data;
-        }
-        // Direct table update fallback
-        const { error: updateErr } = await supabase
-          .from('profiles')
-          .update({ is_active: newStatus, updated_at: new Date().toISOString() })
-          .eq('id', profileId);
-        if (!updateErr) {
-          return { success: true };
-        }
-        return { success: false, message: updateErr.message };
-      } catch (err: any) {
-        return { success: false, message: err.message };
-      }
-    } else {
-      const local = getLocalStorageData();
-      if (local.profiles[profileId]) {
-        local.profiles[profileId].is_active = newStatus;
-        saveLocalStorageData(local);
+    try {
+      const authHeaders = await this.getAuthHeaders();
+      const res = await fetch('/api/profile/toggle-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ profileId, newStatus })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
         return { success: true };
       }
-      return { success: false, message: 'Profile not found' };
+      return { success: false, message: data.error || 'Failed to toggle status' };
+    } catch (err: any) {
+      return { success: false, message: err.message };
     }
   },
 
@@ -806,31 +822,24 @@ export const db = {
 
   // Reactivate physical sticker
   async reactivateSticker(pin: string, profileId: string): Promise<{ success: boolean; message?: string }> {
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        const { data, error } = await supabase.rpc('reactivate_sticker', {
-          sticker_pin: pin.trim().toUpperCase(),
-          target_profile_id: profileId
-        });
-        if (!error && data) {
-          return data;
-        }
-        // Direct fallback
-        const { error: directErr } = await supabase
-          .from('stickers')
-          .update({ status: 'activated', activated_at: new Date().toISOString() })
-          .eq('pin', pin.trim().toUpperCase())
-          .eq('profile_id', profileId);
-        if (!directErr) {
-          return { success: true };
-        }
-        return { success: false, message: directErr.message };
-      } catch (err: any) {
-        return { success: false, message: err.message };
+    try {
+      const authHeaders = await this.getAuthHeaders();
+      const res = await fetch('/api/sticker/reactivate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ pin, profileId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true };
       }
+      return { success: false, message: data.error || 'Failed to reactivate sticker' };
+    } catch (err: any) {
+      return { success: false, message: err.message };
     }
-    return { success: true };
   },
 
   // Direct client fallback to activate sticker via Supabase RPC
