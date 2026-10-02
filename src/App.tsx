@@ -56,7 +56,9 @@ import {
   Building2,
   HardHat,
   Truck,
-  Briefcase
+  Briefcase,
+  RotateCcw,
+  UserX
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db } from './lib/db';
@@ -252,6 +254,11 @@ export default function App() {
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [adminUserSearch, setAdminUserSearch] = useState<string>('');
   const [selectedAdminUserModal, setSelectedAdminUserModal] = useState<any | null>(null);
+  const [adminUserToDelete, setAdminUserToDelete] = useState<any | null>(null);
+  const [adminDeletePermanent, setAdminDeletePermanent] = useState<boolean>(false);
+  const [adminDeleteReason, setAdminDeleteReason] = useState<string>('');
+  const [adminDeleteConfirmText, setAdminDeleteConfirmText] = useState<string>('');
+  const [isAdminActionProcessing, setIsAdminActionProcessing] = useState<boolean>(false);
   
   const [adminStickers, setAdminStickers] = useState<Sticker[]>([]);
   const [stickerFilter, setStickerFilter] = useState<'all' | 'unclaimed' | 'activated' | 'disabled'>('all');
@@ -827,6 +834,106 @@ export default function App() {
     }
   };
 
+  const handleAdminDeleteUser = async (targetUserId: string, permanent: boolean = false, reason: string = '') => {
+    if (!user) return;
+    setIsAdminActionProcessing(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/users/${targetUserId}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ permanent, reason })
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (permanent) {
+          setAdminUsers(prev => prev.filter(u => u.id !== targetUserId));
+          if (selectedAdminUserModal?.id === targetUserId) {
+            setSelectedAdminUserModal(null);
+          }
+        } else {
+          setAdminUsers(prev => prev.map(u => u.id === targetUserId ? {
+            ...u,
+            is_deleted: true,
+            subscription: u.subscription ? { ...u.subscription, status: 'cancelled' } : null,
+            stickers: (u.stickers || []).map((s: any) => ({ ...s, status: 'disabled' }))
+          } : u));
+          if (selectedAdminUserModal?.id === targetUserId) {
+            setSelectedAdminUserModal((prev: any) => prev ? {
+              ...prev,
+              is_deleted: true,
+              subscription: prev.subscription ? { ...prev.subscription, status: 'cancelled' } : null,
+              stickers: (prev.stickers || []).map((s: any) => ({ ...s, status: 'disabled' }))
+            } : null);
+          }
+        }
+        setAdminUserToDelete(null);
+        setAdminDeleteReason('');
+        setAdminDeleteConfirmText('');
+        showToast(
+          permanent
+            ? (lang === 'bm' ? 'Akaun pengguna telah dihapuskan secara kekal.' : 'User account permanently purged.')
+            : (lang === 'bm' ? 'Akaun pengguna telah dinyahaktifkan (dipadam sementara).' : 'User account soft-deleted and deactivated.'),
+          'success'
+        );
+      } else {
+        showToast(data.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsAdminActionProcessing(false);
+    }
+  };
+
+  const handleAdminRestoreUser = async (targetUserId: string, reason: string = '') => {
+    if (!user) return;
+    setIsAdminActionProcessing(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/users/${targetUserId}/restore`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({ reason })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminUsers(prev => prev.map(u => u.id === targetUserId ? {
+          ...u,
+          is_deleted: false,
+          subscription: u.subscription ? { ...u.subscription, status: 'active' } : null,
+          stickers: (u.stickers || []).map((s: any) => ({ ...s, status: 'activated' }))
+        } : u));
+        if (selectedAdminUserModal?.id === targetUserId) {
+          setSelectedAdminUserModal((prev: any) => prev ? {
+            ...prev,
+            is_deleted: false,
+            subscription: prev.subscription ? { ...prev.subscription, status: 'active' } : null,
+            stickers: (prev.stickers || []).map((s: any) => ({ ...s, status: 'activated' }))
+          } : null);
+        }
+        showToast(
+          lang === 'bm'
+            ? 'Pemadaman akaun dibatalkan! Akaun, profil, dan pelekat telah dipulihkan semula.'
+            : 'Account deletion reversed! Profiles, stickers, and subscription restored.',
+          'success'
+        );
+      } else {
+        showToast(data.error || t.toastErrorGeneric, 'error');
+      }
+    } catch (err: any) {
+      showToast(t.toastErrorGeneric, 'error');
+    } finally {
+      setIsAdminActionProcessing(false);
+    }
+  };
+
   const downloadPinsCSV = () => {
     if (!generatedPinsList) return;
     const csvContent = "data:text/csv;charset=utf-8,PIN\n" + generatedPinsList.join("\n");
@@ -853,7 +960,18 @@ export default function App() {
         const apiRes = await fetch(`/api/profile/${profileId}`, { cache: 'no-store' });
         if (apiRes.ok) {
           const apiData = await apiRes.json();
-          if (apiData.success && apiData.profile) {
+          if (apiData.success && apiData.is_private) {
+            targetProfile = {
+              id: profileId,
+              is_private: true,
+              is_hidden: true,
+              profile_label: 'Private',
+              blood_type: 'Unknown',
+              language_preference: 'bm'
+            } as any;
+            targetUser = null;
+            targetContacts = [];
+          } else if (apiData.success && apiData.profile) {
             targetProfile = apiData.profile;
             targetUser = apiData.user;
             targetContacts = apiData.contacts || [];
@@ -2433,16 +2551,25 @@ export default function App() {
                             </tr>
                           ) : (
                             adminUsers.map((u) => (
-                              <tr key={u.id} className="hover:bg-white/5 transition">
+                              <tr key={u.id} className={`hover:bg-white/5 transition ${u.is_deleted ? 'bg-red-950/20' : ''}`}>
                                 <td className="py-4 px-6">
-                                  <span className="font-bold text-white block">{u.full_name || '-'}</span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-white block">{u.full_name || '-'}</span>
+                                    {u.is_deleted && (
+                                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30">
+                                        {lang === 'bm' ? 'DIPADAM' : 'DELETED'}
+                                      </span>
+                                    )}
+                                  </div>
                                   <span className="text-white/50 text-[11px] font-mono">{u.email}</span>
                                 </td>
                                 <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
                                 <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
                                 <td className="py-4 px-6">
                                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                                    u.subscription?.status === 'active' 
+                                    u.is_deleted
+                                      ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                      : u.subscription?.status === 'active' 
                                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
                                       : u.subscription?.status === 'cancelled'
                                       ? 'bg-red-500/20 text-red-400 border border-red-500/30'
@@ -2450,7 +2577,7 @@ export default function App() {
                                       ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                                       : 'bg-white/10 text-white/40 border border-white/10'
                                   }`}>
-                                    {u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS'}
+                                    {u.is_deleted ? (lang === 'bm' ? 'DIPADAM' : 'DELETED') : (u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS')}
                                   </span>
                                 </td>
                                 <td className="py-4 px-6">
@@ -2462,12 +2589,41 @@ export default function App() {
                                   </button>
                                 </td>
                                 <td className="py-4 px-6 text-right">
-                                  <button 
-                                    onClick={() => setSelectedAdminUserModal(u)}
-                                    className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
-                                  >
-                                    {lang === 'bm' ? 'Butiran' : 'Details'}
-                                  </button>
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button 
+                                      onClick={() => setSelectedAdminUserModal(u)}
+                                      className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
+                                    >
+                                      {lang === 'bm' ? 'Butiran' : 'Details'}
+                                    </button>
+                                    {u.is_deleted ? (
+                                      <button
+                                        onClick={() => handleAdminRestoreUser(u.id)}
+                                        disabled={isAdminActionProcessing}
+                                        title={lang === 'bm' ? 'Batal pemadaman akaun / Pulihkan semula' : 'Delete account deletion / Restore account'}
+                                        className="liquid-glass hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
+                                      >
+                                        <RotateCcw size={12} />
+                                        <span>{lang === 'bm' ? 'Batal Padam' : 'Undo Delete'}</span>
+                                      </button>
+                                    ) : (
+                                      u.id !== user?.id && (
+                                        <button
+                                          onClick={() => {
+                                            setAdminUserToDelete(u);
+                                            setAdminDeletePermanent(false);
+                                            setAdminDeleteReason('');
+                                            setAdminDeleteConfirmText('');
+                                          }}
+                                          title={lang === 'bm' ? 'Padam akaun pengguna ini' : 'Delete this user account'}
+                                          className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
+                                        >
+                                          <Trash2 size={12} />
+                                          <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
+                                        </button>
+                                      )
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             ))
@@ -2547,6 +2703,259 @@ export default function App() {
                       ) : (
                         <p className="text-xs text-white/40">{t.noStickersNotice}</p>
                       )}
+                    </div>
+
+                    {/* Account Lifecycle & Deletion Control */}
+                    <div className="space-y-3 pt-3 border-t border-white/10">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">
+                          {lang === 'bm' ? 'Kawalan Hayat Akaun & Pemadaman' : 'Account Lifecycle & Deletion Control'}
+                        </h4>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                          selectedAdminUserModal.is_deleted 
+                            ? 'bg-red-500/20 text-red-400 border border-red-500/30' 
+                            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        }`}>
+                          {selectedAdminUserModal.is_deleted 
+                            ? (lang === 'bm' ? 'Akaun Dipadam (Nyahaktif)' : 'Account Deleted (Inactive)') 
+                            : (lang === 'bm' ? 'Akaun Aktif' : 'Account Active')}
+                        </span>
+                      </div>
+
+                      {selectedAdminUserModal.is_deleted ? (
+                        <div className="bg-red-950/30 border border-red-500/30 rounded-2xl p-4 space-y-3 text-xs">
+                          <div className="flex items-start gap-2.5">
+                            <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={16} />
+                            <div>
+                              <p className="font-bold text-red-300">
+                                {lang === 'bm' ? 'Akaun Ini Sedang Dinyahaktifkan / Dipadam' : 'This Account is Currently Deactivated / Deleted'}
+                              </p>
+                              <p className="text-white/60 text-[11px] mt-1">
+                                {lang === 'bm'
+                                  ? 'Profil medikal disembunyikan daripada imbasan, pelekat fizikal dinyahaktifkan, dan langganan dibatalkan. Anda boleh membatalkan pemadaman ini atau menghapuskan rekod sepenuhnya.'
+                                  : 'Medical profiles are hidden from scans, physical stickers are disabled, and subscriptions cancelled. You can reverse this deletion or purge all records permanently.'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              onClick={() => handleAdminRestoreUser(selectedAdminUserModal.id)}
+                              disabled={isAdminActionProcessing}
+                              className="liquid-glass hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-950/50"
+                            >
+                              <RotateCcw size={14} />
+                              <span>{lang === 'bm' ? 'Batal Pemadaman Akaun (Pulihkan)' : 'Delete Account Deletion (Restore)'}</span>
+                            </button>
+
+                            {selectedAdminUserModal.id !== user?.id && (
+                              <button
+                                onClick={() => {
+                                  setAdminUserToDelete(selectedAdminUserModal);
+                                  setAdminDeletePermanent(true);
+                                  setAdminDeleteReason('');
+                                  setAdminDeleteConfirmText('');
+                                }}
+                                className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                              >
+                                <Trash2 size={13} />
+                                <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 text-xs">
+                          <p className="text-white/70 text-[11px]">
+                            {lang === 'bm'
+                              ? 'Sebagai pentadbir, anda mempunyai kuasa untuk memadam atau menyahaktifkan akaun pengguna ini sekiranya diminta atau melanggar terma.'
+                              : 'As an administrator, you have full authority to deactivate or delete this user account upon request or policy violation.'}
+                          </p>
+
+                          {selectedAdminUserModal.id === user?.id ? (
+                            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
+                              <AlertCircle size={14} className="shrink-0" />
+                              <span>{lang === 'bm' ? 'Anda tidak boleh memadam akaun pentadbir anda sendiri.' : 'You cannot delete your own admin account.'}</span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                onClick={() => {
+                                  setAdminUserToDelete(selectedAdminUserModal);
+                                  setAdminDeletePermanent(false);
+                                  setAdminDeleteReason('');
+                                  setAdminDeleteConfirmText('');
+                                }}
+                                className="liquid-glass hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                              >
+                                <ShieldOff size={13} />
+                                <span>{lang === 'bm' ? 'Padam Akaun (Nyahaktif)' : 'Soft-Delete Account'}</span>
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setAdminUserToDelete(selectedAdminUserModal);
+                                  setAdminDeletePermanent(true);
+                                  setAdminDeleteReason('');
+                                  setAdminDeleteConfirmText('');
+                                }}
+                                className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                              >
+                                <Trash2 size={13} />
+                                <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ADMIN USER ACCOUNT DELETION MODAL */}
+              {adminUserToDelete && (
+                <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-5 border border-red-500/30 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                      <div className="flex items-center gap-2 text-red-400">
+                        <Trash2 size={20} />
+                        <h3 className="text-base font-bold text-white">
+                          {adminDeletePermanent 
+                            ? (lang === 'bm' ? 'Hapus Akaun Pengguna Kekal' : 'Permanently Purge User Account')
+                            : (lang === 'bm' ? 'Nyahaktif / Padam Akaun Pengguna' : 'Deactivate / Soft-Delete User Account')}
+                        </h3>
+                      </div>
+                      <button 
+                        onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
+                        className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
+                      <p><span className="text-white/50">{lang === 'bm' ? 'Nama Pengguna:' : 'User Name:'}</span> <strong className="text-white font-semibold">{adminUserToDelete.full_name || '-'}</strong></p>
+                      <p><span className="text-white/50">Email:</span> <strong className="text-white/90 font-mono">{adminUserToDelete.email}</strong></p>
+                      <p><span className="text-white/50">{lang === 'bm' ? 'Telefon:' : 'Phone:'}</span> <strong className="text-white/90 font-mono">{adminUserToDelete.phone || '-'}</strong></p>
+                    </div>
+
+                    {/* Mode Selection Tabs */}
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setAdminDeletePermanent(false)}
+                        className={`py-2 px-3 rounded-xl font-bold transition text-center ${
+                          !adminDeletePermanent 
+                            ? 'bg-amber-500 text-slate-950 shadow-md' 
+                            : 'text-white/60 hover:text-white'
+                        }`}
+                      >
+                        {lang === 'bm' ? 'Padam Sementara' : 'Soft-Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdminDeletePermanent(true)}
+                        className={`py-2 px-3 rounded-xl font-bold transition text-center ${
+                          adminDeletePermanent 
+                            ? 'bg-red-600 text-white shadow-md' 
+                            : 'text-white/60 hover:text-white'
+                        }`}
+                      >
+                        {lang === 'bm' ? 'Hapus Kekal' : 'Permanent Purge'}
+                      </button>
+                    </div>
+
+                    {/* Details explanation */}
+                    <div className={`p-3.5 rounded-2xl border text-xs leading-relaxed ${
+                      adminDeletePermanent 
+                        ? 'bg-red-500/15 border-red-500/30 text-red-200' 
+                        : 'bg-amber-500/15 border-amber-500/30 text-amber-200'
+                    }`}>
+                      {adminDeletePermanent ? (
+                        <p>
+                          <strong className="block text-red-400 font-bold mb-1">
+                            {lang === 'bm' ? 'AMARAN: Tindakan ini tidak boleh diundur!' : 'WARNING: This action is irreversible!'}
+                          </strong>
+                          {lang === 'bm'
+                            ? 'Semua data profil kecemasan, langganan, pesanan, dan akaun Supabase Auth pengguna ini akan dipadam sepenuhnya daripada pangkalan data.'
+                            : 'All emergency profile records, subscriptions, orders, and Supabase Auth credentials will be completely erased from the database.'}
+                        </p>
+                      ) : (
+                        <p>
+                          <strong className="block text-amber-300 font-bold mb-1">
+                            {lang === 'bm' ? 'Boleh Dipulihkan (Reversible)' : 'Reversible Action'}
+                          </strong>
+                          {lang === 'bm'
+                            ? 'Profil disembunyikan serta-merta, pelekat dinyahaktifkan, dan langganan dibatalkan. Anda boleh "Batal Pemadaman" (Undo Delete) bila-bila masa.'
+                            : 'Profiles are immediately hidden, stickers disabled, and subscriptions cancelled. You can reverse this anytime via "Undo Delete".'}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Optional Reason Field */}
+                    <div className="space-y-1.5 text-xs">
+                      <label className="text-white/70 font-semibold block">
+                        {lang === 'bm' ? 'Sebab Pemadaman (Audit Log):' : 'Reason for Deletion (Audit Log):'}
+                      </label>
+                      <input
+                        type="text"
+                        value={adminDeleteReason}
+                        onChange={(e) => setAdminDeleteReason(e.target.value)}
+                        placeholder={lang === 'bm' ? 'Contoh: Permintaan pengguna, pelanggaran terma, etc.' : 'e.g., User requested, terms violation, etc.'}
+                        className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400"
+                      />
+                    </div>
+
+                    {/* Confirmation Input for Permanent Purge */}
+                    {adminDeletePermanent && (
+                      <div className="space-y-1.5 text-xs">
+                        <label className="text-red-300 font-semibold block">
+                          {lang === 'bm' ? 'Sila taip DELETE untuk mengesahkan:' : 'Type DELETE to confirm:'}
+                        </label>
+                        <input
+                          type="text"
+                          value={adminDeleteConfirmText}
+                          onChange={(e) => setAdminDeleteConfirmText(e.target.value)}
+                          placeholder="DELETE"
+                          className="w-full bg-red-950/40 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-red-400"
+                        />
+                      </div>
+                    )}
+
+                    {/* Buttons */}
+                    <div className="flex items-center justify-end gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
+                        className="liquid-glass hover:bg-white/10 px-4 py-2 rounded-xl text-xs font-semibold text-white/80 border border-white/10"
+                      >
+                        {lang === 'bm' ? 'Batal' : 'Cancel'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isAdminActionProcessing || (adminDeletePermanent && adminDeleteConfirmText.trim() !== 'DELETE')}
+                        onClick={() => handleAdminDeleteUser(adminUserToDelete.id, adminDeletePermanent, adminDeleteReason)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg ${
+                          adminDeletePermanent 
+                            ? 'bg-red-600 hover:bg-red-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shadow-red-950/60' 
+                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40 shadow-amber-950/60'
+                        }`}
+                      >
+                        {isAdminActionProcessing ? (
+                          <span>{lang === 'bm' ? 'Memproses...' : 'Processing...'}</span>
+                        ) : (
+                          <>
+                            <Trash2 size={13} />
+                            <span>
+                              {adminDeletePermanent
+                                ? (lang === 'bm' ? 'Sahkan Hapus Kekal' : 'Confirm Permanent Purge')
+                                : (lang === 'bm' ? 'Sahkan Padam Sementara' : 'Confirm Soft-Delete')}
+                            </span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -3440,15 +3849,17 @@ export default function App() {
                         {t.saveDraftAndExitBtn}
                       </button>
 
-                      {/* Simulation button for testing failure requirements */}
-                      <button
-                        type="button"
-                        onClick={() => handleProcessActivationPayment(true)}
-                        className="px-3 py-2.5 rounded-xl border border-red-500/30 text-[11px] font-mono font-bold text-red-400 hover:bg-red-500/10 transition"
-                        title="Simulate failed transaction to verify failure state"
-                      >
-                        {t.testSimulateFailBtn}
-                      </button>
+                      {/* Simulation button for testing failure requirements (dev/test only) */}
+                      {import.meta.env.VITE_SHOW_PAYMENT_TEST_CONTROLS === 'true' && (
+                        <button
+                          type="button"
+                          onClick={() => handleProcessActivationPayment(true)}
+                          className="px-3 py-2.5 rounded-xl border border-red-500/30 text-[11px] font-mono font-bold text-red-400 hover:bg-red-500/10 transition"
+                          title="Simulate failed transaction to verify failure state"
+                        >
+                          {t.testSimulateFailBtn}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -210,6 +210,7 @@ function isSimulatedPaymentAllowed(): boolean {
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SIMULATED_PAYMENTS !== 'true') {
     return false;
   }
+  return true;
 }
 
 // Shared Phone Normalization Helper to E.164 (+60...)
@@ -300,12 +301,17 @@ api.get('/profile/:id', async (req, res) => {
         .single();
 
       if (profileError || !profile) {
-        return res.status(404).json({ error: 'Emergency profile not found' });
+        return res.status(404).json({
+          success: false,
+          error: 'Emergency profile not found',
+          error_bm: 'Profil kecemasan tidak dijumpai.'
+        });
       }
 
       // Feature 2 & 3: Master Privacy Toggle (is_hidden) and Soft Delete (deleted_at)
       if (profile.deleted_at) {
         return res.status(404).json({
+          success: false,
           error: 'Emergency profile not found',
           error_bm: 'Profil kecemasan tidak dijumpai.'
         });
@@ -315,21 +321,8 @@ api.get('/profile/:id', async (req, res) => {
         return res.json({
           success: true,
           is_private: true,
-          is_hidden: true,
           message: 'This profile is currently private',
-          message_bm: 'Profil ini pada masa ini dirahsiakan oleh pemilik.',
-          profile: {
-            id: profile.id,
-            user_id: profile.user_id,
-            profile_label: profile.profile_label || 'Me',
-            is_hidden: true,
-            is_private: true,
-            language_preference: profile.language_preference || 'bm',
-            updated_at: profile.updated_at
-          },
-          user: null,
-          contacts: [],
-          stickers: []
+          message_bm: 'Profil ini pada masa ini dirahsiakan oleh pemilik.'
         });
       }
 
@@ -343,6 +336,7 @@ api.get('/profile/:id', async (req, res) => {
 
       if (!stickers || stickers.length === 0) {
         return res.status(404).json({
+          success: false,
           error: 'Emergency profile not found or not activated yet',
           error_bm: 'Profil kecemasan tidak dijumpai atau belum diaktifkan lagi.'
         });
@@ -537,6 +531,15 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
     return res.status(400).json({ success: false, error: 'Sila masukkan PIN pelekat yang sah / Please enter a valid PIN.' });
   }
 
+  // Task 7: Server-side PDPA consent enforcement
+  if (!actingUser.pdpa_consent_at) {
+    return res.status(400).json({
+      success: false,
+      error: 'Persetujuan PDPA diperlukan sebelum mengaktifkan pelekat. / PDPA consent is required before activating stickers.',
+      code: 'PDPA_CONSENT_REQUIRED'
+    });
+  }
+
   let cleanedPin = pin.trim().toUpperCase();
   if (cleanedPin.length === 4 && !cleanedPin.startsWith('JGA-')) {
     cleanedPin = `JGA-${cleanedPin}`;
@@ -709,6 +712,16 @@ api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
 
   const actingUser = (req as any).user;
   const userId = actingUser.id;
+
+  // Task 7: Server-side PDPA consent enforcement
+  if (!actingUser.pdpa_consent_at) {
+    return res.status(400).json({
+      success: false,
+      error: 'Persetujuan PDPA diperlukan sebelum mengaktifkan pelekat. / PDPA consent is required before activating stickers.',
+      code: 'PDPA_CONSENT_REQUIRED'
+    });
+  }
+
   const { pin, profileId, paymentMethod = 'fpx', simulateFailure = false } = req.body;
 
   if (!pin || typeof pin !== 'string') {
@@ -1219,6 +1232,12 @@ const handleProfileDelete = async (req: express.Request, res: express.Response) 
         .eq('id', profileId);
 
       if (delErr) throw delErr;
+
+      // Disable all stickers linked to this soft-deleted profile
+      await supabase
+        .from('stickers')
+        .update({ status: 'disabled' })
+        .eq('profile_id', profileId);
 
       // 3. Recalculate remaining active profile count
       const { count: remainingCount } = await supabase
@@ -2079,11 +2098,13 @@ api.get('/admin/users', verifyAdminServer, async (req, res) => {
         const prof = profiles?.find(p => p.user_id === user.id);
         const sub = subs?.find(s => s.user_id === user.id);
         const userStickers = stickers?.filter(s => s.profile_id === prof?.id) || [];
+        const isDeleted = prof ? prof.deleted_at !== null : false;
         return {
           ...user,
           profile: prof || null,
           subscription: sub || null,
-          stickers: userStickers
+          stickers: userStickers,
+          is_deleted: isDeleted
         };
       });
 
@@ -2527,6 +2548,223 @@ api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) =
   }
 
   return res.json({ success: true, message: 'Admin status updated (Demo Mode)' });
+});
+
+// Admin: Delete User Account (Soft-deletion or Permanent Purge)
+api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const targetUserId = req.params.userId;
+  const actingAdmin = (req as any).user;
+  const isPermanent = req.body?.permanent === true || req.query?.permanent === 'true';
+  const reason = (req.body?.reason || req.query?.reason || (isPermanent ? 'Permanent account purge by admin' : 'Soft-deletion by admin')).toString();
+
+  // Guard: Admin cannot delete their own account
+  if (targetUserId === actingAdmin.id) {
+    return res.status(400).json({
+      success: false,
+      error: 'Admins cannot delete their own account.'
+    });
+  }
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const nowIso = new Date().toISOString();
+
+      // Check if target user exists
+      const { data: targetUser, error: targetErr } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
+      if (targetErr || !targetUser) {
+        return res.status(404).json({ success: false, error: 'User not found.' });
+      }
+
+      // Fetch user profiles to handle attached stickers
+      const { data: userProfiles } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('user_id', targetUserId);
+      const profileIds = (userProfiles || []).map(p => p.id);
+
+      if (isPermanent) {
+        // PERMANENT PURGE:
+        // 1. Disable attached stickers and unlink them
+        if (profileIds.length > 0) {
+          await supabase
+            .from('stickers')
+            .update({ status: 'disabled', profile_id: null })
+            .in('profile_id', profileIds);
+        }
+
+        // 2. Delete public.users row (cascades to profiles, subscriptions, orders, consents)
+        const { error: delErr } = await supabase
+          .from('users')
+          .delete()
+          .eq('id', targetUserId);
+
+        if (delErr) throw delErr;
+
+        // 3. Remove Supabase Auth user if exists
+        const authUserId = targetUser.auth_user_id || targetUserId;
+        try {
+          await supabase.auth.admin.deleteUser(authUserId);
+        } catch (authDelErr: any) {
+          console.warn('[Admin Delete User] Auth admin delete notice:', authDelErr?.message);
+        }
+
+        // 4. Record in admin_audit_log
+        await supabase.from('admin_audit_log').insert([{
+          admin_user_id: actingAdmin.id,
+          action: 'admin_delete_user_permanent',
+          target_user_id: targetUserId,
+          details: {
+            user_email: targetUser.email,
+            user_phone: targetUser.phone,
+            permanent: true,
+            reason
+          },
+          created_at: nowIso
+        }]);
+
+        return res.json({
+          success: true,
+          permanent: true,
+          message: 'User account and all associated records permanently purged.'
+        });
+      } else {
+        // SOFT-DELETION (Deactivation):
+        // 1. Soft delete all profiles under user
+        await supabase
+          .from('profiles')
+          .update({ deleted_at: nowIso, updated_at: nowIso })
+          .eq('user_id', targetUserId);
+
+        // 2. Disable user stickers
+        if (profileIds.length > 0) {
+          await supabase
+            .from('stickers')
+            .update({ status: 'disabled' })
+            .in('profile_id', profileIds);
+        }
+
+        // 3. Cancel user subscription
+        await supabase
+          .from('subscriptions')
+          .update({ status: 'cancelled', updated_at: nowIso })
+          .eq('user_id', targetUserId);
+
+        // 4. Record in admin_audit_log
+        await supabase.from('admin_audit_log').insert([{
+          admin_user_id: actingAdmin.id,
+          action: 'admin_delete_user_soft',
+          target_user_id: targetUserId,
+          details: {
+            user_email: targetUser.email,
+            user_phone: targetUser.phone,
+            permanent: false,
+            reason
+          },
+          created_at: nowIso
+        }]);
+
+        return res.json({
+          success: true,
+          permanent: false,
+          message: 'User account has been soft-deleted and disabled.'
+        });
+      }
+    } catch (err: any) {
+      console.error('Error deleting user by admin:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({
+    success: true,
+    permanent: isPermanent,
+    message: isPermanent ? 'User permanently purged (Demo Mode)' : 'User soft-deleted (Demo Mode)'
+  });
+});
+
+// Admin: Delete Account Deletion (Restore/Reactivate User Account)
+api.post('/admin/users/:userId/restore', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const targetUserId = req.params.userId;
+  const actingAdmin = (req as any).user;
+  const reason = (req.body?.reason || 'Account deletion restored by admin').toString();
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const nowIso = new Date().toISOString();
+
+      // Check if target user exists
+      const { data: targetUser, error: targetErr } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', targetUserId)
+        .maybeSingle();
+
+      if (targetErr || !targetUser) {
+        return res.status(404).json({ success: false, error: 'User not found.' });
+      }
+
+      // 1. Restore all profiles under user (clear deleted_at)
+      await supabase
+        .from('profiles')
+        .update({ deleted_at: null, updated_at: nowIso })
+        .eq('user_id', targetUserId);
+
+      // 2. Fetch user's profiles to reactivate stickers
+      const { data: userProfiles } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('user_id', targetUserId);
+      const profileIds = (userProfiles || []).map(p => p.id);
+
+      if (profileIds.length > 0) {
+        await supabase
+          .from('stickers')
+          .update({ status: 'activated' })
+          .in('profile_id', profileIds);
+      }
+
+      // 3. Reactivate subscription
+      await supabase
+        .from('subscriptions')
+        .update({ status: 'active', updated_at: nowIso })
+        .eq('user_id', targetUserId);
+
+      // 4. Record in admin_audit_log
+      await supabase.from('admin_audit_log').insert([{
+        admin_user_id: actingAdmin.id,
+        action: 'admin_restore_user_deletion',
+        target_user_id: targetUserId,
+        details: {
+          user_email: targetUser.email,
+          user_phone: targetUser.phone,
+          reason
+        },
+        created_at: nowIso
+      }]);
+
+      return res.json({
+        success: true,
+        message: 'Account deletion reversed. Profiles restored, stickers re-enabled, and subscription activated.'
+      });
+    } catch (err: any) {
+      console.error('Error restoring user deletion by admin:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  return res.json({
+    success: true,
+    message: 'Account deletion reversed (Demo Mode)'
+  });
 });
 
 // ============================================================================
@@ -2999,6 +3237,14 @@ api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, 
     return res.status(400).json({ success: false, error: `Record already ${record.review_status}` });
   }
 
+  // Task 7: Server-side validation of worker and contact consent
+  if (record.consent_confirmed !== true || record.contact_consent_confirmed !== true) {
+    return res.status(400).json({
+      success: false,
+      error: 'Persetujuan pekerja dan kebenaran perkongsian hubungan kecemasan adalah wajib sebelum kelulusan. / Worker verbal consent and contact sharing consent are both required prior to approval.'
+    });
+  }
+
   // Merge any edits from reviewer
   const finalFullName = (editedData.full_name || record.full_name || '').trim();
   const finalWorkerPhone = editedData.worker_phone !== undefined ? editedData.worker_phone : (record.worker_phone || null);
@@ -3143,33 +3389,52 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
     return res.status(404).json({ success: false, error: 'Organization not found' });
   }
 
-  // Count active workers
-  let countToUse = 0;
-  if (worker_count !== undefined && worker_count !== null) {
-    countToUse = Number(worker_count);
-  } else if (customWorkerCount !== undefined && customWorkerCount !== null) {
-    countToUse = Number(customWorkerCount);
-  } else {
-    const { count } = await supabase
-      .from('profiles')
-      .select('*', { count: 'exact', head: true })
-      .eq('organization_id', orgId)
-      .is('deleted_at', null);
-    countToUse = count || 0;
-  }
+  // 1. Full active roster count (for monthly_service_cost)
+  const { count: activeProfileCount } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true })
+    .eq('organization_id', orgId)
+    .is('deleted_at', null);
+
+  const fullRosterCount = (worker_count !== undefined && worker_count !== null)
+    ? Number(worker_count)
+    : (customWorkerCount !== undefined && customWorkerCount !== null)
+    ? Number(customWorkerCount)
+    : (activeProfileCount || 0);
+
+  // 2. Query never-yet-invoiced stickers for this organization (for one-time sticker_cost)
+  const { data: uninvoicedStickers } = await supabase
+    .from('stickers')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('status', 'activated')
+    .is('invoiced_in_quotation_id', null);
+
+  const newStickersToInvoice = uninvoicedStickers || [];
+  const newStickerCount = newStickersToInvoice.length;
 
   const stickerUnitPrice = Number(org.sticker_unit_price || 5.00);
   const billingRatePerWorker = Number(org.billing_rate_per_worker || 3.99);
 
-  const calculatedStickerCost = sticker_cost !== undefined ? Number(sticker_cost) : Number((countToUse * stickerUnitPrice).toFixed(2));
-  const calculatedMonthlyCost = monthly_service_cost !== undefined ? Number(monthly_service_cost) : Number((countToUse * billingRatePerWorker).toFixed(2));
-  const calculatedTotal = total_amount !== undefined ? Number(total_amount) : Number((calculatedStickerCost + calculatedMonthlyCost).toFixed(2));
+  // sticker_cost reflects only newly added/never-invoiced stickers to prevent double-charging
+  const calculatedStickerCost = sticker_cost !== undefined 
+    ? Number(sticker_cost) 
+    : Number((newStickerCount * stickerUnitPrice).toFixed(2));
+
+  // monthly_service_cost reflects full active roster count
+  const calculatedMonthlyCost = monthly_service_cost !== undefined 
+    ? Number(monthly_service_cost) 
+    : Number((fullRosterCount * billingRatePerWorker).toFixed(2));
+
+  const calculatedTotal = total_amount !== undefined 
+    ? Number(total_amount) 
+    : Number((calculatedStickerCost + calculatedMonthlyCost).toFixed(2));
 
   const { data: quotation, error: qErr } = await supabase
     .from('quotations')
     .insert([{
       organization_id: orgId,
-      worker_count: countToUse,
+      worker_count: fullRosterCount,
       sticker_cost: calculatedStickerCost,
       monthly_service_cost: calculatedMonthlyCost,
       total_amount: calculatedTotal,
@@ -3181,6 +3446,15 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
 
   if (qErr) {
     return res.status(500).json({ success: false, error: qErr.message });
+  }
+
+  // Tag newly invoiced stickers with this quotation ID so they are excluded from future sticker_cost calculations
+  if (newStickersToInvoice.length > 0) {
+    const stickerIdsToMark = newStickersToInvoice.map(s => s.id);
+    await supabase
+      .from('stickers')
+      .update({ invoiced_in_quotation_id: quotation.id })
+      .in('id', stickerIdsToMark);
   }
 
   return res.json({ success: true, quotation });
