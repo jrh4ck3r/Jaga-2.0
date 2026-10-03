@@ -145,7 +145,7 @@ export function StickerQrModal({
         </head>
         <body>
           <div class="sticker-card">
-            <div class="header">JAGA.MY</div>
+            <div class="header">JAGAMY</div>
             <div class="tagline">Emergency Medical & ID Tag</div>
             <img class="qr-img" src="${qrDataUrl}" alt="QR Code" />
             <div><span class="pin-box">${sticker.pin}</span></div>

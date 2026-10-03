@@ -219,7 +219,7 @@ export const translations = {
     doctorContactHeader: "HUBUNGAN DOKTOR / KLINIK",
     emergencyContactsHeader: "WARIS TERDEKAT (KETIK UNTUK CALL)",
     tapToCall: "Hubungi",
-    poweredBy: "Dikuasakan oleh Jaga | jaga.my",
+    poweredBy: "Dikuasakan oleh Jaga | jagamy",
     firstResponderHeading: "ARAHAN FIRST RESPONDER & PARAMEDIK",
     firstResponderNotice: "Maklumat ini disediakan khusus untuk First Responder (Paramedik & Orang Awam) bagi rawatan segera. Sila hubungi 999 jika perlu.",
     noAllergies: "Tiada Alahan Diketahui",
@@ -382,7 +382,7 @@ export const translations = {
     footerLegal: "Undang-Undang",
     footerPrivacy: "Notis Privasi & PDPA",
     footerTerms: "Terma Perkhidmatan",
-    footerCopyright: "Hak Cipta Terpelihara Jaga.my.",
+    footerCopyright: "Hak Cipta Terpelihara Jaga Technologies 202603261151 (JM1050899-T).",
 
     // PDPA Consent Screen (Pendaftaran)
     pdpaNoticeTitle: "Sebelum anda teruskan - bagaimana maklumat anda akan digunakan",
@@ -435,7 +435,7 @@ export const translations = {
     privacySec7Content: "Kami menggunakan penyulitan semasa penghantaran (HTTPS) dan semasa penyimpanan, dan mengehadkan akses kepada maklumat waris kecemasan anda supaya hanya anda, atau sistem kami semasa menghantar makluman kecemasan, yang boleh mengaksesnya - ia tidak pernah boleh ditanya secara terbuka.",
     privacySec8Title: "8. Hubungi Kami",
     privacySec8Content: "Sebarang soalan atau permintaan berkenaan data anda:",
-    privacySec8Email: "support@jaga.my"
+    privacySec8Email: "support@jagamy.com"
   },
   en: {
     // Nav / Global
@@ -657,7 +657,7 @@ export const translations = {
     doctorContactHeader: "DOCTOR / CLINIC CONTACT",
     emergencyContactsHeader: "EMERGENCY CONTACTS (TAP TO CALL)",
     tapToCall: "Call",
-    poweredBy: "Powered by Jaga | jaga.my",
+    poweredBy: "Powered by Jaga | jagamy",
     firstResponderHeading: "FIRST RESPONDER & PARAMEDIC INSTRUCTIONS",
     firstResponderNotice: "This information is provided specifically for First Responders (Paramedics & Public) for immediate aid. Call 999 if required.",
     noAllergies: "No Known Allergies",
@@ -820,7 +820,7 @@ export const translations = {
     footerLegal: "Legal",
     footerPrivacy: "Privacy Notice & PDPA",
     footerTerms: "Terms of Service",
-    footerCopyright: "All Rights Reserved Jaga.my.",
+    footerCopyright: "All Rights Reserved Jaga Technologies 202603261151 (JM1050899-T).",
 
     // PDPA Consent Screen (Registration)
     pdpaNoticeTitle: "Before you continue - how your information will be used",
@@ -873,7 +873,7 @@ export const translations = {
     privacySec7Content: "We use encryption in transit (HTTPS) and at rest, and restrict access to your emergency contact information so that only you, or our system when delivering an emergency alert, can access it - it is never publicly queryable.",
     privacySec8Title: "8. Contact",
     privacySec8Content: "Questions or requests regarding your data:",
-    privacySec8Email: "support@jaga.my"
+    privacySec8Email: "support@jagamy.com"
   }
 };
 

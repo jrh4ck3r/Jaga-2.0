@@ -1765,11 +1765,11 @@ export default function App() {
               >
                 <img 
                   src="/logo.png" 
-                  alt="Jaga.my Logo" 
+                  alt="jagamy Logo" 
                   className="h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.4)]"
                 />
                 <span className="font-display font-extrabold text-xl tracking-tighter text-white">
-                  JAGA<span className="text-[#FF2A2A]">.MY</span>
+                  JAGA<span className="text-[#FF2A2A]">MY</span>
                 </span>
               </button>
 
@@ -2002,10 +2002,10 @@ export default function App() {
                     <div className="flex items-center gap-3">
                       <img 
                         src="/logo.png" 
-                        alt="Jaga.my Logo" 
+                        alt="jagamy Logo" 
                         className="h-10 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
                       />
-                      <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">.MY</span></span>
+                      <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">MY</span></span>
                     </div>
 
                     <p className="text-[#FF2A2A] font-serif text-xs tracking-widest uppercase italic font-bold">
@@ -4060,7 +4060,7 @@ export default function App() {
                 <div className="text-center space-y-2">
                   <img 
                     src="/logo.png" 
-                    alt="Jaga.my Logo" 
+                    alt="jagamy Logo" 
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.login}</h2>
@@ -4117,7 +4117,7 @@ export default function App() {
                 <div className="text-center space-y-2">
                   <img 
                     src="/logo.png" 
-                    alt="Jaga.my Logo" 
+                    alt="jagamy Logo" 
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.register}</h2>
@@ -5609,7 +5609,7 @@ export default function App() {
                   className="text-xs text-white/70 hover:text-white flex items-center gap-1.5 liquid-glass-pill px-4 py-2 rounded-full transition"
                 >
                   <ArrowRight size={14} className="rotate-180 text-[#FF2A2A]" />
-                  <span>{lang === 'bm' ? 'Portal Jaga.my' : 'Jaga.my Portal'}</span>
+                  <span>{lang === 'bm' ? 'Portal jagamy' : 'jagamy Portal'}</span>
                 </button>
 
                 <button 
@@ -6066,10 +6066,14 @@ export default function App() {
           <footer className="liquid-glass border-t border-white/10 py-8 mt-16 text-center text-xs text-white/50 font-medium">
             <div className="max-w-7xl mx-auto px-4 space-y-3">
               <div className="flex items-center justify-center gap-2">
-                <img src="/logo.png" alt="Jaga.my" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
-                <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGA MALAYSIA</span>
+                <img src="/logo.png" alt="jagamy" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
+                <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGAMY</span>
               </div>
-              <p>Copyright © 2026 Jaga.my - {t.footerSlogan}</p>
+              <p>Copyright © 2026 jagamy - {t.footerSlogan}</p>
+              <div className="pt-1 text-white/70 font-mono text-[11px] space-y-0.5">
+                <p className="font-semibold text-white/90">Jaga Technologies 202603261151 (JM1050899-T)</p>
+                <p className="text-white/50 text-[10px]">No. Pendaftaran SSM / SSM Registration No: 202603261151 (JM1050899-T)</p>
+              </div>
               <div className="flex items-center justify-center gap-4 pt-1">
                 <button
                   onClick={() => {

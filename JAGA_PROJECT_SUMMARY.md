@@ -1,6 +1,6 @@
 # JAGA 2.0 - COMPLETE PROJECT SUMMARY & TECHNICAL BLUEPRINT
 
-> **Project Name**: Jaga.my  
+> **Project Name**: jagamy  
 > **Concept**: High-reliability emergency medical identity & QR contact platform for motorcyclists.  
 > **Tech Stack**: React 19 + TypeScript + Vite + Express + Supabase (PostgreSQL + RLS + Service Role Auth) + Resend Email API + Tailwind CSS v4.
 
@@ -21,7 +21,7 @@
 
 ## 1. Executive Summary & Core Architecture
 
-Jaga.my is designed to solve a critical life-or-death problem: in motorcycle crashes, first responders and paramedics need immediate access to victim medical data (blood type, drug allergies, chronic conditions) and a direct way to contact emergency next-of-kin.
+jagamy is designed to solve a critical life-or-death problem: in motorcycle crashes, first responders and paramedics need immediate access to victim medical data (blood type, drug allergies, chronic conditions) and a direct way to contact emergency next-of-kin.
 
 ```
                                   JAGA 2.0 ARCHITECTURE

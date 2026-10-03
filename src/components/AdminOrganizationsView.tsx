@@ -1458,12 +1458,12 @@ export function AdminOrganizationsView({
                   <div className="w-8 h-8 rounded-lg bg-[#FF2A2A] flex items-center justify-center text-white font-black text-sm">
                     J
                   </div>
-                  <h1 className="text-2xl font-black tracking-tight text-slate-950 font-display">JAGA.MY</h1>
+                  <h1 className="text-2xl font-black tracking-tight text-slate-950 font-display">JAGAMY</h1>
                 </div>
                 <p className="text-xs text-slate-500 pt-1">
                   Sistem Respons Kecemasan Pintar & Keselamatan Pekerja Tapak
                 </p>
-                <p className="text-xs text-slate-500 font-mono">b2b@jaga.my | Kuala Lumpur, Malaysia</p>
+                <p className="text-xs text-slate-500 font-mono">Jaga Technologies 202603261151 (JM1050899-T) | b2b@jagamy.com | Kuala Lumpur, Malaysia</p>
               </div>
 
               <div className="text-right">
@@ -1552,10 +1552,10 @@ export function AdminOrganizationsView({
               <span className="font-bold text-slate-900 uppercase block font-mono">
                 Maklumat Pembayaran (Pindahan Bank Langsung / IBG):
               </span>
-              <p>Nama Akaun: <strong className="text-slate-900">JAGA DIGITAL ENTERPRISE</strong></p>
+              <p>Nama Akaun: <strong className="text-slate-900">JAGA TECHNOLOGIES</strong></p>
               <p>Bank: <strong className="text-slate-900">Maybank Berhad</strong> | No. Akaun: <strong className="font-mono text-slate-900">5140 1234 5678</strong></p>
               <p className="text-[11px] text-slate-500 pt-1">
-                Sila lampirkan rujukan sebut harga semasa menghantar resit pindahan bank kepada b2b@jaga.my.
+                Sila lampirkan rujukan sebut harga semasa menghantar resit pindahan bank kepada b2b@jagamy.com.
               </p>
             </div>
           </div>

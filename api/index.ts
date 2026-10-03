@@ -1880,7 +1880,7 @@ api.post('/scan', async (req, res) => {
           const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
 
           await resend.emails.send({
-            from: 'Jaga.my Alerts <alerts@jaga.my>',
+            from: 'jagamy Alerts <alerts@jagamy.com>',
             to: userData.email,
             subject: `[KECEMASAN B2B] Profil pekerja tapak telah diimbas - ${victimName}`,
             html: `<p>Profil pekerja ${victimName} baru sahaja diimbas pada ${scanTime}.</p>`
@@ -1927,14 +1927,14 @@ api.post('/scan', async (req, res) => {
           }
 
           await resend.emails.send({
-            from: 'Jaga.my Alerts <alerts@jaga.my>',
+            from: 'jagamy Alerts <alerts@jagamy.com>',
             to: userData.email,
             subject: `[KECEMASAN] Profil Jaga anda telah diimbas - ${victimName}`,
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #070A12; color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #1f2937;">
                 <div style="background-color: #dc2626; padding: 24px; text-align: center;">
                   <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 2px;">AMARAN IMBASAN KECEMASAN</h1>
-                  <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">JAGA.MY EMERGENCY RESPONSE NETWORK</p>
+                  <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">JAGAMY EMERGENCY RESPONSE NETWORK</p>
                 </div>
                 <div style="padding: 24px;">
                   <p style="font-size: 16px; margin-top: 0;">Pelekat QR kecemasan milik <strong>${victimName}</strong> baru sahaja diimbas di tempat kejadian.</p>
@@ -1945,7 +1945,7 @@ api.post('/scan', async (req, res) => {
                   </table>
                   ${locationSection}
                   <p style="font-size: 12px; color: #9ca3af; margin-top: 24px; border-top: 1px solid #1f2937; padding-top: 16px; text-align: center;">
-                    E-mel ini dijana secara automatik oleh platform Jaga.my. Sekiranya ini bukan kecemasan, sila semak papan pemuka anda.
+                    E-mel ini dijana secara automatik oleh platform jagamy. Sekiranya ini bukan kecemasan, sila semak papan pemuka anda.
                   </p>
                 </div>
               </div>
@@ -2448,7 +2448,7 @@ api.get('/admin/subscriptions', verifyAdminServer, async (req, res) => {
     current_period_end: s.current_period_end,
     phone_verified: true,
     created_at: new Date().toISOString(),
-    users: { full_name: 'Demo Rider', email: 'rider@jaga.my', phone: '012-3456789' }
+    users: { full_name: 'Demo Rider', email: 'rider@jagamy.com', phone: '012-3456789' }
   }));
 
   return res.json({ success: true, subscriptions: demoList });
@@ -3555,7 +3555,7 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
                 <div class="icon">&#9888;&#65039;</div>
                 <h1>This sticker has been deactivated by its owner</h1>
                 <p>Pelekat ini telah dinyahaktifkan oleh pemiliknya.<br><br>This physical QR sticker is no longer active and cannot be used for emergency profile access.</p>
-                <a href="/" class="btn">Return to JAGA.MY</a>
+                <a href="/" class="btn">Return to JAGAMY</a>
               </div>
             </body>
             </html>

@@ -10,6 +10,11 @@ coverage/
 # Media & Video Generation (Brag / Hyperframes)
 brag-output/
 launch-output/
+*brag*
+scratch/calibrate_vo.py
+scratch/generate_audio_elements.py
+scratch/mix_master_audio.py
+scratch/test_voiceover.py
 *.mp4
 *.wav
 
