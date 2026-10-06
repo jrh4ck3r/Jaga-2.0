@@ -34,6 +34,7 @@ import {
   Twitter,
   Linkedin,
   Instagram,
+  Mail,
   Shield,
   Zap,
   Award,
@@ -71,6 +72,19 @@ import { FieldCollectPage } from './components/FieldCollectPage';
 import { AdminOrganizationsView } from './components/AdminOrganizationsView';
 import { AdminReviewQueueView } from './components/AdminReviewQueueView';
 import { AdminStickerLookupView } from './components/AdminStickerLookupView';
+
+const TikTokIcon = ({ size = 13, className = '' }: { size?: number; className?: string }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.46 6.27 6.27 0 0 0 1.93-4.49V8.78a8.17 8.17 0 0 0 4.84 1.57v-3.44a4.85 4.85 0 0 1-1-.22z"/>
+  </svg>
+);
 
 const HYPERSPEED_OPTIONS = {
   distortion: 'xyDistortion',
@@ -6063,24 +6077,60 @@ export default function App() {
 
         {/* Global Footer */}
         {page !== 'emergency' && page !== 'field-collect' && (
-          <footer className="liquid-glass border-t border-white/10 py-8 mt-16 text-center text-xs text-white/50 font-medium">
-            <div className="max-w-7xl mx-auto px-4 space-y-3">
+          <footer className="liquid-glass border-t border-white/10 py-10 mt-16 text-center text-xs text-white/50 font-medium">
+            <div className="max-w-7xl mx-auto px-4 space-y-4">
               <div className="flex items-center justify-center gap-2">
                 <img src="/logo.png" alt="jagamy" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
                 <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGAMY</span>
               </div>
-              <p>Copyright © 2026 jagamy - {t.footerSlogan}</p>
+              <p className="max-w-md mx-auto text-white/60">Copyright © 2026 jagamy - {t.footerSlogan}</p>
+
+              {/* Official Email & Social Media */}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <a
+                  href="mailto:business@jagamy.com"
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-red-500/40 text-white/80 hover:text-white transition group shadow-sm"
+                  title="Official Business Email"
+                >
+                  <Mail size={13} className="text-[#FF2A2A] group-hover:scale-110 transition-transform" />
+                  <span className="font-mono text-[11px] font-semibold tracking-tight">business@jagamy.com</span>
+                </a>
+
+                <a
+                  href="https://www.instagram.com/jagamy_official/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-pink-500/40 text-white/80 hover:text-white transition group shadow-sm"
+                  title="Official Instagram @jagamy_official"
+                >
+                  <Instagram size={13} className="text-pink-400 group-hover:scale-110 transition-transform" />
+                  <span className="text-[11px] font-semibold tracking-tight">Instagram</span>
+                </a>
+
+                <a
+                  href="https://www.tiktok.com/@jagamy_official"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/40 text-white/80 hover:text-white transition group shadow-sm"
+                  title="Official TikTok @jagamy_official"
+                >
+                  <TikTokIcon size={13} className="text-cyan-400 group-hover:scale-110 transition-transform" />
+                  <span className="text-[11px] font-semibold tracking-tight">TikTok</span>
+                </a>
+              </div>
+
               <div className="pt-1 text-white/70 font-mono text-[11px] space-y-0.5">
                 <p className="font-semibold text-white/90">Jaga Technologies 202603261151 (JM1050899-T)</p>
                 <p className="text-white/50 text-[10px]">No. Pendaftaran SSM / SSM Registration No: 202603261151 (JM1050899-T)</p>
               </div>
+
               <div className="flex items-center justify-center gap-4 pt-1">
                 <button
                   onClick={() => {
                     window.history.pushState({}, '', '/privacy');
                     setPage('privacy');
                   }}
-                  className="text-white/70 hover:text-white underline transition flex items-center gap-1"
+                  className="text-white/70 hover:text-white underline transition flex items-center gap-1 cursor-pointer"
                 >
                   <Shield size={12} className="text-[#FF2A2A]" />
                   <span>{t.footerPrivacy}</span>
