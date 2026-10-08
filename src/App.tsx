@@ -59,19 +59,24 @@ import {
   Truck,
   Briefcase,
   RotateCcw,
-  UserX
+  UserX,
+  Printer
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { db } from './lib/db';
+import { db, getSupabase } from './lib/db';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
+import { TermsOfService } from './components/TermsOfService';
 import CodeSlots from './components/CodeSlots';
-import Hyperspeed from './components/Hyperspeed';
+const Hyperspeed = React.lazy(() => import('./components/Hyperspeed'));
 import { FieldCollectPage } from './components/FieldCollectPage';
-import { AdminOrganizationsView } from './components/AdminOrganizationsView';
-import { AdminReviewQueueView } from './components/AdminReviewQueueView';
-import { AdminStickerLookupView } from './components/AdminStickerLookupView';
+const AdminOrganizationsView = React.lazy(() => import('./components/AdminOrganizationsView').then(m => ({ default: m.AdminOrganizationsView })));
+const AdminReviewQueueView = React.lazy(() => import('./components/AdminReviewQueueView').then(m => ({ default: m.AdminReviewQueueView })));
+const AdminStickerLookupView = React.lazy(() => import('./components/AdminStickerLookupView').then(m => ({ default: m.AdminStickerLookupView })));
+const AdminB2CPrintQueueView = React.lazy(() => import('./components/AdminB2CPrintQueueView').then(m => ({ default: m.AdminB2CPrintQueueView })));
+import { FaqSection } from './components/FaqSection';
+import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
 
 const TikTokIcon = ({ size = 13, className = '' }: { size?: number; className?: string }) => (
   <svg
@@ -122,16 +127,34 @@ const HYPERSPEED_OPTIONS = {
   }
 };
 
+const getInitialPage = (): 
+  'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
+  'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
+  'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect' => {
+  if (typeof window === 'undefined') return 'home';
+  const path = window.location.pathname;
+  if (path.startsWith('/p/')) return 'emergency';
+  if (path.startsWith('/field-collect')) return 'field-collect';
+  if (path.includes('/privacy')) return 'privacy';
+  if (path.includes('/terms')) return 'terms';
+  if (path.includes('/forgot-password')) return 'forgot-password';
+  if (path.includes('/reset-password') || window.location.hash.includes('type=recovery')) return 'reset-password';
+  if (path.includes('/activate') || new URLSearchParams(window.location.search).has('pin')) return 'activate';
+  if (path.includes('/shop')) return 'shop';
+  if (path.includes('/admin')) return 'admin-dashboard';
+  return 'home';
+};
+
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('jaga_lang');
     return (saved === 'en' || saved === 'bm') ? saved : 'bm';
   });
   const [page, setPage] = useState<
-    'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' |
+    'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'field-collect'
-  >('home');
+    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect'
+  >(getInitialPage);
 
   // B2B Organizations & Worksite Field Collection States
   const [adminOrganizations, setAdminOrganizations] = useState<Organization[]>([]);
@@ -244,6 +267,15 @@ export default function App() {
   const [deleteConfirmInput, setDeleteConfirmInput] = useState<string>('');
   const [isDeletingLifecycle, setIsDeletingLifecycle] = useState<boolean>(false);
 
+  // Password Recovery States
+  const [forgotEmail, setForgotEmail] = useState<string>('');
+  const [forgotSubmitted, setForgotSubmitted] = useState<boolean>(false);
+  const [forgotLoading, setForgotLoading] = useState<boolean>(false);
+  const [resetPasswordVal, setResetPasswordVal] = useState<string>('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState<string>('');
+  const [resetLoading, setResetLoading] = useState<boolean>(false);
+  const [resetSuccess, setResetSuccess] = useState<boolean>(false);
+
   // Emergency Profile Viewing State (Public scanning page)
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
   const [viewingProfile, setViewingProfile] = useState<Profile | null>(null);
@@ -346,6 +378,12 @@ export default function App() {
         setPage('field-collect');
       } else if (window.location.pathname.includes('/privacy')) {
         setPage('privacy');
+      } else if (window.location.pathname.includes('/terms')) {
+        setPage('terms');
+      } else if (window.location.pathname.includes('/forgot-password')) {
+        setPage('forgot-password');
+      } else if (window.location.pathname.includes('/reset-password') || window.location.hash.includes('type=recovery')) {
+        setPage('reset-password');
       } else if (window.location.pathname.includes('/activate') || pinParam) {
         if (pinParam) setPinInput(pinParam);
         const unactivatedQuery = new URLSearchParams(window.location.search).get('unactivated');
@@ -361,6 +399,7 @@ export default function App() {
           if (verifiedAdmin) {
             if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
             else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
+            else if (window.location.pathname.includes('/admin/b2c-print')) setPage('admin-b2c-print');
             else if (window.location.pathname.includes('/admin/sticker-lookup')) setPage('admin-sticker-lookup');
             else if (window.location.pathname.includes('/admin/orders')) setPage('admin-orders');
             else if (window.location.pathname.includes('/admin/subscriptions')) setPage('admin-subscriptions');
@@ -400,6 +439,8 @@ export default function App() {
         const orgId = parts[2] || '';
         setFieldCollectOrgId(orgId);
         setPage('field-collect');
+      } else if (window.location.pathname.includes('/admin/b2c-print')) {
+        setPage('admin-b2c-print');
       } else if (window.location.pathname.includes('/admin/sticker-lookup')) {
         setPage('admin-sticker-lookup');
       } else if (window.location.pathname.includes('/admin/organizations')) {
@@ -414,6 +455,12 @@ export default function App() {
         }
       } else if (window.location.pathname.includes('/privacy')) {
         setPage('privacy');
+      } else if (window.location.pathname.includes('/terms')) {
+        setPage('terms');
+      } else if (window.location.pathname.includes('/forgot-password')) {
+        setPage('forgot-password');
+      } else if (window.location.pathname.includes('/reset-password')) {
+        setPage('reset-password');
       } else if (window.location.pathname.includes('/shop')) {
         setPage('shop');
       } else if (window.location.pathname.includes('/activate')) {
@@ -426,10 +473,40 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     handleUrlRouting();
 
+    // Listen for Supabase password recovery events
+    const supabase = getSupabase();
+    let authSub: any = null;
+    if (supabase) {
+      const { data } = supabase.auth.onAuthStateChange(async (event: string) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          setPage('reset-password');
+        }
+      });
+      authSub = data.subscription;
+    }
+
     return () => {
       window.removeEventListener('popstate', handlePopState);
+      if (authSub) authSub.unsubscribe();
     };
   }, []);
+
+  // F-07: Dynamic SEO robots indexing protection for emergency profiles
+  useEffect(() => {
+    let metaRobots = document.querySelector('meta[name="robots"]');
+    if (page === 'emergency') {
+      if (!metaRobots) {
+        metaRobots = document.createElement('meta');
+        metaRobots.setAttribute('name', 'robots');
+        document.head.appendChild(metaRobots);
+      }
+      metaRobots.setAttribute('content', 'noindex, nofollow, noarchive');
+    } else {
+      if (metaRobots) {
+        metaRobots.setAttribute('content', 'index, follow');
+      }
+    }
+  }, [page]);
 
   // Server-side Admin Verification Check
   const checkAdminAccessServer = async (userId: string): Promise<boolean> => {
@@ -1171,8 +1248,18 @@ export default function App() {
           await loadUserData(user.id, targetProfId);
           setActivationStep('complete');
           return;
-        } else if (actData.requirePayment) {
+        } else if (actData.code === 'PDPA_CONSENT_REQUIRED' || actData.requirePayment) {
+          localStorage.setItem('pending_activation_pin', cleanPin);
+          if (profile) {
+            setEditBloodType(profile.blood_type || 'Unknown');
+            setEditAllergies(profile.allergies || '');
+            setEditConditions(profile.conditions || '');
+            setEditMedications(profile.medications || '');
+            setEditOrganDonor(profile.organ_donor || false);
+            setEditDoctorContact(profile.doctor_contact || '');
+          }
           setActivationStep('pdpa');
+          return;
         } else {
           setPinStatus('error');
           showToast(actData.error || t.toastErrorGeneric, 'error');
@@ -1199,12 +1286,88 @@ export default function App() {
     }
   };
 
-  const handlePdpaConsentProceed = () => {
+  const handlePdpaConsentProceed = async () => {
     if (!regConsentMedical || !regConsentContacts) {
       showToast(t.pdpaRequiredToast, 'error');
       return;
     }
-    setActivationStep('profile');
+
+    if (!user) {
+      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu.' : 'Please log in first.', 'error');
+      setPage('login');
+      return;
+    }
+
+    setIsActivating(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch('/api/user/pdpa-consent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({
+          lang,
+          version: '1.0'
+        })
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        let updatedUser = user;
+        if (data.user) {
+          updatedUser = data.user;
+          setUser(data.user);
+        } else if (user) {
+          updatedUser = { ...user, pdpa_consent_at: data.pdpa_consent_at };
+          setUser(updatedUser);
+        }
+
+        // If user already has an active subscription, resume original activation directly!
+        if (subscription?.status === 'active') {
+          const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
+          const cleanPin = pinInput.trim().toUpperCase() || localStorage.getItem('pending_activation_pin') || '';
+          if (cleanPin) {
+            const actRes = await fetch('/api/activate-sticker', {
+              method: 'POST',
+              headers: { 
+                'Content-Type': 'application/json',
+                ...authHeaders
+              },
+              body: JSON.stringify({ 
+                pin: cleanPin, 
+                userId: updatedUser.id,
+                profileId: targetProfId
+              })
+            });
+            const actData = await actRes.json();
+            if (actData.success) {
+              localStorage.removeItem('pending_activation_pin');
+              showToast(t.toastActivateSuccess, 'success');
+              await loadUserData(updatedUser.id, targetProfId);
+              setActivationStep('complete');
+              return;
+            } else if (actData.requirePayment) {
+              setActivationStep('profile');
+              return;
+            } else {
+              showToast(actData.error || t.toastErrorGeneric, 'error');
+              return;
+            }
+          }
+        }
+
+        setActivationStep('profile');
+      } else {
+        showToast(data.error || t.pdpaSaveErrorToast, 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || t.pdpaSaveErrorToast, 'error');
+    } finally {
+      setIsActivating(false);
+    }
   };
 
   const handleSaveProfileDraftAndProceedToPayment = async (e: React.FormEvent) => {
@@ -1296,6 +1459,9 @@ export default function App() {
         showToast(lang === 'bm' ? 'Pembayaran RM 3.99 berjaya! Perlindungan anda kini AKTIF 24/7.' : 'Payment of RM 3.99 successful! Your protection is now ACTIVE 24/7.', 'success');
         await loadUserData(user.id, targetProfId);
         setActivationStep('complete');
+      } else if (data.code === 'PDPA_CONSENT_REQUIRED') {
+        showToast(data.error || (lang === 'bm' ? 'Persetujuan PDPA diperlukan sebelum mengaktifkan pelekat.' : 'PDPA consent is required before activating stickers.'), 'error');
+        setActivationStep('pdpa');
       } else {
         // Payment failed or abandoned
         showToast(data.error || (lang === 'bm' ? 'Pembayaran gagal atau dibatalkan.' : 'Payment failed or cancelled.'), 'error');
@@ -1324,18 +1490,8 @@ export default function App() {
   const handleShopCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu untuk membuat pesanan.' : 'Please log in first to place an order.', 'error');
+      showToast(t.shopLoginRequiredDesc, 'error');
       setPage('login');
-      return;
-    }
-
-    if (subscription?.status !== 'active') {
-      showToast(
-        lang === 'bm'
-          ? 'Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini langganan anda terlebih dahulu.'
-          : 'An active subscription is required to purchase additional stickers. Please update your subscription first.',
-        'error'
-      );
       return;
     }
 
@@ -1349,7 +1505,6 @@ export default function App() {
           ...authHeaders
         },
         body: JSON.stringify({
-          userId: user.id,
           quantity: shopQuantity,
           shippingAddress: shopAddress,
           channel: 'website'
@@ -1440,6 +1595,48 @@ export default function App() {
           setPage('dashboard');
         }
       }
+    }
+  };
+
+  // Password Recovery Handlers
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail.trim()) return;
+    setForgotLoading(true);
+    try {
+      await db.resetPassword(forgotEmail.trim());
+      setForgotSubmitted(true);
+    } catch (err: any) {
+      // Safe generic state - never leak whether email exists
+      setForgotSubmitted(true);
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetPasswordVal.length < 6) {
+      showToast(t.passwordTooShortError, 'error');
+      return;
+    }
+    if (resetPasswordVal !== resetPasswordConfirm) {
+      showToast(t.passwordMismatchError, 'error');
+      return;
+    }
+    setResetLoading(true);
+    try {
+      const res = await db.updatePassword(resetPasswordVal);
+      if (res.success) {
+        setResetSuccess(true);
+        showToast(t.passwordUpdatedMsg, 'success');
+      } else {
+        showToast(res.error || t.resetLinkExpiredError, 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || t.resetLinkExpiredError, 'error');
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -1552,6 +1749,16 @@ export default function App() {
     } else {
       copyFallback(absoluteUrl);
     }
+  };
+
+  // Print B2C Personal Emergency QR Sticker
+  const handlePrintB2CSticker = (pinToPrint?: string) => {
+    if (!qrCodeDataUrl) return;
+    const pin = pinToPrint || (activeStickers && activeStickers[0]?.pin) || 'JGA-QR';
+    const printWindow = window.open('', '_blank', 'width=650,height=750');
+    if (!printWindow) return;
+    printWindow.document.write(generateB2CStickerPrintHtml(pin, qrCodeDataUrl));
+    printWindow.document.close();
   };
 
   const copyFallback = (text: string) => {
@@ -1739,7 +1946,9 @@ export default function App() {
       {/* 1. Background Hyperspeed WebGL Effect */}
       {page !== 'emergency' && page !== 'field-collect' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
-          <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
+          <React.Suspense fallback={<div className="w-full h-full bg-[#070A12]" />}>
+            <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
+          </React.Suspense>
           <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/80 via-[#070A12]/50 to-[#070A12]/90 pointer-events-none"></div>
         </div>
       )}
@@ -2325,6 +2534,9 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* FAQ SECTION */}
+              <FaqSection lang={lang} />
             </div>
           )}
 
@@ -2429,6 +2641,15 @@ export default function App() {
                   className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-sticker-lookup' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
                 >
                   <Search size={16} /> {t.tabStickerLookup}
+                </button>
+                <button 
+                  onClick={() => { 
+                    setPage('admin-b2c-print'); 
+                    window.history.pushState({}, '', '/admin/b2c-print');
+                  }}
+                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-b2c-print' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
+                >
+                  <Printer size={16} /> {t.tabB2CPrint}
                 </button>
               </div>
 
@@ -3258,41 +3479,58 @@ export default function App() {
 
               {/* ADMIN PAGE 6: ORGANIZATIONS & B2B (FEATURE 3) */}
               {page === 'admin-organizations' && (
-                <AdminOrganizationsView
-                  organizations={adminOrganizations}
-                  lang={lang}
-                  userId={user?.id || ''}
-                  onRefresh={loadAdminOrganizations}
-                  onNavigateToReview={(orgId) => {
-                    setAdminReviewOrgId(orgId);
-                    window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
-                    setPage('admin-review');
-                  }}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul organisasi...</div>}>
+                  <AdminOrganizationsView
+                    organizations={adminOrganizations}
+                    lang={lang}
+                    userId={user?.id || ''}
+                    onRefresh={loadAdminOrganizations}
+                    onNavigateToReview={(orgId) => {
+                      setAdminReviewOrgId(orgId);
+                      window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
+                      setPage('admin-review');
+                    }}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* ADMIN PAGE 7: REVIEW QUEUE (FEATURE 2) */}
               {page === 'admin-review' && adminReviewOrgId && (
-                <AdminReviewQueueView
-                  organizationId={adminReviewOrgId}
-                  lang={lang}
-                  userId={user?.id || ''}
-                  onBackToOrgs={() => {
-                    window.history.pushState({}, '', '/admin/organizations');
-                    setPage('admin-organizations');
-                  }}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul semakan...</div>}>
+                  <AdminReviewQueueView
+                    organizationId={adminReviewOrgId}
+                    lang={lang}
+                    userId={user?.id || ''}
+                    onBackToOrgs={() => {
+                      window.history.pushState({}, '', '/admin/organizations');
+                      setPage('admin-organizations');
+                    }}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* ADMIN PAGE 8: STICKER LOOKUP */}
               {page === 'admin-sticker-lookup' && (
-                <AdminStickerLookupView
-                  lang={lang}
-                  userId={user?.id || ''}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul carian...</div>}>
+                  <AdminStickerLookupView
+                    lang={lang}
+                    userId={user?.id || ''}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
+              )}
+
+              {/* ADMIN PAGE 9: B2C PRINT QUEUE */}
+              {page === 'admin-b2c-print' && (
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan giliran cetakan...</div>}>
+                  <AdminB2CPrintQueueView
+                    lang={lang}
+                    userId={user?.id || ''}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
             </div>
@@ -3487,7 +3725,9 @@ export default function App() {
                   {/* Step indicator */}
                   <div className="flex items-center justify-between border-b border-white/10 pb-4">
                     <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/30">
-                      {lang === 'bm' ? 'Langkah 1 daripada 3' : 'Step 1 of 3'}
+                      {subscription?.status === 'active'
+                        ? (lang === 'bm' ? 'Persetujuan PDPA' : 'PDPA Consent')
+                        : (lang === 'bm' ? 'Langkah 1 daripada 3' : 'Step 1 of 3')}
                     </span>
                     <span className="text-xs text-white/50 font-mono">PIN: {pinInput}</span>
                   </div>
@@ -3550,11 +3790,21 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handlePdpaConsentProceed}
-                      disabled={!regConsentMedical || !regConsentContacts}
+                      disabled={!regConsentMedical || !regConsentContacts || isActivating}
                       className="flex-1 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs py-3.5 rounded-2xl shadow-xl transition flex items-center justify-center gap-2"
                     >
-                      <span>{lang === 'bm' ? 'Teruskan ke Maklumat Perubatan' : 'Continue to Medical Profile'}</span>
-                      <ArrowRight size={14} />
+                      {isActivating ? (
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      ) : (
+                        <>
+                          <span>
+                            {subscription?.status === 'active'
+                              ? (lang === 'bm' ? 'Sahkan & Aktifkan Pelekat' : 'Confirm & Activate Sticker')
+                              : (lang === 'bm' ? 'Teruskan ke Maklumat Perubatan' : 'Continue to Medical Profile')}
+                          </span>
+                          <ArrowRight size={14} />
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -3958,32 +4208,38 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Subscription Warning for Shop Purchase (Gate 3) */}
-                {subscription && subscription.status !== 'active' && (
+                {/* Authentication Requirement Banner for Shop Purchase */}
+                {!user && (
                   <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
                     <div className="flex items-start gap-3.5">
                       <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
-                        <AlertTriangle size={20} />
+                        <Users size={20} />
                       </div>
                       <div className="space-y-1">
                         <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                          {lang === 'bm' ? 'Langganan Aktif Diperlukan' : 'Active Subscription Required'}
+                          {t.shopLoginRequiredTitle}
                         </h4>
                         <p className="text-xs text-amber-200 leading-relaxed">
-                          {lang === 'bm'
-                            ? 'Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini atau langgan semula pelan perlindungan anda terlebih dahulu.'
-                            : 'An active subscription is required to purchase additional stickers. Please update or reactivate your subscription first.'}
+                          {t.shopLoginRequiredDesc}
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleReactivateSubscription}
-                      disabled={isReactivatingSub}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shrink-0 shadow-lg transition hover:scale-105 disabled:opacity-50"
-                    >
-                      {lang === 'bm' ? 'Kemas Kini Langganan' : 'Update Subscription'}
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPage('login')}
+                        className="bg-white/10 hover:bg-white/20 text-white font-bold text-xs px-4 py-2.5 rounded-full transition"
+                      >
+                        {t.login}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPage('register')}
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shadow-lg transition hover:scale-105"
+                      >
+                        {t.register}
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -4027,12 +4283,16 @@ export default function App() {
                       <h3 className="text-3xl font-black text-gradient-amber">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
                     </div>
                     <button 
-                      type="submit"
-                      disabled={isPurchasing || (!!subscription && subscription.status !== 'active')}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+                      type={user ? "submit" : "button"}
+                      onClick={user ? undefined : () => {
+                        showToast(t.shopLoginRequiredDesc, 'info');
+                        setPage('login');
+                      }}
+                      disabled={isPurchasing}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50"
                     >
-                      {subscription && subscription.status !== 'active'
-                        ? (lang === 'bm' ? 'Langganan Aktif Diperlukan' : 'Active Subscription Required')
+                      {!user
+                        ? t.shopLoginBtn
                         : (isPurchasing ? t.orderProcessing : `${t.orderNowBtn} (RM ${(shopQuantity * 5.00).toFixed(2)})`)}
                     </button>
                   </div>
@@ -4095,7 +4355,21 @@ export default function App() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs text-white/80 font-medium">{t.passwordLabel}</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs text-white/80 font-medium">{t.passwordLabel}</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotSubmitted(false);
+                          setForgotEmail(loginEmail || '');
+                          window.history.pushState({}, '', '/forgot-password');
+                          setPage('forgot-password');
+                        }}
+                        className="text-[11px] text-[#FF4D4D] hover:underline cursor-pointer font-medium"
+                      >
+                        {t.forgotPasswordLink}
+                      </button>
+                    </div>
                     <input 
                       type="password" 
                       value={loginPassword}
@@ -4120,6 +4394,153 @@ export default function App() {
                     {t.register}
                   </button>
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* FORGOT PASSWORD PAGE */}
+          {page === 'forgot-password' && (
+            <div className="max-w-md mx-auto py-8">
+              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
+                <div className="text-center space-y-2">
+                  <img 
+                    src="/logo.png" 
+                    alt="jagamy Logo" 
+                    className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
+                  />
+                  <h2 className="text-2xl font-black text-white">{t.forgotPasswordTitle}</h2>
+                  <p className="text-xs text-white/60">{t.forgotPasswordSubtitle}</p>
+                </div>
+
+                {forgotSubmitted ? (
+                  <div className="space-y-5">
+                    <div className="bg-emerald-500/15 border border-emerald-500/30 rounded-2xl p-4 text-center space-y-2">
+                      <CheckCircle2 size={28} className="text-emerald-400 mx-auto" />
+                      <p className="text-xs text-emerald-200 leading-relaxed font-medium">
+                        {t.resetLinkSentMsg}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.history.pushState({}, '', '/login');
+                        setPage('login');
+                      }}
+                      className="w-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs py-3.5 rounded-2xl transition cursor-pointer"
+                    >
+                      {t.backToLoginBtn}
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleForgotPassword} className="space-y-4">
+                    <div className="space-y-1">
+                      <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
+                      <input 
+                        type="email" 
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        placeholder={t.emailPlaceholder}
+                        className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
+                        required
+                      />
+                    </div>
+
+                    <button 
+                      type="submit"
+                      disabled={forgotLoading}
+                      className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-50 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>{forgotLoading ? (lang === 'bm' ? 'Menghantar...' : 'Sending...') : t.sendResetLinkBtn}</span>
+                    </button>
+
+                    <p className="text-xs text-center text-white/60 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.history.pushState({}, '', '/login');
+                          setPage('login');
+                        }}
+                        className="text-white/80 hover:text-white underline cursor-pointer"
+                      >
+                        {t.backToLoginBtn}
+                      </button>
+                    </p>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* RESET PASSWORD PAGE */}
+          {page === 'reset-password' && (
+            <div className="max-w-md mx-auto py-8">
+              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
+                <div className="text-center space-y-2">
+                  <img 
+                    src="/logo.png" 
+                    alt="jagamy Logo" 
+                    className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
+                  />
+                  <h2 className="text-2xl font-black text-white">{t.resetPasswordTitle}</h2>
+                  <p className="text-xs text-white/60">{t.resetPasswordSubtitle}</p>
+                </div>
+
+                {resetSuccess ? (
+                  <div className="space-y-5">
+                    <div className="bg-emerald-500/15 border border-emerald-500/30 rounded-2xl p-4 text-center space-y-2">
+                      <CheckCircle2 size={28} className="text-emerald-400 mx-auto" />
+                      <p className="text-xs text-emerald-200 leading-relaxed font-medium">
+                        {t.passwordUpdatedMsg}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.history.pushState({}, '', '/login');
+                        setPage('login');
+                      }}
+                      className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl shadow-xl transition cursor-pointer"
+                    >
+                      {lang === 'bm' ? 'Log Masuk Sekarang' : 'Log In Now'}
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleResetPassword} className="space-y-4">
+                    <div className="space-y-1">
+                      <label className="text-xs text-white/80 font-medium">{t.newPasswordLabel}</label>
+                      <input 
+                        type="password" 
+                        value={resetPasswordVal}
+                        onChange={(e) => setResetPasswordVal(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
+                        required
+                        minLength={6}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs text-white/80 font-medium">{t.confirmPasswordLabel}</label>
+                      <input 
+                        type="password" 
+                        value={resetPasswordConfirm}
+                        onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
+                        required
+                        minLength={6}
+                      />
+                    </div>
+
+                    <button 
+                      type="submit"
+                      disabled={resetLoading}
+                      className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-50 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>{resetLoading ? (lang === 'bm' ? 'Mengemas kini...' : 'Updating...') : t.updatePasswordBtn}</span>
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           )}
@@ -4400,8 +4821,8 @@ export default function App() {
                     <div>
                       <p className="text-xs text-white/90 leading-relaxed font-medium">
                         {lang === 'bm'
-                          ? 'Langganan anda telah tamat. Halaman kecemasan anda masih aktif dan berfungsi - tetapi anda tidak boleh menyunting profil atau membeli pelekat baru sehingga anda melanggan semula.'
-                          : "Your subscription has lapsed. Your emergency page is still active and working - but you can't edit your profile or buy new stickers until you resubscribe."}
+                          ? 'Langganan anda telah tamat. Halaman kecemasan anda masih aktif dan berfungsi - anda masih boleh membeli pelekat fizikal di Kedai, tetapi penyuntingan profil dan amaran automatik dijeda sehingga anda melanggan semula.'
+                          : 'Your subscription has lapsed. Your emergency page is still active and working - you can still purchase physical stickers in the Shop, but profile editing and automated alerts are paused until you resubscribe.'}
                       </p>
                     </div>
                   </div>
@@ -4629,8 +5050,11 @@ export default function App() {
                       </button>
                     </div>
                   ) : qrCodeDataUrl && (
-                    <div className={`bg-white p-4 rounded-3xl shadow-2xl inline-block transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
-                      <img src={qrCodeDataUrl} alt="Jaga QR Code" className="w-52 h-52 mx-auto" />
+                    <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
+                      <B2CStickerCard 
+                        pin={activeStickers[0]?.pin || 'JGA-QR'} 
+                        qrDataUrl={qrCodeDataUrl} 
+                      />
                     </div>
                   )}
 
@@ -4695,21 +5119,30 @@ export default function App() {
                                   {isStickerDisabled ? t.stickerStatusDisabled : t.stickerStatusActive}
                                 </span>
                               </div>
-                              {isStickerDisabled ? (
+                              <div className="flex items-center gap-1.5">
                                 <button 
-                                  onClick={() => handleReactivateSticker(st.pin)}
-                                  className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
+                                  onClick={() => handlePrintB2CSticker(st.pin)}
+                                  className="text-white/60 hover:text-white p-1.5 rounded-lg border border-white/10 hover:border-white/30 transition"
+                                  title={lang === 'bm' ? 'Cetak Pelekat' : 'Print Sticker'}
                                 >
-                                  {t.reactivateStickerBtn}
+                                  <Printer size={13} />
                                 </button>
-                              ) : (
-                                <button 
-                                  onClick={() => setDeactivatingStickerId(st.id)}
-                                  className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
-                                >
-                                  {t.deactivateThisStickerBtn}
-                                </button>
-                              )}
+                                {isStickerDisabled ? (
+                                  <button 
+                                    onClick={() => handleReactivateSticker(st.pin)}
+                                    className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
+                                  >
+                                    {t.reactivateStickerBtn}
+                                  </button>
+                                ) : (
+                                  <button 
+                                    onClick={() => setDeactivatingStickerId(st.id)}
+                                    className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
+                                  >
+                                    {t.deactivateThisStickerBtn}
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
@@ -4734,7 +5167,16 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className="w-full space-y-3">
+                  <div className="w-full space-y-2.5">
+                    {activeStickers.length > 0 && qrCodeDataUrl && (
+                      <button 
+                        onClick={() => handlePrintB2CSticker(activeStickers[0]?.pin)}
+                        className="w-full bg-white hover:bg-slate-100 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] cursor-pointer"
+                      >
+                        <Printer size={15} />
+                        <span>{lang === 'bm' ? 'Cetak Pelekat Kecemasan' : 'Print Emergency Sticker'}</span>
+                      </button>
+                    )}
                     <button 
                       onClick={handleCopyLink}
                       className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 border border-white/10"
@@ -6060,6 +6502,18 @@ export default function App() {
             />
           )}
 
+          {/* TERMS OF SERVICE PAGE (/terms) */}
+          {page === 'terms' && (
+            <TermsOfService
+              lang={lang}
+              onToggleLanguage={toggleLanguage}
+              onBack={() => {
+                window.history.pushState({}, '', '/');
+                setPage('home');
+              }}
+            />
+          )}
+
           {/* FIELD COLLECTION PAGE (/field-collect/:id) */}
           {page === 'field-collect' && fieldCollectOrgId && (
             <FieldCollectPage
@@ -6124,7 +6578,7 @@ export default function App() {
                 <p className="text-white/50 text-[10px]">No. Pendaftaran SSM / SSM Registration No: 202603261151 (JM1050899-T)</p>
               </div>
 
-              <div className="flex items-center justify-center gap-4 pt-1">
+              <div className="flex items-center justify-center gap-6 pt-1">
                 <button
                   onClick={() => {
                     window.history.pushState({}, '', '/privacy');
@@ -6134,6 +6588,17 @@ export default function App() {
                 >
                   <Shield size={12} className="text-[#FF2A2A]" />
                   <span>{t.footerPrivacy}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    window.history.pushState({}, '', '/terms');
+                    setPage('terms');
+                  }}
+                  className="text-white/70 hover:text-white underline transition flex items-center gap-1 cursor-pointer"
+                >
+                  <FileText size={12} className="text-[#FF2A2A]" />
+                  <span>{t.footerTerms}</span>
                 </button>
               </div>
             </div>

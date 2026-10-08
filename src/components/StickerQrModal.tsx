@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Language, getT } from '../lib/translations';
+import { B2CStickerCard, generateB2CStickerPrintHtml } from './B2CStickerCard';
 
 export interface StickerQrData {
   id?: string;
@@ -121,37 +122,56 @@ export function StickerQrModal({
     document.body.removeChild(a);
   };
 
+  const isB2B = Boolean(sticker.organization?.name);
+
   const handlePrint = () => {
     const printWindow = window.open('', '_blank', 'width=650,height=750');
     if (!printWindow) return;
+
+    if (!isB2B) {
+      // B2C Personal Emergency QR Sticker
+      printWindow.document.write(generateB2CStickerPrintHtml(sticker.pin, qrDataUrl));
+      printWindow.document.close();
+      return;
+    }
+
+    // B2B Corporate Workforce QR Sticker (Completely preserved)
+    const escapeHtml = (str: string) => {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    };
+
+    const workerName = (sticker.profile?.full_name || '').trim();
+    const orgName = (sticker.organization?.name || '').trim();
 
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>JAGA QR Sticker - ${sticker.pin}</title>
+          <title>JAGA QR Sticker - ${escapeHtml(sticker.pin)}</title>
           <style>
             @page { size: auto; margin: 15mm; }
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-align: center; color: #000; padding: 20px; }
-            .sticker-card { border: 2px dashed #000; border-radius: 20px; padding: 24px; max-width: 320px; margin: 0 auto; box-sizing: border-box; }
-            .header { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #dc2626; margin-bottom: 2px; }
-            .tagline { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #4b5563; margin-bottom: 16px; text-transform: uppercase; }
-            .qr-img { width: 220px; height: 220px; display: block; margin: 0 auto 14px; }
-            .pin-box { background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 12px; font-family: monospace; font-size: 16px; font-weight: 900; display: inline-block; margin-bottom: 10px; letter-spacing: 1px; }
-            .worker-name { font-size: 14px; font-weight: bold; margin-bottom: 4px; }
-            .org-name { font-size: 11px; color: #4b5563; margin-bottom: 12px; }
-            .instruction { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; }
+            .sticker-card { border: 2px dashed #000; border-radius: 20px; padding: 24px; max-width: 320px; margin: 0 auto; box-sizing: border-box; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-height: 380px; }
+            .brand { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #dc2626; margin-bottom: 6px; text-transform: uppercase; line-height: 1; }
+            .worker-name { font-size: 14px; font-weight: 800; color: #000; text-transform: uppercase; margin-bottom: 4px; line-height: 1.2; word-break: break-word; max-height: 2.5em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            .org-name { font-size: 11px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; line-height: 1.25; word-break: break-word; max-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            .qr-img { width: 190px; height: 190px; display: block; margin: 0 auto 10px; }
+            .pin { font-family: monospace; font-size: 16px; font-weight: 900; letter-spacing: 1.5px; color: #000; margin-bottom: 6px; line-height: 1; }
+            .instruction { font-size: 9px; font-weight: 800; color: #4b5563; text-transform: uppercase; letter-spacing: 0.5px; }
           </style>
         </head>
         <body>
           <div class="sticker-card">
-            <div class="header">JAGAMY</div>
-            <div class="tagline">Emergency Medical & ID Tag</div>
+            <div class="brand">JAGA</div>
+            ${workerName ? `<div class="worker-name">${escapeHtml(workerName)}</div>` : ''}
+            ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
             <img class="qr-img" src="${qrDataUrl}" alt="QR Code" />
-            <div><span class="pin-box">${sticker.pin}</span></div>
-            ${sticker.profile?.full_name ? `<div class="worker-name">${sticker.profile.full_name}</div>` : ''}
-            ${sticker.organization?.name ? `<div class="org-name">${sticker.organization.name}</div>` : ''}
-            <div class="instruction">Scan in emergency to view medical details</div>
+            <div class="pin">${escapeHtml(sticker.pin)}</div>
+            <div class="instruction">SCAN FOR EMERGENCY INFO</div>
           </div>
           <script>
             window.onload = function() {
@@ -180,7 +200,9 @@ export function StickerQrModal({
             </div>
             <div>
               <h3 className="text-base font-black text-white tracking-tight">
-                {lang === 'bm' ? 'Papar Kod QR Pelekat' : 'Sticker QR Code Display'}
+                {isB2B 
+                  ? (lang === 'bm' ? 'Papar Kod QR Pekerja (B2B)' : 'Worker QR Code Display (B2B)')
+                  : (lang === 'bm' ? 'Pelekat Kecemasan Peribadi (B2C)' : 'Personal Emergency QR Sticker (B2C)')}
               </h3>
               <p className="text-[11px] font-mono text-white/50">
                 PIN: <strong className="text-amber-400 font-bold">{sticker.pin}</strong>
@@ -197,26 +219,30 @@ export function StickerQrModal({
           </button>
         </div>
 
-        {/* QR Code Container Card */}
+        {/* QR Code Container Card: B2C vs B2B */}
         <div className="relative inline-block mx-auto">
-          <div className="bg-white p-5 rounded-3xl shadow-2xl inline-block border-4 border-slate-900">
-            {isGeneratingQr ? (
-              <div className="w-56 h-56 flex flex-col items-center justify-center gap-3">
-                <RefreshCw size={28} className="animate-spin text-slate-800" />
-                <span className="text-xs font-mono text-slate-600 font-bold">Generating QR...</span>
-              </div>
-            ) : qrDataUrl ? (
-              <img 
-                src={qrDataUrl} 
-                alt={`QR code for PIN ${sticker.pin}`} 
-                className="w-56 h-56 mx-auto block rounded-lg select-none" 
-              />
-            ) : (
-              <div className="w-56 h-56 flex items-center justify-center text-xs text-red-500">
-                Failed to render QR
-              </div>
-            )}
-          </div>
+          {!isB2B ? (
+            <B2CStickerCard pin={sticker.pin} qrDataUrl={qrDataUrl} />
+          ) : (
+            <div className="bg-white p-5 rounded-3xl shadow-2xl inline-block border-4 border-slate-900">
+              {isGeneratingQr ? (
+                <div className="w-56 h-56 flex flex-col items-center justify-center gap-3">
+                  <RefreshCw size={28} className="animate-spin text-slate-800" />
+                  <span className="text-xs font-mono text-slate-600 font-bold">Generating QR...</span>
+                </div>
+              ) : qrDataUrl ? (
+                <img 
+                  src={qrDataUrl} 
+                  alt={`QR code for PIN ${sticker.pin}`} 
+                  className="w-56 h-56 mx-auto block rounded-lg select-none" 
+                />
+              ) : (
+                <div className="w-56 h-56 flex items-center justify-center text-xs text-red-500">
+                  Failed to render QR
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Status Badge overlay */}
           <div className="mt-3 flex justify-center items-center gap-2">

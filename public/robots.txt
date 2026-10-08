@@ -1,0 +1,28 @@
+# robots.txt for jaga.my
+# Jaga Medical ID Platform
+
+User-agent: *
+
+# Block search engine crawlers from indexing private emergency medical profiles
+Disallow: /p/
+Disallow: /p/*
+
+# Block administrative, internal, and sensitive utility endpoints
+Disallow: /api/
+Disallow: /api/*
+Disallow: /admin/
+Disallow: /admin/*
+Disallow: /field-collect/
+Disallow: /field-collect/*
+Disallow: /reset-password
+Disallow: /forgot-password
+
+# Allow indexing of marketing, shop, activation, and legal information
+Allow: /
+Allow: /shop
+Allow: /activate
+Allow: /privacy
+Allow: /terms
+
+# Official Sitemap
+Sitemap: https://jaga.my/sitemap.xml

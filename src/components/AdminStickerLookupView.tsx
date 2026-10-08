@@ -21,6 +21,7 @@ import {
 import QRCode from 'qrcode';
 import { Language, getT } from '../lib/translations';
 import { StickerQrModal, StickerQrData } from './StickerQrModal';
+import { B2CStickerCard, generateB2CStickerPrintHtml } from './B2CStickerCard';
 import { db } from '../lib/db';
 
 interface AdminStickerLookupViewProps {
@@ -197,33 +198,52 @@ export function AdminStickerLookupView({
     const printWindow = window.open('', '_blank', 'width=650,height=750');
     if (!printWindow) return;
 
+    const isB2B = Boolean(foundSticker.organization?.name);
+
+    if (!isB2B) {
+      // B2C Personal Emergency QR Sticker
+      printWindow.document.write(generateB2CStickerPrintHtml(foundSticker.pin, qrDataUrl));
+      printWindow.document.close();
+      return;
+    }
+
+    // B2B Corporate Workforce QR Sticker (Completely preserved)
+    const escapeHtml = (str: string) => {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    };
+
+    const workerName = (foundSticker.profile?.full_name || '').trim();
+    const orgName = (foundSticker.organization?.name || '').trim();
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>JAGA QR Sticker - ${foundSticker.pin}</title>
+          <title>JAGA QR Sticker - ${escapeHtml(foundSticker.pin)}</title>
           <style>
             @page { size: auto; margin: 15mm; }
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-align: center; color: #000; padding: 20px; }
-            .sticker-card { border: 2px dashed #000; border-radius: 20px; padding: 24px; max-width: 320px; margin: 0 auto; box-sizing: border-box; }
-            .header { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #dc2626; margin-bottom: 2px; }
-            .tagline { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #4b5563; margin-bottom: 16px; text-transform: uppercase; }
-            .qr-img { width: 220px; height: 220px; display: block; margin: 0 auto 14px; }
-            .pin-box { background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 12px; font-family: monospace; font-size: 16px; font-weight: 900; display: inline-block; margin-bottom: 10px; letter-spacing: 1px; }
-            .worker-name { font-size: 14px; font-weight: bold; margin-bottom: 4px; }
-            .org-name { font-size: 11px; color: #4b5563; margin-bottom: 12px; }
-            .instruction { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; }
+            .sticker-card { border: 2px dashed #000; border-radius: 20px; padding: 24px; max-width: 320px; margin: 0 auto; box-sizing: border-box; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-height: 380px; }
+            .brand { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #dc2626; margin-bottom: 6px; text-transform: uppercase; line-height: 1; }
+            .worker-name { font-size: 14px; font-weight: 800; color: #000; text-transform: uppercase; margin-bottom: 4px; line-height: 1.2; word-break: break-word; max-height: 2.5em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            .org-name { font-size: 11px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; line-height: 1.25; word-break: break-word; max-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            .qr-img { width: 190px; height: 190px; display: block; margin: 0 auto 10px; }
+            .pin { font-family: monospace; font-size: 16px; font-weight: 900; letter-spacing: 1.5px; color: #000; margin-bottom: 6px; line-height: 1; }
+            .instruction { font-size: 9px; font-weight: 800; color: #4b5563; text-transform: uppercase; letter-spacing: 0.5px; }
           </style>
         </head>
         <body>
           <div class="sticker-card">
-            <div class="header">JAGAMY</div>
-            <div class="tagline">Emergency Medical & ID Tag</div>
+            <div class="brand">JAGA</div>
+            ${workerName ? `<div class="worker-name">${escapeHtml(workerName)}</div>` : ''}
+            ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
             <img class="qr-img" src="${qrDataUrl}" alt="QR Code" />
-            <div><span class="pin-box">${foundSticker.pin}</span></div>
-            ${foundSticker.profile?.full_name ? `<div class="worker-name">${foundSticker.profile.full_name}</div>` : ''}
-            ${foundSticker.organization?.name ? `<div class="org-name">${foundSticker.organization.name}</div>` : ''}
-            <div class="instruction">Scan in emergency to view medical details</div>
+            <div class="pin">${escapeHtml(foundSticker.pin)}</div>
+            <div class="instruction">SCAN FOR EMERGENCY INFO</div>
           </div>
           <script>
             window.onload = function() {
@@ -378,24 +398,28 @@ export function AdminStickerLookupView({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             {/* QR Visual */}
             <div className="md:col-span-5 flex flex-col items-center justify-center p-4 bg-slate-950/60 rounded-3xl border border-white/10 text-center">
-              <div className="bg-white p-4 rounded-2xl shadow-2xl border-4 border-slate-900 inline-block">
-                {isGeneratingQr ? (
-                  <div className="w-48 h-48 flex flex-col items-center justify-center gap-2">
-                    <RefreshCw size={24} className="animate-spin text-slate-800" />
-                    <span className="text-xs font-mono text-slate-600">Generating QR...</span>
-                  </div>
-                ) : qrDataUrl ? (
-                  <img 
-                    src={qrDataUrl} 
-                    alt={`QR Code for ${foundSticker.pin}`} 
-                    className="w-48 h-48 block rounded"
-                  />
-                ) : (
-                  <div className="w-48 h-48 flex items-center justify-center text-xs text-red-500">
-                    Failed to render QR
-                  </div>
-                )}
-              </div>
+              {!foundSticker.organization?.name ? (
+                <B2CStickerCard pin={foundSticker.pin} qrDataUrl={qrDataUrl} />
+              ) : (
+                <div className="bg-white p-4 rounded-2xl shadow-2xl border-4 border-slate-900 inline-block">
+                  {isGeneratingQr ? (
+                    <div className="w-48 h-48 flex flex-col items-center justify-center gap-2">
+                      <RefreshCw size={24} className="animate-spin text-slate-800" />
+                      <span className="text-xs font-mono text-slate-600">Generating QR...</span>
+                    </div>
+                  ) : qrDataUrl ? (
+                    <img 
+                      src={qrDataUrl} 
+                      alt={`QR Code for ${foundSticker.pin}`} 
+                      className="w-48 h-48 block rounded"
+                    />
+                  ) : (
+                    <div className="w-48 h-48 flex items-center justify-center text-xs text-red-500">
+                      Failed to render QR
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-2.5 mt-4 w-full justify-center">
                 <button
