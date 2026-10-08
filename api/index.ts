@@ -1,5 +1,6 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 
 // Load environment variables
@@ -129,12 +130,40 @@ const getSupabaseServer = () => {
 // In-memory demo store for subscriptions to maintain state in demo/mock fallback mode
 const demoSubscriptionsMap = new Map<string, { user_id: string; status: string; current_period_end: string; past_due_since?: string | null; updated_at?: string }>();
 
-// Helper: Generate Random 6-8 Character Alphanumeric PIN for Physical Stickers
+// Rate Limiter for Sticker PIN Checking (10 attempts per minute per IP)
+const checkPinRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkPinRateLimit(clientIp: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 1000; // 1 minute
+  const maxAttempts = 10; // max 10 checks per minute per IP
+
+  const record = checkPinRateLimitMap.get(clientIp);
+  if (record && now < record.resetAt) {
+    if (record.count >= maxAttempts) {
+      return false;
+    }
+    record.count += 1;
+    return true;
+  }
+
+  checkPinRateLimitMap.set(clientIp, { count: 1, resetAt: now + windowMs });
+
+  // Periodically prune stale entries to prevent memory leak
+  if (checkPinRateLimitMap.size > 1000) {
+    for (const [key, val] of checkPinRateLimitMap.entries()) {
+      if (now > val.resetAt) checkPinRateLimitMap.delete(key);
+    }
+  }
+  return true;
+}
+
+// Helper: Generate Cryptographically Secure 4-Character Alphanumeric PIN (JGA-XXXX)
 function generateStickerPin(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let pin = 'JGA-';
   for (let i = 0; i < 4; i++) {
-    pin += chars.charAt(Math.floor(Math.random() * chars.length));
+    pin += chars.charAt(crypto.randomInt(0, chars.length));
   }
   return pin;
 }
@@ -283,6 +312,7 @@ api.get('/config', (req, res) => {
 // API Route: Secure Server-Side Public Emergency Profile & Contacts Fetch
 api.get('/profile/:id', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   const profileId = req.params.id;
 
   if (!profileId) {
@@ -342,24 +372,20 @@ api.get('/profile/:id', async (req, res) => {
         });
       }
 
-      // 2. Fetch Owner Info
-      let user = null;
+      // 2. Fetch Owner Info (Select strictly ONLY full_name to prevent data leakage)
+      let publicUser: { full_name: string } | null = null;
       if (profile.user_id) {
         const { data: userData } = await supabase
           .from('users')
-          .select('id, full_name, phone, email, created_at')
+          .select('full_name')
           .eq('id', profile.user_id)
           .maybeSingle();
-        user = userData || null;
+        if (userData?.full_name) {
+          publicUser = { full_name: userData.full_name };
+        }
       }
-      if (!user && profile.full_name) {
-        user = {
-          id: profile.id,
-          full_name: profile.full_name,
-          phone: '',
-          email: '',
-          created_at: profile.created_at
-        };
+      if (!publicUser && profile.full_name) {
+        publicUser = { full_name: profile.full_name };
       }
 
       // Feature 2: Granular Field-Level Visibility (server-side exclusion)
@@ -385,11 +411,10 @@ api.get('/profile/:id', async (req, res) => {
         contacts = contactRows || [];
       }
 
-      // Construct server-side filtered profile object
+      // Construct server-side filtered profile object (strictly omit user_id and sensitive account metadata)
       const filteredProfile: any = {
         id: profile.id,
-        user_id: profile.user_id,
-        full_name: profile.full_name || user?.full_name || profile.profile_label || 'Me',
+        full_name: profile.full_name || publicUser?.full_name || profile.profile_label || 'Me',
         profile_label: profile.profile_label || 'Me',
         language_preference: profile.language_preference || 'bm',
         doctor_contact: profile.doctor_contact || '',
@@ -454,7 +479,7 @@ api.get('/profile/:id', async (req, res) => {
         success: true,
         is_private: false,
         profile: filteredProfile,
-        user: user || null,
+        user: publicUser || null,
         contacts: contacts,
         stickers: (stickers || []).map((s: any) => ({
           id: s.id,
@@ -477,6 +502,17 @@ api.get('/profile/:id', async (req, res) => {
 // API Route: Check Sticker PIN Validity & Status
 api.post('/activate-sticker/check-pin', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || '127.0.0.1';
+
+  // Rate Limiting: maximum 10 check attempts per 60 seconds per IP to prevent brute-force enumeration
+  if (!checkPinRateLimit(clientIp)) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak percubaan semakan PIN. Sila tunggu sebentar. / Too many PIN check attempts. Please wait a moment.'
+    });
+  }
+
   const { pin } = req.body;
 
   if (!pin || typeof pin !== 'string') {
@@ -518,6 +554,74 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
   }
 
   return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: 'demo-sticker-id' });
+});
+
+// PIECE 0 - Server-Side Explicit PDPA Consent Persistence
+api.post('/user/pdpa-consent', verifyUserServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const actingUser = (req as any).user;
+  const userId = actingUser.id;
+  const now = new Date().toISOString();
+  const { lang = 'bm', version = '1.0' } = req.body || {};
+
+  const supabase = getSupabaseServer();
+  if (supabase) {
+    try {
+      const { data: updatedUser, error: updateError } = await supabase
+        .from('users')
+        .update({
+          pdpa_consent_at: now,
+          pdpa_consent_version: typeof version === 'string' ? version : '1.0',
+          pdpa_consent_lang: lang === 'en' ? 'en' : 'bm',
+          emergency_contact_consent_at: now
+        })
+        .eq('id', userId)
+        .select('*')
+        .single();
+
+      if (updateError) {
+        console.error('Error updating user PDPA consent:', updateError);
+        return res.status(500).json({ 
+          success: false, 
+          error: 'Gagal merekodkan persetujuan PDPA. Sila cuba lagi. / Failed to record PDPA consent. Please try again.' 
+        });
+      }
+
+      // Also record in user_consents audit table if it exists
+      try {
+        await supabase.from('user_consents').insert([
+          {
+            user_id: userId,
+            consent_type: 'medical_profile_disclosure',
+            consent_version: typeof version === 'string' ? version : '1.0',
+            language: lang === 'en' ? 'en' : 'bm',
+            consented_at: now
+          },
+          {
+            user_id: userId,
+            consent_type: 'emergency_contacts_permission',
+            consent_version: typeof version === 'string' ? version : '1.0',
+            language: lang === 'en' ? 'en' : 'bm',
+            consented_at: now
+          }
+        ]);
+      } catch (auditErr) {
+        console.warn('Non-blocking user_consents audit insert warning:', auditErr);
+      }
+
+      return res.json({ 
+        success: true, 
+        pdpa_consent_at: now,
+        user: updatedUser 
+      });
+    } catch (err: any) {
+      console.error('Unexpected error in /user/pdpa-consent:', err);
+      return res.status(500).json({ success: false, error: err.message || 'Server error' });
+    }
+  }
+
+  // Demo fallback
+  return res.json({ success: true, pdpa_consent_at: now });
 });
 
 // PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
@@ -1428,39 +1532,6 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
 
   const supabase = getSupabaseServer();
 
-  // Gate 3: Buying additional stickers requires active subscription (neither past_due nor cancelled allowed)
-  let subStatus = 'active';
-  let pastDueSince: string | null = null;
-  if (supabase) {
-    try {
-      const { data: sub } = await supabase
-        .from('subscriptions')
-        .select('status, past_due_since')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (sub) {
-        subStatus = sub.status || 'active';
-        pastDueSince = sub.past_due_since;
-      }
-    } catch (subErr) {
-      console.error('Error checking subscription during checkout:', subErr);
-    }
-  } else {
-    const demoSub = demoSubscriptionsMap.get(userId);
-    if (demoSub) {
-      subStatus = demoSub.status;
-      pastDueSince = demoSub.past_due_since || null;
-    }
-  }
-
-  if (subStatus !== 'active') {
-    return res.status(403).json({
-      success: false,
-      error: "An active subscription is required to purchase additional stickers. Please update your subscription first.",
-      error_bm: "Langganan aktif diperlukan untuk membeli pelekat tambahan. Sila kemas kini langganan anda terlebih dahulu."
-    });
-  }
-
   const qty = Math.max(1, Math.min(20, parseInt(quantity, 10) || 1));
   const unitPrice = 5.00;
   const totalPrice = qty * unitPrice;
@@ -1485,33 +1556,52 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
         throw new Error(orderErr?.message || 'Failed to create order in database.');
       }
 
-      const generatedStickers = [];
-      const stickerPayloads = [];
+      const insertedStickers: any[] = [];
+      const maxRetriesPerSticker = 5;
 
       for (let i = 0; i < qty; i++) {
-        const pin = generateStickerPin();
-        stickerPayloads.push({
-          pin: pin,
-          status: 'unclaimed',
-          order_id: order.id
-        });
-        generatedStickers.push({ pin });
+        let inserted = false;
+        for (let attempt = 0; attempt < maxRetriesPerSticker; attempt++) {
+          const candidatePin = generateStickerPin();
+          const { data: newSticker, error: insertErr } = await supabase
+            .from('stickers')
+            .insert([{
+              pin: candidatePin,
+              status: 'unclaimed',
+              order_id: order.id
+            }])
+            .select('*')
+            .single();
+
+          if (!insertErr && newSticker) {
+            insertedStickers.push(newSticker);
+            inserted = true;
+            break;
+          }
+          console.warn(`[Shop Checkout] PIN collision on ${candidatePin}, retrying (attempt ${attempt + 1})...`);
+        }
+
+        if (!inserted) {
+          console.error(`[Shop Checkout] Failed to generate unique sticker after ${maxRetriesPerSticker} attempts for item ${i + 1}`);
+          return res.status(500).json({
+            success: false,
+            error: 'Gagal menjana pelekat unik. Sila cuba lagi. / Failed to generate unique sticker. Please try again.'
+          });
+        }
       }
 
-      const { data: insertedStickers, error: stickerInsertErr } = await supabase
-        .from('stickers')
-        .insert(stickerPayloads)
-        .select('*');
-
-      if (stickerInsertErr) {
-        console.error('Failed to create stickers for order:', stickerInsertErr);
+      if (insertedStickers.length !== qty) {
+        return res.status(500).json({
+          success: false,
+          error: 'Ralat: Kuantiti pelekat dijana tidak sepadan dengan pesanan. / Error: Created sticker quantity mismatch.'
+        });
       }
 
       return res.json({
         success: true,
         orderId: order.id,
-        stickers: insertedStickers || generatedStickers,
-        pins: (insertedStickers || generatedStickers).map(s => s.pin),
+        stickers: insertedStickers,
+        pins: insertedStickers.map(s => s.pin),
         message: 'Pesanan berjaya diproses! Pelekat anda sedia diaktifkan.'
       });
     } catch (err: any) {
@@ -2421,6 +2511,205 @@ api.put('/admin/orders/:id/status', verifyAdminServer, async (req, res) => {
   }
 
   return res.json({ success: true, message: 'Status updated (Demo Mode)' });
+});
+
+// ============================================================================
+// B2C BULK PRINT QUEUE & BATCH STICKER GENERATOR
+// ============================================================================
+
+// 1. Fetch B2C Print Queue with operational metadata only (NO private medical data)
+api.get('/admin/b2c-print-queue', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const supabase = getSupabaseServer();
+  if (!supabase) {
+    return res.status(500).json({ success: false, error: 'Database service unavailable' });
+  }
+
+  try {
+    const statusFilter = (req.query.status as string) || 'unprinted';
+    const isToday = req.query.today === 'true';
+    const orderId = req.query.order_id as string;
+    const batchId = req.query.batch_id as string;
+    const search = req.query.search as string;
+
+    // Base query for B2C stickers (strictly where organization_id IS NULL)
+    let query = supabase
+      .from('stickers')
+      .select(`
+        id,
+        pin,
+        status,
+        print_status,
+        printed_at,
+        batch_id,
+        created_at,
+        order_id,
+        orders (
+          id,
+          quantity,
+          status,
+          created_at
+        )
+      `)
+      .is('organization_id', null)
+      .order('created_at', { ascending: false });
+
+    if (statusFilter === 'unprinted') {
+      query = query.eq('print_status', 'unprinted');
+    } else if (statusFilter === 'printed') {
+      query = query.eq('print_status', 'printed');
+    }
+
+    if (isToday) {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      query = query.gte('created_at', todayStart.toISOString());
+    }
+
+    if (orderId && orderId.trim()) {
+      query = query.eq('order_id', orderId.trim());
+    }
+
+    if (batchId && batchId.trim()) {
+      query = query.eq('batch_id', batchId.trim());
+    }
+
+    if (search && search.trim()) {
+      const cleaned = search.trim().toUpperCase().replace(/\s+/g, '');
+      query = query.ilike('pin', `%${cleaned}%`);
+    }
+
+    const { data: rows, error } = await query;
+    if (error) throw error;
+
+    // Fetch aggregate queue counts
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const [unprintedCountRes, printedCountRes, todayCountRes] = await Promise.all([
+      supabase.from('stickers').select('id', { count: 'exact', head: true }).is('organization_id', null).eq('print_status', 'unprinted'),
+      supabase.from('stickers').select('id', { count: 'exact', head: true }).is('organization_id', null).eq('print_status', 'printed'),
+      supabase.from('stickers').select('id', { count: 'exact', head: true }).is('organization_id', null).eq('print_status', 'unprinted').gte('created_at', todayStart.toISOString())
+    ]);
+
+    // Format results with operational metadata only (NO medical data or emergency contacts)
+    const formatted = (rows || []).map(row => {
+      const ord = row.orders as any;
+      return {
+        id: row.id,
+        pin: row.pin,
+        status: row.status,
+        print_status: row.print_status || 'unprinted',
+        printed_at: row.printed_at,
+        batch_id: row.batch_id,
+        created_at: row.created_at,
+        order_id: row.order_id,
+        order_quantity: ord?.quantity || 1,
+        order_status: ord?.status || null,
+        order_created_at: ord?.created_at || row.created_at,
+        scan_url: `/s/${row.pin}`
+      };
+    });
+
+    return res.json({
+      success: true,
+      stickers: formatted,
+      counts: {
+        unprinted: unprintedCountRes.count ?? 0,
+        printed: printedCountRes.count ?? 0,
+        today_unprinted: todayCountRes.count ?? 0,
+        total: (unprintedCountRes.count ?? 0) + (printedCountRes.count ?? 0)
+      }
+    });
+  } catch (err: any) {
+    console.error('B2C Print Queue error:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to load print queue' });
+  }
+});
+
+// 2. Mark Batch as Printed (Manual confirmation only; PDF generation does NOT auto-mark)
+api.post('/admin/b2c-print-queue/mark-printed', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { sticker_ids, batch_id } = req.body;
+
+  if (!Array.isArray(sticker_ids) || sticker_ids.length === 0) {
+    return res.status(400).json({ success: false, error: 'Sila pilih sekurang-kurangnya satu pelekat / Please select at least one sticker' });
+  }
+
+  if (!batch_id || typeof batch_id !== 'string' || !batch_id.trim()) {
+    return res.status(400).json({ success: false, error: 'ID Kelompok diperlukan / Batch ID is required' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) {
+    return res.status(500).json({ success: false, error: 'Database service unavailable' });
+  }
+
+  try {
+    const cleanBatchId = batch_id.trim();
+    const nowIso = new Date().toISOString();
+
+    const { data: updated, error } = await supabase
+      .from('stickers')
+      .update({
+        print_status: 'printed',
+        printed_at: nowIso,
+        batch_id: cleanBatchId
+      })
+      .in('id', sticker_ids)
+      .is('organization_id', null)
+      .select('id, pin, print_status, printed_at, batch_id');
+
+    if (error) throw error;
+
+    return res.json({
+      success: true,
+      updated_count: updated?.length || 0,
+      batch_id: cleanBatchId,
+      stickers: updated || []
+    });
+  } catch (err: any) {
+    console.error('Mark printed error:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to update print status' });
+  }
+});
+
+// 3. Explicit Admin Reprint action (Resets sticker back to unprinted for intentional reprint)
+api.post('/admin/b2c-print-queue/reprint', verifyAdminServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const { sticker_ids } = req.body;
+
+  if (!Array.isArray(sticker_ids) || sticker_ids.length === 0) {
+    return res.status(400).json({ success: false, error: 'Sila pilih sekurang-kurangnya satu pelekat / Please select at least one sticker' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) {
+    return res.status(500).json({ success: false, error: 'Database service unavailable' });
+  }
+
+  try {
+    const { data: resetStickers, error } = await supabase
+      .from('stickers')
+      .update({
+        print_status: 'unprinted',
+        printed_at: null
+      })
+      .in('id', sticker_ids)
+      .is('organization_id', null)
+      .select('id, pin, print_status');
+
+    if (error) throw error;
+
+    return res.json({
+      success: true,
+      reset_count: resetStickers?.length || 0,
+      stickers: resetStickers || []
+    });
+  } catch (err: any) {
+    console.error('Reprint reset error:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to reset print status' });
+  }
 });
 
 api.get('/admin/subscriptions', verifyAdminServer, async (req, res) => {
@@ -3507,6 +3796,7 @@ api.put('/admin/quotations/:id/status', verifyAdminServer, async (req, res) => {
 
 // QR Code Resolver (/s/:identifier)
 async function handleQrResolver(req: express.Request, res: express.Response) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   const identifier = req.params.identifier.trim();
   const supabase = getSupabaseServer();
 

@@ -170,6 +170,7 @@ export function AdminOrganizationsView({
 
   const handlePrintQrSheet = () => {
     const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+    const orgName = selectedOrg?.name ? selectedOrg.name.trim() : '';
     const activeWorkers = rosterWorkers.filter(w => w.sticker?.pin);
     if (activeWorkers.length === 0) {
       showToast(lang === 'bm' ? 'Tiada pelekat aktif untuk dicetak' : 'No active stickers to print', 'error');
@@ -182,21 +183,28 @@ export function AdminOrganizationsView({
       return;
     }
 
+    const escapeHtml = (str: string) => {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    };
+
     const stickersHtml = activeWorkers.map(w => {
       const pin = w.sticker.pin;
-      const scanUrl = `${window.location.origin}/s/${pin}`;
       const qrData = printQrCodeUrls[pin] || '';
+      const workerName = (w.full_name || '').trim();
       return `
         <div class="sticker-card">
-          <div class="header">
-            <div class="worker-name">${w.full_name || 'Worker'}</div>
-            <div class="org-name">${selectedOrg?.name || 'JAGA B2B'}</div>
-          </div>
+          <div class="brand">JAGA</div>
+          <div class="worker-name">${escapeHtml(workerName)}</div>
+          ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
           <div class="qr-wrapper">
             <img src="${qrData}" alt="QR" />
           </div>
-          <div class="pin">${pin}</div>
-          <div class="url">${scanUrl}</div>
+          <div class="pin">${escapeHtml(pin)}</div>
+          <div class="instruction">SCAN FOR EMERGENCY INFO</div>
         </div>
       `;
     }).join('');
@@ -205,11 +213,11 @@ export function AdminOrganizationsView({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>QR Sheet - ${selectedOrg?.name || 'Organization'}</title>
+          <title>QR Sheet${orgName ? ` - ${escapeHtml(orgName)}` : ''}</title>
           <style>
             @page {
               size: A4 portrait;
-              margin: 10mm;
+              margin: 8mm;
             }
             * {
               box-sizing: border-box;
@@ -224,29 +232,30 @@ export function AdminOrganizationsView({
             }
             .sheet-header {
               text-align: center;
-              margin-bottom: 6mm;
-              padding-bottom: 3mm;
-              border-bottom: 2px solid #111;
+              margin-bottom: 4mm;
+              padding-bottom: 2mm;
+              border-bottom: 1.5px solid #111;
             }
             .sheet-header h1 {
-              font-size: 16pt;
+              font-size: 13pt;
               font-weight: 800;
               text-transform: uppercase;
-              letter-spacing: 1px;
+              letter-spacing: 0.5px;
             }
             .sheet-header p {
-              font-size: 9pt;
+              font-size: 7.5pt;
               color: #555;
+              margin-top: 1mm;
             }
             .grid {
               display: grid;
               grid-template-columns: repeat(3, 1fr);
-              gap: 4mm;
+              gap: 3.5mm;
             }
             .sticker-card {
-              border: 1px dashed #777;
+              border: 1.5px dashed #4b5563;
               border-radius: 8px;
-              padding: 4mm;
+              padding: 2.5mm 2.5mm;
               text-align: center;
               page-break-inside: avoid;
               break-inside: avoid;
@@ -255,49 +264,82 @@ export function AdminOrganizationsView({
               align-items: center;
               justify-content: space-between;
               min-height: 52mm;
+              box-sizing: border-box;
+              background: #fff;
+            }
+            .brand {
+              font-size: 10pt;
+              font-weight: 900;
+              letter-spacing: 1.5px;
+              color: #dc2626;
+              text-transform: uppercase;
+              line-height: 1;
+              margin-bottom: 1mm;
             }
             .worker-name {
-              font-size: 10pt;
+              font-size: 8.5pt;
               font-weight: 800;
-              line-height: 1.2;
+              line-height: 1.15;
               word-break: break-word;
               color: #000;
+              text-transform: uppercase;
+              margin-bottom: 0.8mm;
+              max-height: 2.3em;
+              overflow: hidden;
+              display: -webkit-box;
+              -webkit-line-clamp: 2;
+              -webkit-box-orient: vertical;
             }
             .org-name {
-              font-size: 7.5pt;
-              font-weight: 600;
-              color: #666;
+              font-size: 7pt;
+              font-weight: 700;
+              color: #374151;
               text-transform: uppercase;
-              letter-spacing: 0.5px;
-              margin-top: 1mm;
+              letter-spacing: 0.2px;
+              line-height: 1.15;
+              word-break: break-word;
+              margin-bottom: 1.2mm;
+              max-height: 2.3em;
+              overflow: hidden;
+              display: -webkit-box;
+              -webkit-line-clamp: 2;
+              -webkit-box-orient: vertical;
             }
             .qr-wrapper {
-              margin: 2mm 0;
+              margin: 0.5mm 0;
+              display: flex;
+              align-items: center;
+              justify-content: center;
             }
             .qr-wrapper img {
-              width: 32mm;
-              height: 32mm;
+              width: 26mm;
+              height: 26mm;
               display: block;
+              margin: 0 auto;
             }
             .pin {
               font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-              font-size: 9pt;
+              font-size: 8pt;
               font-weight: 900;
-              letter-spacing: 1.5px;
+              letter-spacing: 1px;
               color: #000;
-            }
-            .url {
-              font-family: ui-monospace, monospace;
-              font-size: 6pt;
-              color: #666;
               margin-top: 1mm;
-              word-break: break-all;
+              line-height: 1;
+            }
+            .instruction {
+              font-size: 5.5pt;
+              font-weight: 800;
+              color: #4b5563;
+              text-transform: uppercase;
+              letter-spacing: 0.4px;
+              margin-top: 0.8mm;
+              line-height: 1.1;
             }
           </style>
         </head>
         <body>
           <div class="sheet-header">
-            <h1>${selectedOrg?.name || 'Organization'} - Sticker Sheet</h1>
+            <h1>${orgName ? `${escapeHtml(orgName)} - ` : ''}Sticker Sheet</h1>
             <p>Sistem Keselamatan Kecemasan Jaga | ${activeWorkers.length} Pelekat Aktif | Dicetak: ${new Date().toLocaleDateString('ms-MY')}</p>
           </div>
           <div class="grid">
@@ -1702,7 +1744,7 @@ export function AdminOrganizationsView({
                   <span>{lang === 'bm' ? 'Helaian Cetakan Pelekat QR (A4)' : 'Print QR Sheet (A4)'}</span>
                 </h3>
                 <p className="text-xs text-white/60">
-                  {(organizations.find(o => o.id === selectedRosterOrgId)?.name || 'Organisasi')} • {rosterWorkers.filter(w => w.sticker?.pin).length} {lang === 'bm' ? 'pelekat aktif' : 'active stickers'}
+                  {organizations.find(o => o.id === selectedRosterOrgId)?.name ? `${organizations.find(o => o.id === selectedRosterOrgId)!.name} • ` : ''}{rosterWorkers.filter(w => w.sticker?.pin).length} {lang === 'bm' ? 'pelekat aktif' : 'active stickers'}
                 </p>
               </div>
 
@@ -1730,7 +1772,7 @@ export function AdminOrganizationsView({
               <div className="max-w-[210mm] mx-auto bg-white text-slate-950 p-6 sm:p-8 rounded-xl shadow-2xl space-y-4">
                 <div className="text-center border-b-2 border-slate-900 pb-3">
                   <h2 className="text-lg font-black tracking-tight uppercase text-slate-900">
-                    {organizations.find(o => o.id === selectedRosterOrgId)?.name || 'JAGA B2B'}
+                    {organizations.find(o => o.id === selectedRosterOrgId)?.name || ''}
                   </h2>
                   <p className="text-[11px] font-mono text-slate-600">
                     SISTEM KESELAMATAN KECEMASAN JAGA • HELAIAN PELEKAT QR PEKERJA (A4)
@@ -1749,21 +1791,31 @@ export function AdminOrganizationsView({
                     {rosterWorkers.filter(w => w.sticker?.pin).map(w => {
                       const pin = w.sticker.pin;
                       const qrUrl = printQrCodeUrls[pin];
-                      const scanUrl = `${window.location.origin}/s/${pin}`;
-                      const orgName = organizations.find(o => o.id === selectedRosterOrgId)?.name || 'JAGA';
+                      const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+                      const orgName = selectedOrg?.name ? selectedOrg.name.trim() : '';
+                      const workerName = (w.full_name || '').trim();
                       return (
                         <div
                           key={w.id}
-                          className="border border-dashed border-slate-400 rounded-lg p-3 text-center flex flex-col items-center justify-between min-h-[190px] bg-slate-50/50"
+                          className="border-2 border-dashed border-slate-400 rounded-xl p-3 text-center flex flex-col items-center justify-between min-h-[220px] bg-white shadow-sm"
                         >
-                          <div className="space-y-0.5 w-full">
-                            <h4 className="text-xs font-black text-slate-900 truncate" title={w.full_name}>{w.full_name}</h4>
-                            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block truncate">{orgName}</span>
+                          <div className="space-y-1 w-full">
+                            <span className="text-xs font-black text-[#dc2626] tracking-widest uppercase block leading-none">
+                              JAGA
+                            </span>
+                            <h4 className="text-[11px] font-black text-slate-900 uppercase leading-tight line-clamp-2 break-words" title={workerName}>
+                              {workerName}
+                            </h4>
+                            {orgName && (
+                              <p className="text-[9px] font-bold text-slate-600 uppercase tracking-wide leading-tight line-clamp-2 break-words" title={orgName}>
+                                {orgName}
+                              </p>
+                            )}
                           </div>
 
                           <div className="my-1.5 p-1 bg-white rounded border border-slate-200 shadow-sm">
                             {qrUrl ? (
-                              <img src={qrUrl} alt={`QR for ${pin}`} className="w-24 h-24 block mx-auto" />
+                              <img src={qrUrl} alt={`QR for ${pin}`} className="w-24 h-24 block mx-auto object-contain" />
                             ) : (
                               <div className="w-24 h-24 flex items-center justify-center text-slate-300">
                                 <RefreshCw size={16} className="animate-spin" />
@@ -1771,9 +1823,11 @@ export function AdminOrganizationsView({
                             )}
                           </div>
 
-                          <div className="w-full">
-                            <span className="font-mono text-xs font-black text-slate-900 tracking-wider block">{pin}</span>
-                            <span className="font-mono text-[8px] text-slate-500 block truncate">{scanUrl}</span>
+                          <div className="w-full space-y-0.5">
+                            <span className="font-mono text-xs font-black text-slate-900 tracking-widest block leading-none">{pin}</span>
+                            <span className="text-[7.5px] font-extrabold text-slate-500 uppercase tracking-wider block leading-none">
+                              SCAN FOR EMERGENCY INFO
+                            </span>
                           </div>
                         </div>
                       );

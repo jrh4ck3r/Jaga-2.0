@@ -385,6 +385,39 @@ export const db = {
     }
   },
 
+  async resetPassword(email: string): Promise<{ success: boolean; error: string | null }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const redirectUrl = `${window.location.origin}/reset-password`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: redirectUrl
+      });
+      if (error) {
+        return { success: false, error: error.message };
+      }
+      return { success: true, error: null };
+    } else {
+      // Local dev simulation
+      return { success: true, error: null };
+    }
+  },
+
+  async updatePassword(password: string): Promise<{ success: boolean; error: string | null }> {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { error } = await supabase.auth.updateUser({
+        password
+      });
+      if (error) {
+        return { success: false, error: error.message };
+      }
+      return { success: true, error: null };
+    } else {
+      // Local dev simulation
+      return { success: true, error: null };
+    }
+  },
+
   // Profiles & Contacts
   async getProfileByUserId(userId: string): Promise<Profile | null> {
     const profiles = await this.getProfilesByUserId(userId);

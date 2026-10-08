@@ -107,29 +107,42 @@ export function AdminReviewQueueView({
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
     const scanUrl = approvalResult.stickerUrl || `${window.location.origin}/s/${approvalResult.pin}`;
+    const escapeHtml = (str: string) => {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    };
+
+    const workerName = (approvalResult.workerName || '').trim();
+    const orgName = (org?.name || '').trim();
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Print QR - ${approvalResult.workerName}</title>
+          <title>Print QR - ${escapeHtml(workerName)}</title>
           <style>
             @page { size: auto; margin: 15mm; }
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-            .card { border: 2px dashed #333; border-radius: 16px; padding: 24px; text-align: center; max-width: 320px; }
-            h2 { margin: 0 0 4px 0; font-size: 18px; font-weight: 800; color: #111; }
-            p.org { margin: 0 0 16px 0; font-size: 13px; color: #666; font-weight: 600; text-transform: uppercase; }
-            img { width: 220px; height: 220px; }
-            .pin { font-family: monospace; font-size: 18px; font-weight: 900; margin-top: 12px; letter-spacing: 2px; color: #000; }
-            .url { font-size: 11px; color: #666; margin-top: 6px; word-break: break-all; font-family: monospace; }
+            .card { border: 2px dashed #000; border-radius: 20px; padding: 24px; text-align: center; max-width: 320px; width: 100%; box-sizing: border-box; }
+            .brand { font-size: 22px; font-weight: 900; letter-spacing: 2px; color: #dc2626; margin-bottom: 6px; text-transform: uppercase; line-height: 1; }
+            .worker-name { font-size: 14px; font-weight: 800; color: #000; text-transform: uppercase; margin-bottom: 4px; line-height: 1.2; word-break: break-word; max-height: 2.5em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            .org-name { font-size: 11px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; line-height: 1.25; word-break: break-word; max-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+            img { width: 190px; height: 190px; display: block; margin: 0 auto 10px; }
+            .pin { font-family: monospace; font-size: 16px; font-weight: 900; letter-spacing: 1.5px; color: #000; margin-bottom: 6px; line-height: 1; }
+            .instruction { font-size: 9px; font-weight: 800; color: #4b5563; text-transform: uppercase; letter-spacing: 0.5px; }
           </style>
         </head>
         <body>
           <div class="card">
-            <h2>${approvalResult.workerName}</h2>
-            <p class="org">${org?.name || 'JAGA B2B'}</p>
+            <div class="brand">JAGA</div>
+            <div class="worker-name">${escapeHtml(workerName)}</div>
+            ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
             <img src="${approvalQrUrl}" />
-            <div class="pin">${approvalResult.pin}</div>
-            <div class="url">${scanUrl}</div>
+            <div class="pin">${escapeHtml(approvalResult.pin)}</div>
+            <div class="instruction">SCAN FOR EMERGENCY INFO</div>
           </div>
           <script>
             window.onload = function() {

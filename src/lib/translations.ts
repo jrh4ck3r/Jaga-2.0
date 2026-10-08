@@ -71,6 +71,20 @@ export const translations = {
     alreadyHaveAccount: "Sudah mempunyai akaun? Log masuk",
     dontHaveAccount: "Belum ada akaun? Daftar sekarang",
     submitting: "Sila tunggu...",
+    forgotPasswordLink: "Lupa kata laluan?",
+    forgotPasswordTitle: "Tetapkan Semula Kata Laluan",
+    forgotPasswordSubtitle: "Masukkan alamat e-mel berdaftar anda untuk menerima pautan tetapan semula kata laluan.",
+    sendResetLinkBtn: "Hantar Pautan Tetapan Semula",
+    resetLinkSentMsg: "Jika akaun berdaftar dengan e-mel ini wujud, pautan tetapan semula telah dihantar ke e-mel anda. Sila semak peti masuk atau folder spam anda.",
+    backToLoginBtn: "Kembali ke Log Masuk",
+    resetPasswordTitle: "Cipta Kata Laluan Baru",
+    resetPasswordSubtitle: "Masukkan kata laluan baru anda untuk mengakses semula akaun Jaga anda.",
+    newPasswordLabel: "Kata Laluan Baru",
+    updatePasswordBtn: "Kemas Kini Kata Laluan",
+    passwordUpdatedMsg: "Kata laluan anda telah berjaya dikemas kini! Sila log masuk dengan kata laluan baru.",
+    passwordMismatchError: "Kata laluan tidak sepadan. Sila pastikan kedua-dua kata laluan adalah sama.",
+    passwordTooShortError: "Kata laluan mestilah sekurang-kurangnya 6 aksara.",
+    resetLinkExpiredError: "Pautan tetapan semula tidak sah atau telah tamat tempoh. Sila minta pautan baru.",
 
     // Shop Page (/shop)
     shopTitle: "Pek Pelekat Fizikal Jaga Helmet",
@@ -92,6 +106,9 @@ export const translations = {
     demoNoteOrder: "Nota Demo: Dalam mod simulasi ini, kod PIN pelekat dijana untuk anda serta-merta.",
     yourNewPins: "Kod PIN Pelekat Anda:",
     activateNowPrompt: "Anda boleh mengaktifkan kod PIN ini sekarang!",
+    shopLoginRequiredTitle: "Akaun Jaga Diperlukan",
+    shopLoginRequiredDesc: "Sila daftar akaun atau log masuk sebelum membeli pelekat fizikal Jaga QR.",
+    shopLoginBtn: "Log Masuk untuk Membeli",
 
     // Activate Page (/activate)
     activateTitle: "Aktifkan Pelekat Fizikal Jaga Anda",
@@ -282,6 +299,7 @@ export const translations = {
     tabSubs: "Langganan",
     tabOrganizations: "Organisasi & B2B",
     tabStickerLookup: "Carian Pelekat",
+    tabB2CPrint: "Giliran Cetak B2C",
     stickerLookupTitle: "Carian & Pengesahan Pelekat Fizikal",
     stickerLookupSubtitle: "Cari maklumat pelekat, kod QR imbasan, dan profil berpaut melalui PIN pelekat.",
     searchPinPlaceholder: "Masukkan PIN (cth. JGA-4K9W atau 4K9W)...",
@@ -398,6 +416,7 @@ export const translations = {
     pdpaConsentContacts: "Saya mengesahkan saya mempunyai kebenaran daripada waris kecemasan yang disenaraikan di atas untuk berkongsi nama dan nombor telefon mereka untuk tujuan kecemasan.",
     pdpaContinueBtn: "Teruskan",
     pdpaRequiredToast: "Sila tandakan kedua-dua kotak persetujuan untuk meneruskan.",
+    pdpaSaveErrorToast: "Gagal menyimpan persetujuan PDPA. Sila cuba lagi.",
 
     // Notis Privasi (/privacy)
     privacyNavBack: "Kembali ke Portal",
@@ -435,7 +454,74 @@ export const translations = {
     privacySec7Content: "Kami menggunakan penyulitan semasa penghantaran (HTTPS) dan semasa penyimpanan, dan mengehadkan akses kepada maklumat waris kecemasan anda supaya hanya anda, atau sistem kami semasa menghantar makluman kecemasan, yang boleh mengaksesnya - ia tidak pernah boleh ditanya secara terbuka.",
     privacySec8Title: "8. Hubungi Kami",
     privacySec8Content: "Sebarang soalan atau permintaan berkenaan data anda:",
-    privacySec8Email: "support@jagamy.com"
+    privacySec8Email: "support@jagamy.com",
+
+    // FAQ Section
+    faqBadge: "SOALAN LAZIM",
+    faqTitle: "Jawapan untuk Soalan Anda",
+    faqSubtitle: "Segala yang anda perlu tahu mengenai platform perlindungan kecemasan Jaga.",
+    faqItems: [
+      {
+        id: "faq-1",
+        question: "Apa itu Jaga?",
+        answer: "Jaga adalah platform identiti perubatan kecemasan berasaskan kod QR untuk penunggang motosikal dan pengguna jalan raya di Malaysia. Melalui pelekat QR fizikal pada topi keledar atau motosikal, sesiapa yang mengimbasnya ketika kecemasan boleh melihat maklumat perubatan penting (seperti jenis darah dan alahan) serta menghubungi waris terdekat dengan pantas."
+      },
+      {
+        id: "faq-2",
+        question: "Bagaimana Jaga berfungsi?",
+        answer: "Anda mendaftar akaun, mengisi profil perubatan kecemasan dan maklumat hubungan waris, kemudian memautkan kod PIN unik daripada pelekat helmet fizikal anda. Apabila berlaku kemalangan, orang awam atau penyelamat mengimbas kod QR tersebut menggunakan kamera telefon pintar mereka. Halaman profil kecemasan akan dipaparkan serta-merta pada pelayar web mereka tanpa sebarang keperluan log masuk."
+      },
+      {
+        id: "faq-3",
+        question: "Perlukah saya memasang aplikasi untuk menggunakan Jaga?",
+        answer: "Tidak perlu. Jaga berfungsi sepenuhnya melalui pelayar web (web-based). Anda tidak perlu memuat turun aplikasi dari App Store atau Google Play, dan sesiapa sahaja yang mengimbas kod QR anda juga tidak memerlukan aplikasi khas — imbasan terus membuka kad kecemasan pada pelayar web telefon pintar."
+      },
+      {
+        id: "faq-4",
+        question: "Apakah maklumat yang boleh dilihat apabila QR Jaga saya diimbas?",
+        answer: "Pengimbas boleh melihat maklumat kecemasan kritikal seperti jenis darah, alahan ubat atau makanan, keadaan kesihatan kronik, ubat-ubatan semasa, status penderma organ, dan maklumat insurans jika anda mengisinya. Nombor telefon waris disediakan melalui butang panggilan pantas (Tap-to-Call) dan tidak dipaparkan sebagai teks biasa untuk melindungi privasi. Anda juga boleh memilih medan yang ingin dipaparkan melalui tetapan privasi profil."
+      },
+      {
+        id: "faq-5",
+        question: "Adakah maklumat peribadi saya selamat?",
+        answer: "Ya. Jaga direka dengan pematuhan Akta Perlindungan Data Peribadi (PDPA 2010). Nombor telefon waris disembunyikan daripada pengikisan automatik laman web, akses pangkalan data dilindungi dengan kawalan keselamatan yang ketat, dan anda mempunyai kawalan penuh untuk menyembunyikan maklumat atau menyahaktifkan kod QR anda pada bila-bila masa melalui papan pemuka."
+      },
+      {
+        id: "faq-6",
+        question: "Apa yang berlaku apabila seseorang mengimbas QR Jaga saya ketika kecemasan?",
+        answer: "Kad kecemasan perubatan anda akan dipaparkan serta-merta pada telefon pengimbas supaya penyelamat dapat melihat alahan kritikal dan menghubungi waris anda. Sistem merekodkan masa imbasan dan, sekiranya pengimbas memilih untuk berkongsi lokasi GPS peranti mereka, notifikasi amaran imbasan berserta koordinat lokasi akan dihantar ke e-mel berdaftar anda."
+      },
+      {
+        id: "faq-7",
+        question: "Bolehkah saya mengemas kini maklumat kecemasan saya?",
+        answer: "Ya, pada bila-bila masa. Anda boleh log masuk ke papan pemuka Jaga anda untuk mengemas kini maklumat perubatan, alahan, ubat-ubatan, atau nombor telefon waris. Semua perubahan berkuat kuasa serta-merta pada imbasan QR seterusnya tanpa perlu menukar pelekat fizikal anda."
+      },
+      {
+        id: "faq-8",
+        question: "Di manakah saya boleh meletakkan pelekat QR Jaga?",
+        answer: "Letakkan pelekat pada permukaan yang bersih, kering, dan mudah dilihat oleh penyelamat, seperti pada bahagian sisi atau belakang topi keledar (helmet), tangki petrol motosikal, fairing hadapan, atau pelindung angin (windscreen)."
+      },
+      {
+        id: "faq-9",
+        question: "Apa yang perlu saya lakukan jika pelekat Jaga saya rosak atau hilang?",
+        answer: "Anda boleh menyahaktifkan pelekat tersebut serta-merta melalui papan pemuka Jaga anda untuk memastikan ia tidak boleh diimbas lagi. Jika anda memerlukan pelekat baru, anda boleh memesannya dari kedai Jaga dan memautkan kod PIN pelekat baharu ke profil sedia ada anda."
+      },
+      {
+        id: "faq-10",
+        question: "Adakah Jaga menggantikan 999 atau ambulans?",
+        answer: "Tidak sama sekali. Jaga BUKAN pengganti bagi talian kecemasan 999, ambulans, atau rawatan hospital. Jika berlaku kemalangan, orang ramai harus sentiasa menghubungi 999 terlebih dahulu. Jaga berfungsi untuk membekalkan maklumat perubatan kritikal kepada penyelamat dan memaklumkan keluarga mangsa semasa bantuan kecemasan dalam perjalanan."
+      },
+      {
+        id: "faq-11",
+        question: "Siapa yang patut menggunakan Jaga?",
+        answer: "Jaga disyorkan untuk semua penunggang motosikal, penunggang penghantaran makanan atau bungkusan, penunggang konvoi jarak jauh, penunggang basikal, dan sesiapa sahaja yang ingin memastikan maklumat perubatan dan waris mereka dapat dihubungi sekiranya berlaku kecemasan di jalan raya."
+      },
+      {
+        id: "faq-12",
+        question: "Bagaimana saya boleh mendapatkan bantuan atau menghubungi Jaga?",
+        answer: "Anda boleh menghubungi kami melalui e-mel rasmi di business@jagamy.com atau support@jagamy.com, atau berhubung dengan kami melalui saluran media sosial rasmi kami di Instagram (@jagamy.official) dan TikTok (@jagamy.official)."
+      }
+    ]
   },
   en: {
     // Nav / Global
@@ -509,6 +595,20 @@ export const translations = {
     alreadyHaveAccount: "Already have an account? Sign In",
     dontHaveAccount: "Don't have an account? Sign Up",
     submitting: "Please wait...",
+    forgotPasswordLink: "Forgot password?",
+    forgotPasswordTitle: "Reset Your Password",
+    forgotPasswordSubtitle: "Enter your registered email address to receive a password reset link.",
+    sendResetLinkBtn: "Send Reset Link",
+    resetLinkSentMsg: "If an account exists with this email, a password reset link has been sent. Please check your inbox or spam folder.",
+    backToLoginBtn: "Back to Login",
+    resetPasswordTitle: "Create New Password",
+    resetPasswordSubtitle: "Enter your new password to regain access to your Jaga account.",
+    newPasswordLabel: "New Password",
+    updatePasswordBtn: "Update Password",
+    passwordUpdatedMsg: "Your password has been successfully updated! Please log in with your new password.",
+    passwordMismatchError: "Passwords do not match. Please ensure both passwords are identical.",
+    passwordTooShortError: "Password must be at least 6 characters.",
+    resetLinkExpiredError: "The password reset link is invalid or has expired. Please request a new one.",
 
     // Shop Page (/shop)
     shopTitle: "Official Jaga Helmet Sticker Pack",
@@ -530,6 +630,9 @@ export const translations = {
     demoNoteOrder: "Demo Note: In this simulated mode, sticker PIN codes are generated for you immediately.",
     yourNewPins: "Your Sticker PIN Codes:",
     activateNowPrompt: "You can activate these PIN codes right away!",
+    shopLoginRequiredTitle: "Jaga Account Required",
+    shopLoginRequiredDesc: "Please create an account or log in before purchasing a physical Jaga QR sticker.",
+    shopLoginBtn: "Log In to Purchase",
 
     // Activate Page (/activate)
     activateTitle: "Activate Your Physical Jaga Sticker",
@@ -720,6 +823,7 @@ export const translations = {
     tabSubs: "Subscriptions",
     tabOrganizations: "Organizations & B2B",
     tabStickerLookup: "Sticker Lookup",
+    tabB2CPrint: "B2C Print Queue",
     stickerLookupTitle: "Physical Sticker Lookup & Verification",
     stickerLookupSubtitle: "Search sticker details, scan QR code, and linked profile by physical sticker PIN.",
     searchPinPlaceholder: "Enter PIN (e.g. JGA-4K9W or 4K9W)...",
@@ -836,6 +940,7 @@ export const translations = {
     pdpaConsentContacts: "I confirm I have permission from the emergency contacts listed above to share their name and phone number for emergency purposes.",
     pdpaContinueBtn: "Continue",
     pdpaRequiredToast: "Please tick both consent checkboxes to proceed.",
+    pdpaSaveErrorToast: "Failed to save PDPA consent. Please try again.",
 
     // Privacy Notice (/privacy)
     privacyNavBack: "Back to Portal",
@@ -873,7 +978,74 @@ export const translations = {
     privacySec7Content: "We use encryption in transit (HTTPS) and at rest, and restrict access to your emergency contact information so that only you, or our system when delivering an emergency alert, can access it - it is never publicly queryable.",
     privacySec8Title: "8. Contact",
     privacySec8Content: "Questions or requests regarding your data:",
-    privacySec8Email: "support@jagamy.com"
+    privacySec8Email: "support@jagamy.com",
+
+    // FAQ Section
+    faqBadge: "FAQ",
+    faqTitle: "Questions, Answered.",
+    faqSubtitle: "Everything you need to know about Jaga emergency protection.",
+    faqItems: [
+      {
+        id: "faq-1",
+        question: "What is Jaga?",
+        answer: "Jaga is a QR-based emergency medical identity platform for motorcyclists and road users in Malaysia. Through a physical QR sticker on your helmet or motorcycle, anyone who scans it during an accident can instantly access critical medical details (such as blood type and allergies) and contact your emergency next-of-kin."
+      },
+      {
+        id: "faq-2",
+        question: "How does Jaga work?",
+        answer: "You register an account, fill in your emergency medical profile and next-of-kin contacts, then link the unique PIN from your physical helmet sticker. If an accident occurs, a bystander or first responder scans the QR code using their smartphone camera. Your emergency profile opens instantly in their mobile web browser without requiring any login."
+      },
+      {
+        id: "faq-3",
+        question: "Do I need to install an app to use Jaga?",
+        answer: "No app is required. Jaga is entirely web-based. You do not need to download an application from the App Store or Google Play, and anyone scanning your QR code does not need a special app either — the scan directly opens the emergency card in standard mobile web browsers."
+      },
+      {
+        id: "faq-4",
+        question: "What information can someone see when my Jaga QR is scanned?",
+        answer: "The scanner can see critical medical details such as your blood type, known drug or food allergies, chronic medical conditions, medications, organ donor status, and insurance details if provided. Next-of-kin contact numbers are accessible via tap-to-call buttons and are never rendered as plain text to protect privacy. You can also customize which fields are visible through your profile privacy settings."
+      },
+      {
+        id: "faq-5",
+        question: "Is my personal information safe?",
+        answer: "Yes. Jaga is designed in compliance with Malaysia's Personal Data Protection Act (PDPA 2010). Emergency contact numbers are shielded from automated web scraping, database access is strictly secured via server-side controls, and you retain complete control to hide specific fields or deactivate your QR code at any time from your dashboard."
+      },
+      {
+        id: "faq-6",
+        question: "What happens when someone scans my Jaga QR during an emergency?",
+        answer: "Your emergency response card loads immediately on the scanner's phone so responders can check critical allergies and call your emergency contacts. The system logs the scan event and, if the scanner opts in to share their device's GPS location, a scan notification with location coordinates is dispatched to your registered email."
+      },
+      {
+        id: "faq-7",
+        question: "Can I update my emergency information?",
+        answer: "Yes, at any time. You can log into your Jaga dashboard to update your medical conditions, allergies, medications, or emergency contact numbers. All updates take effect immediately on subsequent scans without needing a new physical sticker."
+      },
+      {
+        id: "faq-8",
+        question: "Where can I place my Jaga QR sticker?",
+        answer: "Place the sticker on a clean, dry, and easily noticeable surface, such as the side or rear of your helmet, the motorcycle fuel tank, front fairing, or windscreen."
+      },
+      {
+        id: "faq-9",
+        question: "What should I do if my Jaga sticker is damaged or lost?",
+        answer: "You can immediately deactivate the sticker from your Jaga dashboard to ensure it can no longer be scanned. If you need a replacement, you can order a new sticker from the Jaga shop and link its new PIN directly to your profile."
+      },
+      {
+        id: "faq-10",
+        question: "Does Jaga replace 999 or an ambulance?",
+        answer: "Absolutely not. Jaga is NOT a replacement for emergency services (999), ambulances, or hospital care. In any accident, bystanders should always dial 999 first. Jaga exists to provide critical medical context to paramedics and notify family members while emergency services are en route."
+      },
+      {
+        id: "faq-11",
+        question: "Who should use Jaga?",
+        answer: "Jaga is recommended for all everyday motorcyclists, gig delivery riders, long-distance touring riders, cyclists, and any road users who want to ensure their vital medical information and family contacts are accessible in an emergency."
+      },
+      {
+        id: "faq-12",
+        question: "How can I get help or contact Jaga?",
+        answer: "You can reach us via our official email at business@jagamy.com or support@jagamy.com, or connect with us on our official social media channels on Instagram (@jagamy.official) and TikTok (@jagamy.official)."
+      }
+    ]
   }
 };
 

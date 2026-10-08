@@ -17,4 +17,9 @@ scratch/mix_master_audio.py
 scratch/test_voiceover.py
 *.mp4
 *.wav
-
+# Temporary scratch test outputs
+scratch/batch_*
+scratch/*.png
+scratch/*.pdf
+scratch/*.html
+scratch/*_results.json
