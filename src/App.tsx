@@ -69,12 +69,12 @@ import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Or
 import { PrivacyNotice } from './components/PrivacyNotice';
 import { TermsOfService } from './components/TermsOfService';
 import CodeSlots from './components/CodeSlots';
-import Hyperspeed from './components/Hyperspeed';
+const Hyperspeed = React.lazy(() => import('./components/Hyperspeed'));
 import { FieldCollectPage } from './components/FieldCollectPage';
-import { AdminOrganizationsView } from './components/AdminOrganizationsView';
-import { AdminReviewQueueView } from './components/AdminReviewQueueView';
-import { AdminStickerLookupView } from './components/AdminStickerLookupView';
-import { AdminB2CPrintQueueView } from './components/AdminB2CPrintQueueView';
+const AdminOrganizationsView = React.lazy(() => import('./components/AdminOrganizationsView').then(m => ({ default: m.AdminOrganizationsView })));
+const AdminReviewQueueView = React.lazy(() => import('./components/AdminReviewQueueView').then(m => ({ default: m.AdminReviewQueueView })));
+const AdminStickerLookupView = React.lazy(() => import('./components/AdminStickerLookupView').then(m => ({ default: m.AdminStickerLookupView })));
+const AdminB2CPrintQueueView = React.lazy(() => import('./components/AdminB2CPrintQueueView').then(m => ({ default: m.AdminB2CPrintQueueView })));
 import { FaqSection } from './components/FaqSection';
 import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
 
@@ -127,6 +127,24 @@ const HYPERSPEED_OPTIONS = {
   }
 };
 
+const getInitialPage = (): 
+  'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
+  'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
+  'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect' => {
+  if (typeof window === 'undefined') return 'home';
+  const path = window.location.pathname;
+  if (path.startsWith('/p/')) return 'emergency';
+  if (path.startsWith('/field-collect')) return 'field-collect';
+  if (path.includes('/privacy')) return 'privacy';
+  if (path.includes('/terms')) return 'terms';
+  if (path.includes('/forgot-password')) return 'forgot-password';
+  if (path.includes('/reset-password') || window.location.hash.includes('type=recovery')) return 'reset-password';
+  if (path.includes('/activate') || new URLSearchParams(window.location.search).has('pin')) return 'activate';
+  if (path.includes('/shop')) return 'shop';
+  if (path.includes('/admin')) return 'admin-dashboard';
+  return 'home';
+};
+
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('jaga_lang');
@@ -136,7 +154,7 @@ export default function App() {
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
     'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect'
-  >('home');
+  >(getInitialPage);
 
   // B2B Organizations & Worksite Field Collection States
   const [adminOrganizations, setAdminOrganizations] = useState<Organization[]>([]);
@@ -1928,7 +1946,9 @@ export default function App() {
       {/* 1. Background Hyperspeed WebGL Effect */}
       {page !== 'emergency' && page !== 'field-collect' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
-          <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
+          <React.Suspense fallback={<div className="w-full h-full bg-[#070A12]" />}>
+            <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
+          </React.Suspense>
           <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/80 via-[#070A12]/50 to-[#070A12]/90 pointer-events-none"></div>
         </div>
       )}
@@ -3459,50 +3479,58 @@ export default function App() {
 
               {/* ADMIN PAGE 6: ORGANIZATIONS & B2B (FEATURE 3) */}
               {page === 'admin-organizations' && (
-                <AdminOrganizationsView
-                  organizations={adminOrganizations}
-                  lang={lang}
-                  userId={user?.id || ''}
-                  onRefresh={loadAdminOrganizations}
-                  onNavigateToReview={(orgId) => {
-                    setAdminReviewOrgId(orgId);
-                    window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
-                    setPage('admin-review');
-                  }}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul organisasi...</div>}>
+                  <AdminOrganizationsView
+                    organizations={adminOrganizations}
+                    lang={lang}
+                    userId={user?.id || ''}
+                    onRefresh={loadAdminOrganizations}
+                    onNavigateToReview={(orgId) => {
+                      setAdminReviewOrgId(orgId);
+                      window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
+                      setPage('admin-review');
+                    }}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* ADMIN PAGE 7: REVIEW QUEUE (FEATURE 2) */}
               {page === 'admin-review' && adminReviewOrgId && (
-                <AdminReviewQueueView
-                  organizationId={adminReviewOrgId}
-                  lang={lang}
-                  userId={user?.id || ''}
-                  onBackToOrgs={() => {
-                    window.history.pushState({}, '', '/admin/organizations');
-                    setPage('admin-organizations');
-                  }}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul semakan...</div>}>
+                  <AdminReviewQueueView
+                    organizationId={adminReviewOrgId}
+                    lang={lang}
+                    userId={user?.id || ''}
+                    onBackToOrgs={() => {
+                      window.history.pushState({}, '', '/admin/organizations');
+                      setPage('admin-organizations');
+                    }}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* ADMIN PAGE 8: STICKER LOOKUP */}
               {page === 'admin-sticker-lookup' && (
-                <AdminStickerLookupView
-                  lang={lang}
-                  userId={user?.id || ''}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul carian...</div>}>
+                  <AdminStickerLookupView
+                    lang={lang}
+                    userId={user?.id || ''}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
               {/* ADMIN PAGE 9: B2C PRINT QUEUE */}
               {page === 'admin-b2c-print' && (
-                <AdminB2CPrintQueueView
-                  lang={lang}
-                  userId={user?.id || ''}
-                  showToast={showToast}
-                />
+                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan giliran cetakan...</div>}>
+                  <AdminB2CPrintQueueView
+                    lang={lang}
+                    userId={user?.id || ''}
+                    showToast={showToast}
+                  />
+                </React.Suspense>
               )}
 
             </div>
