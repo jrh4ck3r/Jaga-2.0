@@ -567,55 +567,25 @@ export const db = {
 
       return { success: true, error: null };
     } catch (fetchErr: any) {
-      const supabase = getSupabase();
-      if (supabase) {
-        // Direct Supabase fallback
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update(profile)
-          .eq('id', profile.id);
-        if (profileError) return { success: false, error: profileError.message };
-
-        const { error: deleteError } = await supabase
-          .from('emergency_contacts')
-          .delete()
-          .eq('profile_id', profile.id);
-        if (deleteError) return { success: false, error: deleteError.message };
-
-        if (contacts.length > 0) {
-          const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-          const insertPayload = contacts.map(({ id, ...c }) => {
-            if (id && isUUID(id.trim())) {
-              return { id: id.trim(), ...c, profile_id: profile.id };
-            }
-            return { ...c, profile_id: profile.id };
-          });
-          const { error: insertError } = await supabase
-            .from('emergency_contacts')
-            .insert(insertPayload);
-          if (insertError) return { success: false, error: insertError.message };
-        }
-
-        return { success: true, error: null };
-      } else {
-      const local = getLocalStorageData();
-      local.profiles[profile.id] = {
-        ...profile,
-        updated_at: new Date().toISOString()
-      };
-      local.contacts[profile.id] = contacts.map((c, i) => ({
-        ...c,
-        id: c.id || `contact-${profile.id}-${i}`,
-        profile_id: profile.id,
-        priority_order: i + 1
-      }));
-        saveLocalStorageData(local);
-        return { success: true, error: null };
-      }
+      return { success: false, error: 'Profile was not saved. Please retry.' };
     }
   },
 
   // Family Profiles & Lifecycle Management
+  async withdrawProfile(profileId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const res = await fetch(`/api/profile/${profileId}/privacy`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ is_hidden: true })
+      });
+      const data = await res.json();
+      return res.ok && data.success ? { success: true } : { success: false, error: data.error };
+    } catch {
+      return { success: false, error: 'Privacy withdrawal was not saved. Please retry.' };
+    }
+  },
+
   async addFamilyProfile(payload: {
     userId?: string;
     profile_label: string;

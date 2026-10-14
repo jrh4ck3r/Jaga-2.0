@@ -1,3 +1,4 @@
+require('./scripts/require_isolated_test.cjs');
 const dotenv = require('dotenv');
 dotenv.config();
 
@@ -24,7 +25,7 @@ const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY || SUPABASE_SERV
 });
 
 // Import Express app from dist
-const app = require('./dist/server.cjs').default || require('./dist/server.cjs');
+const app = require('./scripts/load_test_api.cjs');
 
 let server;
 const PORT = 3099;
@@ -471,7 +472,6 @@ async function runTests() {
     if (server) {
       server.close();
     }
-    process.exit(0);
   }
 }
 

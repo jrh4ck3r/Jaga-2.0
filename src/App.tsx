@@ -884,7 +884,7 @@ export default function App() {
         setAdminSubscriptions(prev => prev.map(s => s.user_id === user.id ? { ...s, status: 'active' } : s));
         showToast(lang === 'bm' ? 'Langganan perlindungan diaktifkan semula!' : 'Protection subscription reactivated successfully!', 'success');
       } else {
-        showToast(data.error || t.toastErrorGeneric, 'error');
+        showToast((lang === 'bm' ? data.error_bm : data.error) || t.toastErrorGeneric, 'error');
       }
     } catch (err) {
       showToast(t.toastErrorGeneric, 'error');
@@ -1039,6 +1039,11 @@ export default function App() {
 
   // Load public profile when scanned
   const loadPublicProfile = async (profileId: string) => {
+    setViewingProfile(null);
+    setViewingUser(null);
+    setViewingContacts([]);
+    setViewingStickers([]);
+    setGpsPromptVisible(false);
     setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Dimuatkan...' : 'Loading...' });
     
     try {
@@ -1046,7 +1051,6 @@ export default function App() {
       let targetUser: User | null = null;
       let targetContacts: EmergencyContact[] = [];
 
-      let is404NotFound = false;
       try {
         const apiRes = await fetch(`/api/profile/${profileId}`, { cache: 'no-store' });
         if (apiRes.ok) {
@@ -1070,26 +1074,9 @@ export default function App() {
               setViewingStickers(apiData.stickers);
             }
           }
-        } else if (apiRes.status === 404) {
-          is404NotFound = true;
         }
       } catch (apiErr) {
-        console.warn('API profile fetch fallback:', apiErr);
-      }
-
-      if (!targetProfile && !is404NotFound) {
-        targetProfile = await db.getProfileById(profileId);
-        if (targetProfile) {
-          const st = await db.getStickersByProfileId(targetProfile.id);
-          const activatedStickers = st.filter(s => s.status === 'activated' || s.status === 'disabled');
-          if (activatedStickers.length === 0) {
-            targetProfile = null;
-          } else {
-            targetUser = await db.getUserForProfile(profileId);
-            targetContacts = await db.getContactsByProfileId(targetProfile.id);
-            setViewingStickers(activatedStickers.map(s => ({ id: s.id, status: s.status, activated_at: s.activated_at })));
-          }
-        }
+        console.warn('Public profile API unavailable:', apiErr);
       }
 
       if (!targetProfile) {
@@ -1102,6 +1089,8 @@ export default function App() {
       setViewingProfile(targetProfile);
       setViewingUser(targetUser);
       setViewingContacts(targetContacts);
+
+      if (targetProfile.is_hidden || (targetProfile as any).is_private || targetProfile.is_active === false) return;
 
       // Prompt opt-in GPS Location sharing
       setGpsPromptVisible(true);
@@ -1409,7 +1398,8 @@ export default function App() {
       };
 
       // Save draft profile and contacts (remains unactivated, not yet public)
-      await db.updateProfileAndContacts(updatedProfile, filteredContacts);
+      const saved = await db.updateProfileAndContacts(updatedProfile, filteredContacts);
+      if (!saved.success) throw new Error(saved.error || t.toastErrorGeneric);
       await loadUserData(user.id);
       
       showToast(lang === 'bm' ? 'Draf profil perubatan disimpan. Seterusnya: Pembayaran perlindungan.' : 'Profile draft saved. Next: Activate protection payment.', 'success');
@@ -1800,6 +1790,25 @@ export default function App() {
     } finally {
       setIsTogglingProfileStatus(false);
     }
+  };
+
+  const handleWithdrawProfile = async () => {
+    if (!profile || isTogglingProfileStatus) return;
+    setIsTogglingProfileStatus(true);
+    try {
+      const result = await db.withdrawProfile(profile.id);
+      if (!result.success) {
+        showToast(lang === 'bm' ? 'Maklumat belum dirahsiakan. Sila cuba lagi.' : 'Privacy withdrawal was not saved. Please retry.', 'error');
+        return;
+      }
+      setProfile({ ...profile, is_hidden: true });
+      setEditIsHidden(true);
+      setViewingProfile(null);
+      setViewingUser(null);
+      setViewingContacts([]);
+      setViewingStickers([]);
+      showToast(lang === 'bm' ? 'Maklumat kecemasan telah dirahsiakan.' : 'Emergency information is now private.', 'success');
+    } finally { setIsTogglingProfileStatus(false); }
   };
 
   // Sticker Deactivation by Sticker ID (Feature 1)
@@ -4114,7 +4123,7 @@ export default function App() {
                       </button>
 
                       {/* Simulation button for testing failure requirements (dev/test only) */}
-                      {import.meta.env.VITE_SHOW_PAYMENT_TEST_CONTROLS === 'true' && (
+                      {import.meta.env.DEV && import.meta.env.VITE_SHOW_PAYMENT_TEST_CONTROLS === 'true' && (
                         <button
                           type="button"
                           onClick={() => handleProcessActivationPayment(true)}
@@ -5337,6 +5346,14 @@ export default function App() {
               </div>
 
               {/* STICKER DEACTIVATION CONFIRMATION MODAL (Feature 1) */}
+              {profile && (
+                <button onClick={handleWithdrawProfile} disabled={isTogglingProfileStatus || profile.is_hidden}
+                  className="w-full rounded-2xl border border-amber-500/40 p-4 text-sm text-amber-200 disabled:opacity-50">
+                  {profile.is_hidden
+                    ? (lang === 'bm' ? 'Maklumat kecemasan dirahsiakan' : 'Emergency information is private')
+                    : (lang === 'bm' ? 'Rahsiakan maklumat kecemasan' : 'Hide emergency information')}
+                </button>
+              )}
               <AnimatePresence>
                 {deactivatingStickerId && (
                   <motion.div 

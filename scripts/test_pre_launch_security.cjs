@@ -1,4 +1,5 @@
 // scripts/test_pre_launch_security.cjs
+require('./require_isolated_test.cjs');
 const http = require('http');
 const cp = require('child_process');
 const path = require('path');
@@ -180,7 +181,7 @@ async function runTests() {
 async function main() {
   const workspaceRoot = path.resolve(__dirname, '..');
   console.log('[Test Runner] Starting server process (node dist/server.cjs)...');
-  const server = cp.spawn('node', ['dist/server.cjs'], {
+  const server = cp.spawn('node', ['-r', path.resolve(__dirname, 'require_isolated_test.cjs'), 'dist/server.cjs'], {
     cwd: workspaceRoot,
     stdio: ['ignore', 'inherit', 'inherit']
   });

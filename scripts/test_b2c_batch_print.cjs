@@ -1,4 +1,5 @@
 // scripts/test_b2c_batch_print.cjs
+require('./require_isolated_test.cjs');
 const dotenv = require('dotenv');
 const path = require('path');
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -25,9 +26,9 @@ const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY || SUPABASE_SERV
 });
 
 // Set VERCEL = '1' so that server.ts does not auto-listen on 3000
-process.env.VERCEL = '1';
+// api-only import has no standalone server side effects or hosting markers.
 process.env.ALLOW_SIMULATED_PAYMENTS = 'true';
-const app = require('../dist/server.cjs').default || require('../dist/server.cjs');
+const app = require('./load_test_api.cjs');
 
 let server;
 const PORT = 3198;
