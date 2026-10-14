@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security';
 
 // Load environment variables
 dotenv.config();
@@ -236,10 +237,7 @@ async function verifyAdminServer(req: express.Request, res: express.Response, ne
 
 // Step 6: Gate Simulated Payments in Production
 function isSimulatedPaymentAllowed(): boolean {
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SIMULATED_PAYMENTS !== 'true') {
-    return false;
-  }
-  return true;
+  return simulatedPaymentsAllowed(process.env);
 }
 
 // Shared Phone Normalization Helper to E.164 (+60...)
@@ -347,7 +345,7 @@ api.get('/profile/:id', async (req, res) => {
         });
       }
 
-      if (profile.is_hidden) {
+      if (isPublicProfileWithdrawn(profile)) {
         return res.json({
           success: true,
           is_private: true,
@@ -983,7 +981,7 @@ api.post('/profile/toggle-status', verifyUserServer, async (req, res) => {
   const actingUser = (req as any).user;
   const { profileId, newStatus } = req.body;
 
-  if (!profileId) {
+  if (!profileId || typeof newStatus !== 'boolean') {
     return res.status(400).json({ success: false, error: 'Profile ID is required' });
   }
 
@@ -999,12 +997,13 @@ api.post('/profile/toggle-status', verifyUserServer, async (req, res) => {
       if (profErr || !prof) return res.status(404).json({ success: false, error: 'Profile not found' });
       if (prof.user_id !== actingUser.id) return res.status(403).json({ success: false, error: 'Forbidden: You do not own this profile.' });
 
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from('profiles')
         .update({ is_active: !!newStatus, updated_at: new Date().toISOString() })
-        .eq('id', profileId);
+        .eq('id', profileId).eq('user_id', actingUser.id)
+        .select('id').maybeSingle();
 
-      if (error) throw error;
+      if (error || !saved) throw error || new Error('Profile status was not saved');
       return res.json({ success: true, is_active: !!newStatus });
     } catch (err: any) {
       console.error('Error toggling profile active status:', err);
@@ -1012,7 +1011,32 @@ api.post('/profile/toggle-status', verifyUserServer, async (req, res) => {
     }
   }
 
-  return res.json({ success: true, is_active: !!newStatus });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
+});
+
+// Withdrawal is an owner right, independent of paid profile editing.
+api.patch('/profile/:id/privacy', verifyUserServer, async (req, res) => {
+  try {
+  const body = req.body || {};
+  if (body.is_hidden !== true || Object.keys(body).some(key => key !== 'is_hidden')) {
+    return res.status(400).json({ success: false, error: 'Only explicit privacy withdrawal is accepted' });
+  }
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(503).json({ success: false, error: 'Database service unavailable' });
+  const { data: profile, error } = await supabase.from('profiles')
+    .select('id, user_id, deleted_at').eq('id', req.params.id).maybeSingle();
+  if (error) return res.status(503).json({ success: false, error: 'Unable to verify profile ownership' });
+  if (!profile || profile.deleted_at) return res.status(404).json({ success: false, error: 'Profile not found' });
+  if (profile.user_id !== (req as any).user.id) return res.status(403).json({ success: false, error: 'Forbidden' });
+  const { data: saved, error: saveError } = await supabase.from('profiles')
+    .update({ is_hidden: true, updated_at: new Date().toISOString() })
+    .eq('id', profile.id).eq('user_id', (req as any).user.id).is('deleted_at', null)
+    .select('id').maybeSingle();
+  if (saveError || !saved) return res.status(503).json({ success: false, error: 'Privacy withdrawal was not saved. Please retry.' });
+  return res.json({ success: true, is_hidden: true });
+  } catch {
+    return res.status(503).json({ success: false, error: 'Privacy withdrawal was not saved. Please retry.' });
+  }
 });
 
 // API Route: Update Profile & Emergency Contacts with Subscription Check (Gate 2)
@@ -1119,7 +1143,8 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
 
       if (profileError) throw profileError;
 
-      await supabase.from('emergency_contacts').delete().eq('profile_id', profileId);
+      const { error: contactsDeleteError } = await supabase.from('emergency_contacts').delete().eq('profile_id', profileId);
+      if (contactsDeleteError) throw contactsDeleteError;
 
       if (contacts && contacts.length > 0) {
         const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
@@ -1399,30 +1424,34 @@ api.post('/account/delete', verifyUserServer, async (req, res) => {
       const nowIso = new Date().toISOString();
 
       // 1. Soft-delete all profiles under user
-      await supabase
+      const { error: withdrawalError } = await supabase
         .from('profiles')
         .update({ deleted_at: nowIso, updated_at: nowIso })
         .eq('user_id', userId);
+      if (withdrawalError) throw withdrawalError;
 
       // 2. Fetch all profile IDs for user to disable their stickers
-      const { data: userProfiles } = await supabase
+      const { data: userProfiles, error: profileLookupError } = await supabase
         .from('profiles')
         .select('id')
         .eq('user_id', userId);
+      if (profileLookupError) throw profileLookupError;
 
       if (userProfiles && userProfiles.length > 0) {
         const profileIds = userProfiles.map(p => p.id);
-        await supabase
+        const { error: disableError } = await supabase
           .from('stickers')
           .update({ status: 'disabled' })
           .in('profile_id', profileIds);
+        if (disableError) throw disableError;
       }
 
       // 3. Cancel subscription
-      await supabase
+      const { error: cancelError } = await supabase
         .from('subscriptions')
         .update({ status: 'cancelled', updated_at: nowIso })
         .eq('user_id', userId);
+      if (cancelError) throw cancelError;
 
       return res.json({
         success: true,
@@ -1434,7 +1463,7 @@ api.post('/account/delete', verifyUserServer, async (req, res) => {
     }
   }
 
-  return res.json({ success: true, message: 'Account deleted (Demo Mode)' });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // FEATURE 4: Fetch All Non-Deleted Profiles for User (Multi-Profile)
@@ -1719,44 +1748,11 @@ api.post('/subscription/:userId/reactivate', verifyUserServer, async (req, res) 
     return res.status(403).json({ success: false, error: 'Forbidden: Cannot reactivate other users subscription' });
   }
 
-  const userId = actingUser.id;
-  const supabase = getSupabaseServer();
-  const nextPeriod = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-  const reactivatedSub = {
-    user_id: userId,
-    status: 'active',
-    current_period_end: nextPeriod,
-    past_due_since: null,
-    updated_at: new Date().toISOString()
-  };
-  demoSubscriptionsMap.set(userId, reactivatedSub);
-
-  if (supabase) {
-    try {
-      const { data: updated, error } = await supabase
-        .from('subscriptions')
-        .upsert({
-          user_id: userId,
-          status: 'active',
-          current_period_end: nextPeriod,
-          past_due_since: null,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id' })
-        .select('*')
-        .single();
-
-      if (error) throw error;
-      return res.json({ success: true, subscription: updated });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-  }
-
-  return res.json({
-    success: true,
-    subscription: reactivatedSub,
-    message: 'Subscription reactivated successfully'
+  return res.status(503).json({
+    success: false,
+    code: 'PAYMENT_VERIFICATION_UNAVAILABLE',
+    error: 'Verified payment is required before renewal. Payment processing is currently unavailable.',
+    error_bm: 'Pembayaran yang disahkan diperlukan sebelum pembaharuan. Pemprosesan pembayaran belum tersedia.'
   });
 });
 
@@ -1780,12 +1776,15 @@ api.post('/scan', async (req, res) => {
 
   if (supabase) {
     try {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', profileId)
         .single();
 
+      if (profileError || isPublicProfileWithdrawn(profile)) {
+        return res.json({ success: true, alertSent: false, emailSent: false, smsSent: false });
+      }
       if (profile) {
         profileData = profile;
         const [{ data: user }, { data: contacts }, { data: recentScans }] = await Promise.all([
@@ -1807,8 +1806,11 @@ api.post('/scan', async (req, res) => {
       }
     } catch (dbErr) {
       console.error('Error querying Supabase during scan alert:', dbErr);
+      return res.status(503).json({ success: false, error: 'Scan service unavailable' });
     }
   }
+
+  if (!profileData) return res.status(503).json({ success: false, error: 'Scan service unavailable' });
 
   // MANDATORY: Log scan record to DB FIRST regardless of subscription status
   const scanRecordId = crypto.randomUUID();
@@ -2067,10 +2069,9 @@ api.post('/scan', async (req, res) => {
     emailSent: isB2BProfile ? false : emailSent,
     smsSent,
     channel: alertChannel,
-    recipient: targetRecipient,
     cooldownActive,
     alertSuppressed: alertSuppressed24h,
-    message: statusMessage
+    message: alertSent ? 'Scan recorded. Notification submitted.' : 'Scan recorded.'
   });
 });
 
@@ -2830,6 +2831,10 @@ api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) =
         .single();
 
       if (error) throw error;
+      // Pair the DB security ledger with the human actor from verified server auth.
+      console.info('[Admin role change]', {
+        actorUserId: (req as any).user.id, targetUserId, isAdmin: !!isAdmin
+      });
       return res.json({ success: true, user: updated });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
@@ -3078,7 +3083,7 @@ api.get('/organizations/:id/field-info', async (req, res) => {
     .eq('id', orgId)
     .maybeSingle();
 
-  if (error || !org || (org.field_access_code && org.field_access_code.toUpperCase() !== accessCode.trim().toUpperCase())) {
+  if (error || !org || !org.field_access_code || org.field_access_code.toUpperCase() !== accessCode.trim().toUpperCase()) {
     return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
   }
 
@@ -3141,7 +3146,7 @@ api.post('/field-collections', async (req, res) => {
     .eq('id', organization_id)
     .maybeSingle();
 
-  if (orgErr || !org || (org.field_access_code && org.field_access_code.toUpperCase() !== codeProvided.trim().toUpperCase())) {
+  if (orgErr || !org || !org.field_access_code || org.field_access_code.toUpperCase() !== codeProvided.trim().toUpperCase()) {
     return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
   }
 
