@@ -185,7 +185,7 @@ function runTests() {
 
   // Test 4: Confirm B2B Bulk Sheet in AdminOrganizationsView is completely UNCHANGED
   console.log('\n[TEST 4] Confirming B2B bulk organization QR sheet is completely unchanged...');
-  const orgViewContent = fs.readFileSync(path.join(__dirname, '../src/components/AdminOrganizationsView.tsx'), 'utf8');
+  const orgViewContent = fs.readFileSync(path.join(__dirname, '../src/components/AdminOrganizationsView.tsx'), 'utf8').replace(/\r\n/g, '\n');
   assert(orgViewContent.includes('handlePrintQrSheet'), 'AdminOrganizationsView must retain handlePrintQrSheet');
   assert(orgViewContent.includes('<div class="brand">JAGA</div>'), 'B2B sheet retains brand');
   assert(orgViewContent.includes('<div class="worker-name">'), 'B2B sheet retains worker name');

@@ -1,0 +1,67 @@
+import express from 'express';
+import crypto from 'crypto';
+import { blankCorporateSettings, normalizeCorporateSettings, validCorporateDocument, validCorporateSettings } from '../shared/corporateDocuments';
+import { verifiedJagaCorporateSettings } from '../shared/jagaCorporateDefaults';
+import { renderCorporateDocument } from '../src/lib/corporateLetterhead';
+
+// Every route is behind the existing token + database admin verification middleware.
+export function registerCorporateDocumentRoutes(router: express.Router, admin: express.RequestHandler, client: () => any) {
+  const unavailable = (res: express.Response) => res.status(503).json({ success: false, error: 'Document storage unavailable. Apply the approved Document Centre migration in an isolated environment first.' });
+  router.get('/admin/document-settings', admin, async (_req, res) => {
+    try {
+      const db = client(); if (!db) return unavailable(res);
+      const { data, error } = await db.from('corporate_document_settings').select('settings').eq('id', 1).maybeSingle();
+      if (error) return unavailable(res);
+      res.json({ success: true, persisted: !!data, settings: data?.settings ? normalizeCorporateSettings(data.settings) : verifiedJagaCorporateSettings });
+    } catch { unavailable(res); }
+  });
+  router.put('/admin/document-settings', admin, async (req, res) => {
+    if (!validCorporateSettings(req.body)) return res.status(400).json({ success: false, error: 'Invalid corporate settings. Use a PNG or JPEG logo (maximum 290 KB).' });
+    // Whitelist keys, including logo bytes. No upload path or remote URL is accepted by the server.
+    const settings = Object.fromEntries(Object.keys(blankCorporateSettings).map(key => [key, req.body[key]]));
+    try {
+      const db = client(); if (!db) return unavailable(res);
+      const { error } = await db.from('corporate_document_settings').upsert({ id: 1, settings,
+        updated_by: (req as any).authUser.id, updated_at: new Date().toISOString() });
+      if (error) return unavailable(res);
+      res.json({ success: true, settings });
+    } catch { unavailable(res); }
+  });
+  router.get('/admin/documents', admin, async (_req, res) => {
+    try {
+      const db = client(); if (!db) return unavailable(res);
+      const { data, error } = await db.from('corporate_document_snapshots').select('id,reference,kind,created_at').order('created_at', { ascending: false }).limit(100);
+      if (error) return unavailable(res);
+      res.json({ success: true, documents: data });
+    } catch { unavailable(res); }
+  });
+  router.post('/admin/documents', admin, async (req, res) => {
+    if (!validCorporateDocument(req.body) || JSON.stringify(req.body).length > 180000) return res.status(400).json({ success: false, error: 'Invalid or oversized document.' });
+    // This endpoint creates immutable DRAFTS only. No issued/signed state or payment status can be granted here.
+    if (req.body.paymentStatus === 'paid') return res.status(400).json({ success: false, error: 'Paid financial documents require verified financial records; manual paid status is unavailable.' });
+    try {
+      const db = client(); if (!db) return unavailable(res);
+      const { data, error } = await db.from('corporate_document_settings').select('settings').eq('id', 1).maybeSingle();
+      if (error || !data) return unavailable(res);
+      const settings = normalizeCorporateSettings(data.settings);
+      if (!validCorporateSettings(settings)) return unavailable(res);
+      const snapshot = { schemaVersion: 1 as const, status: 'draft' as const, settings, document: req.body };
+      const frozenSnapshot = { ...snapshot, renderedHtml: renderCorporateDocument(snapshot) };
+      const id = crypto.randomUUID();
+      const { error: writeError } = await db.from('corporate_document_snapshots').insert({ id, reference: req.body.reference,
+        kind: req.body.kind, snapshot: frozenSnapshot, created_by: (req as any).authUser.id });
+      if (writeError) return unavailable(res);
+      res.status(201).json({ success: true, id, snapshot: frozenSnapshot });
+    } catch { unavailable(res); }
+  });
+  router.get('/admin/documents/:id', admin, async (req, res) => {
+    if (!/^[a-f0-9-]{36}$/i.test(req.params.id)) return res.status(400).json({ success: false, error: 'Invalid document id' });
+    try {
+      const db = client(); if (!db) return unavailable(res);
+      const { data, error } = await db.from('corporate_document_snapshots').select('snapshot').eq('id', req.params.id).maybeSingle();
+      if (error) return unavailable(res);
+      if (!data) return res.status(404).json({ success: false, error: 'Document not found' });
+      res.json({ success: true, snapshot: data.snapshot });
+    } catch { unavailable(res); }
+  });
+}
