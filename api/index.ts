@@ -3,11 +3,13 @@ import dotenv from 'dotenv';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security';
+import { registerCorporateDocumentRoutes } from './corporateDocuments';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
+app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents'], express.json({ limit: '600kb' }));
 app.use(express.json());
 
 // Supabase server-side client config
@@ -236,6 +238,8 @@ async function verifyAdminServer(req: express.Request, res: express.Response, ne
 }
 
 // Step 6: Gate Simulated Payments in Production
+registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
+
 function isSimulatedPaymentAllowed(): boolean {
   return simulatedPaymentsAllowed(process.env);
 }
@@ -532,6 +536,19 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
         .single();
 
       if (error || !sticker) {
+        const { data: retired } = await supabase
+          .from('retired_sticker_identifiers')
+          .select('pin')
+          .eq('pin', cleanedPin)
+          .maybeSingle();
+
+        if (retired) {
+          return res.status(400).json({
+            success: false,
+            error: 'Pelekat ini telah dibatalkan atau ditamatkan. / This sticker identifier has been permanently retired.'
+          });
+        }
+
         return res.status(404).json({
           success: false,
           error: 'PIN tidak dijumpai. Sila semak semula PIN pada pelekat anda. / PIN not found.'
@@ -703,6 +720,19 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
         .single();
 
       if (stickerErr || !sticker) {
+        const { data: retired } = await supabase
+          .from('retired_sticker_identifiers')
+          .select('pin')
+          .eq('pin', cleanedPin)
+          .maybeSingle();
+
+        if (retired) {
+          return res.status(400).json({ 
+            success: false, 
+            error: 'Pelekat ini telah dibatalkan atau ditamatkan. / This sticker identifier has been permanently retired.' 
+          });
+        }
+
         return res.status(404).json({ 
           success: false, 
           error: 'PIN tidak dijumpai. Sila semak semula PIN pada pelekat anda. / PIN not found.' 
@@ -1592,6 +1622,18 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
         let inserted = false;
         for (let attempt = 0; attempt < maxRetriesPerSticker; attempt++) {
           const candidatePin = generateStickerPin();
+
+          const { data: retired } = await supabase
+            .from('retired_sticker_identifiers')
+            .select('pin')
+            .eq('pin', candidatePin)
+            .maybeSingle();
+
+          if (retired) {
+            console.warn(`[Shop Checkout] PIN ${candidatePin} is in retired registry, generating new PIN...`);
+            continue;
+          }
+
           const { data: newSticker, error: insertErr } = await supabase
             .from('stickers')
             .insert([{
@@ -2249,8 +2291,21 @@ api.post('/admin/stickers/generate', verifyAdminServer, async (req, res) => {
   const generatedList: { pin: string }[] = [];
   const payload = [];
 
+  let retiredSet = new Set<string>();
+  if (supabase) {
+    const { data: retiredList } = await supabase
+      .from('retired_sticker_identifiers')
+      .select('pin');
+    if (retiredList) {
+      retiredSet = new Set(retiredList.map((r: any) => r.pin));
+    }
+  }
+
   for (let i = 0; i < qty; i++) {
-    const pin = generateStickerPin();
+    let pin = generateStickerPin();
+    while (retiredSet.has(pin)) {
+      pin = generateStickerPin();
+    }
     payload.push({
       pin: pin,
       status: 'unclaimed'

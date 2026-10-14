@@ -25,6 +25,8 @@ import {
   Download
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { AdminDocumentCentre } from './AdminDocumentCentre';
+import { CorporateQuotationPreview } from './CorporateQuotationPreview';
 import { getT, Language } from '../lib/translations';
 import { Organization, Quotation, OrgCategory, QuotationStatus } from '../types';
 import { db } from '../lib/db';
@@ -86,7 +88,7 @@ export function AdminOrganizationsView({
   const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
 
   // Main view tab (Organizations vs Workers Roster)
-  const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers'>('organizations');
+  const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
   const [selectedRosterOrgId, setSelectedRosterOrgId] = useState<string>('');
   const [rosterWorkers, setRosterWorkers] = useState<any[]>([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState<boolean>(false);
@@ -650,7 +652,7 @@ export function AdminOrganizationsView({
       </div>
 
       {/* View Switcher Tabs: Organizations vs Workers */}
-      <div className="flex items-center gap-3 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap items-center gap-3 border-b border-white/10 pb-4">
         <button
           type="button"
           onClick={() => setActiveMainTab('organizations')}
@@ -689,7 +691,13 @@ export function AdminOrganizationsView({
             </span>
           )}
         </button>
+        <button type="button" onClick={() => setActiveMainTab('documents')}
+          className={`px-5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 ${activeMainTab === 'documents' ? 'bg-red-600 text-white' : 'liquid-glass text-white/70'}`}>
+          <FileText size={16} /><span>{lang === 'bm' ? 'Pusat Dokumen' : 'Document Centre'}</span>
+        </button>
       </div>
+
+      {activeMainTab === 'documents' && <AdminDocumentCentre language={lang} />}
 
       {/* Organizations Grid */}
       {activeMainTab === 'organizations' && (
@@ -1469,137 +1477,12 @@ export function AdminOrganizationsView({
 
       {/* PRINTABLE / DOWNLOADABLE QUOTATION SUMMARY VIEW */}
       {printableQuotation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
-          <div className="max-w-2xl w-full bg-white text-slate-900 rounded-3xl p-8 sm:p-10 shadow-2xl space-y-6 max-h-[95vh] overflow-y-auto print:p-0 print:shadow-none">
-            {/* Action Bar for modal */}
-            <div className="flex justify-between items-center border-b border-slate-200 pb-4 print:hidden">
-              <span className="text-xs font-mono font-bold text-slate-500 uppercase tracking-widest">
-                Pratonton Sebut Harga Rasmi
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="bg-[#070A12] hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition shadow"
-                >
-                  <Printer size={14} />
-                  <span>{t.printQuotationBtn}</span>
-                </button>
-                <button
-                  onClick={() => setPrintableQuotation(null)}
-                  className="text-slate-400 hover:text-slate-700 transition"
-                >
-                  <X size={20} />
-                </button>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/90">
+          <div className="max-w-5xl w-full bg-slate-900 text-white rounded-2xl p-4 max-h-[95vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between"><h2 className="font-bold">Corporate quotation draft</h2>
+              <button aria-label="Close quotation preview" onClick={() => setPrintableQuotation(null)}><X size={20} /></button>
             </div>
-
-            {/* Official Printable Sheet Header */}
-            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-6">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#FF2A2A] flex items-center justify-center text-white font-black text-sm">
-                    J
-                  </div>
-                  <h1 className="text-2xl font-black tracking-tight text-slate-950 font-display">JAGAMY</h1>
-                </div>
-                <p className="text-xs text-slate-500 pt-1">
-                  Sistem Respons Kecemasan Pintar & Keselamatan Pekerja Tapak
-                </p>
-                <p className="text-xs text-slate-500 font-mono">Jaga Technologies 202603261151 (JM1050899-T) | b2b@jagamy.com | Kuala Lumpur, Malaysia</p>
-              </div>
-
-              <div className="text-right">
-                <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-widest block">
-                  SEBUT HARGA / QUOTATION
-                </span>
-                <span className="text-sm font-mono font-bold text-slate-900 block">
-                  #Q-{printableQuotation.quotation.id.slice(0, 8).toUpperCase()}
-                </span>
-                <span className="text-xs text-slate-500 block pt-0.5">
-                  Tarikh: {new Date(printableQuotation.quotation.created_at).toLocaleDateString('ms-MY')}
-                </span>
-                <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-slate-100 text-slate-700 border border-slate-300">
-                  Status: {printableQuotation.quotation.status}
-                </span>
-              </div>
-            </div>
-
-            {/* Client Info */}
-            <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200">
-              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase block mb-1">
-                Disediakan Untuk:
-              </span>
-              <h3 className="text-base font-black text-slate-900">{printableQuotation.org.name}</h3>
-              {printableQuotation.org.contact_person && (
-                <p className="text-xs text-slate-600 pt-0.5">Pegawai: {printableQuotation.org.contact_person}</p>
-              )}
-              {printableQuotation.org.contact_email && (
-                <p className="text-xs text-slate-600 font-mono">Emel: {printableQuotation.org.contact_email}</p>
-              )}
-            </div>
-
-            {/* Breakdown Table */}
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 border-b border-slate-300 text-slate-600 font-mono uppercase text-[10px]">
-                <tr>
-                  <th className="py-3 px-4">Perkara</th>
-                  <th className="py-3 px-4 text-center">Kuantiti (Pekerja)</th>
-                  <th className="py-3 px-4 text-right">Kadar Seunit</th>
-                  <th className="py-3 px-4 text-right">Jumlah (RM)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                <tr>
-                  <td className="py-3 px-4 font-bold">
-                    Pelekat Pintar QR Kecemasan Jaga (Kalis Air / Cuaca)
-                  </td>
-                  <td className="py-3 px-4 text-center font-mono">{printableQuotation.quotation.worker_count}</td>
-                  <td className="py-3 px-4 text-right font-mono">RM {printableQuotation.org.sticker_unit_price}</td>
-                  <td className="py-3 px-4 text-right font-mono font-bold">
-                    {Number(printableQuotation.quotation.sticker_cost).toFixed(2)}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-3 px-4 font-bold">
-                    Langganan Perkhidmatan Hos & Respons Kecemasan 24/7 (Bulanan)
-                  </td>
-                  <td className="py-3 px-4 text-center font-mono">{printableQuotation.quotation.worker_count}</td>
-                  <td className="py-3 px-4 text-right font-mono">RM {printableQuotation.org.billing_rate_per_worker}</td>
-                  <td className="py-3 px-4 text-right font-mono font-bold">
-                    {Number(printableQuotation.quotation.monthly_service_cost).toFixed(2)}
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-slate-900 bg-slate-50">
-                  <td colSpan={3} className="py-4 px-4 font-black uppercase text-right text-slate-900">
-                    Jumlah Keseluruhan (RM):
-                  </td>
-                  <td className="py-4 px-4 text-right font-mono text-lg font-black text-[#FF2A2A]">
-                    RM {Number(printableQuotation.quotation.total_amount).toFixed(2)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-
-            {printableQuotation.quotation.notes && (
-              <div className="text-xs text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <span className="font-bold text-slate-700 block mb-0.5">Catatan Tambahan:</span>
-                <p>{printableQuotation.quotation.notes}</p>
-              </div>
-            )}
-
-            {/* Payment & Bank Transfer Details */}
-            <div className="bg-slate-100 p-5 rounded-2xl text-xs space-y-1 text-slate-700">
-              <span className="font-bold text-slate-900 uppercase block font-mono">
-                Maklumat Pembayaran (Pindahan Bank Langsung / IBG):
-              </span>
-              <p>Nama Akaun: <strong className="text-slate-900">JAGA TECHNOLOGIES</strong></p>
-              <p>Bank: <strong className="text-slate-900">Maybank Berhad</strong> | No. Akaun: <strong className="font-mono text-slate-900">5140 1234 5678</strong></p>
-              <p className="text-[11px] text-slate-500 pt-1">
-                Sila lampirkan rujukan sebut harga semasa menghantar resit pindahan bank kepada b2b@jagamy.com.
-              </p>
-            </div>
+            <CorporateQuotationPreview quotation={printableQuotation.quotation} org={printableQuotation.org} language={lang} />
           </div>
         </div>
       )}
