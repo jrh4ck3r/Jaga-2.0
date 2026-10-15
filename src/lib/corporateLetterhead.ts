@@ -1,4 +1,4 @@
-import { CorporateDocument, CorporateSettings, DocumentSnapshot, documentTitles, missingCorporateFields, normalizeCorporateSettings } from '../../shared/corporateDocuments';
+import { CorporateDocument, CorporateSettings, DocumentSnapshot, documentTitles, missingCorporateFields, normalizeCorporateSettings } from '../../shared/corporateDocuments.js';
 
 const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export async function officialLogoDataUrl(): Promise<string> {
@@ -15,11 +15,13 @@ export function renderCorporateDocument(snapshot: DocumentSnapshot): string {
   const { document: d } = snapshot;
   const s = normalizeCorporateSettings(snapshot.settings);
   const bm = d.language === 'bm';
-  const title = documentTitles[d.kind][bm ? 1 : 0];
+  const title = d.title || documentTitles[d.kind][bm ? 1 : 0];
   const incomplete = missingCorporateFields(s);
   const field = (value: string) => escape(value || (bm ? 'Belum dikonfigurasi' : 'Not configured'));
   const blocks: string[] = [];
-  blocks.push(`<section class="block intro"><div class="eyebrow">${bm ? 'DRAF • UNTUK SEMAKAN SAHAJA' : 'DRAFT • FOR REVIEW ONLY'}</div><h1>${escape(title)}</h1><div class="meta">${escape(d.date)} · ${bm ? 'Versi' : 'Version'} ${escape(d.version)}</div><div class="recipient"><b>${bm ? 'Organisasi / penerima' : 'Organization / recipient'}</b><p>${escape(d.recipient)}</p></div></section>`);
+  // Workflow state stays in snapshot/admin metadata, never on customer printouts.
+  // Existing retained renderedHtml remains immutable and is not rewritten here.
+  blocks.push(`<section class="block intro"><h1>${escape(title)}</h1><div class="meta">${escape(d.date)} · ${bm ? 'Versi' : 'Version'} ${escape(d.version)}</div><div class="recipient"><b>${bm ? 'Organisasi / penerima' : 'Organization / recipient'}</b><p>${escape(d.recipient)}</p></div></section>`);
   if (incomplete.length) blocks.push(`<p class="block warning">${bm ? 'Tetapan korporat tidak lengkap' : 'Corporate settings incomplete'}: ${escape(incomplete.join(', '))}. ${bm ? 'Tidak boleh dikeluarkan sebagai dokumen rasmi.' : 'Not approved for official issuance.'}</p>`);
   if (['agreement', 'nda', 'dpa'].includes(d.kind)) {
     const party = bm ? `${s.proprietorName} yang menjalankan perniagaan sebagai ${s.businessName}` : `${s.proprietorName} carrying on business as ${s.businessName}`;
@@ -28,11 +30,11 @@ export function renderCorporateDocument(snapshot: DocumentSnapshot): string {
   d.sections.forEach((section, index) => {
     blocks.push(`<section class="block clause"><h2>${index + 1}. ${escape(section.heading)}</h2>${section.paragraphs.map(p => `<p>${escape(p)}</p>`).join('')}</section>`);
   });
-  if (d.kind === 'worker_form') {
+  if (d.kind === 'worker_form' && !d.legal) {
     const labels = bm ? ['Nama penuh', 'Organisasi / tapak', 'Alamat', 'Nombor telefon', 'Maklumat kecemasan (sukarela)', 'Nama & telefon kontak kecemasan'] : ['Full name', 'Organization / site', 'Address', 'Telephone', 'Emergency information (voluntary)', 'Emergency contact name & telephone'];
     labels.forEach(label => blocks.push(`<section class="block writing"><h2>${label}</h2><div class="writing-lines"></div></section>`));
   }
-  if (d.kind === 'consent' || d.kind === 'worker_form') blocks.push(`<section class="block consent"><h2>${bm ? 'Persetujuan nyata' : 'Explicit consent'}</h2><p><span class="checkbox"></span> ${bm ? 'Saya telah membaca notis privasi yang dilampirkan dan memilih untuk memberikan persetujuan seperti yang dinyatakan di dalamnya.' : 'I have read the attached privacy notice and choose to provide consent as described in that notice.'}</p><p>${bm ? 'Kotak ini mesti ditandakan sendiri. Borang kosong ini tidak merekodkan persetujuan.' : 'This box must be selected by the individual. This blank form does not record consent.'}</p></section>`);
+  if ((d.kind === 'consent' || d.kind === 'worker_form') && !d.legal) blocks.push(`<section class="block consent"><h2>${bm ? 'Persetujuan nyata' : 'Explicit consent'}</h2><p><span class="checkbox"></span> ${bm ? 'Saya telah membaca notis privasi yang dilampirkan dan memilih untuk memberikan persetujuan seperti yang dinyatakan di dalamnya.' : 'I have read the attached privacy notice and choose to provide consent as described in that notice.'}</p><p>${bm ? 'Kotak ini mesti ditandakan sendiri. Borang kosong ini tidak merekodkan persetujuan.' : 'This box must be selected by the individual. This blank form does not record consent.'}</p></section>`);
   if (d.financialRows?.length) {
     const head = `<thead><tr><th>${bm ? 'Perkara' : 'Description'}</th><th>${bm ? 'Kuantiti' : 'Quantity'}</th><th>${bm ? 'Jumlah (RM)' : 'Amount (RM)'}</th></tr></thead>`;
     d.financialRows.forEach((r, i) => blocks.push(`<table class="block finance" data-table="finance" data-first="${i === 0}">${i === 0 ? head : ''}<tbody><tr><td>${escape(r.description)}</td><td>${r.quantity}</td><td>${r.amount.toFixed(2)}</td></tr></tbody></table>`));

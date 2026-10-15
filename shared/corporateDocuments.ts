@@ -1,3 +1,4 @@
+import type { WorkforceFinancialInput } from './workforceDocuments';
 export const documentKinds = ['agreement', 'nda', 'dpa', 'letter', 'worker_form', 'consent', 'quotation', 'invoice', 'handover'] as const;
 export type DocumentKind = typeof documentKinds[number];
 export interface CorporateSettings {
@@ -37,12 +38,16 @@ export interface CorporateDocument {
   total?: number;
   paymentStatus?: 'unpaid' | 'pending' | 'paid' | 'not_applicable';
   signatures: string[];
+  title?: string;
+  workforce?: WorkforceFinancialInput;
+  legal?: { templateId: string; templateVersion: string; values: Record<string, string>; organizationId?: string };
 }
 export interface DocumentSnapshot {
   schemaVersion: 1;
   settings: CorporateSettings;
   document: CorporateDocument;
-  status: 'draft';
+  status: 'draft' | 'review_requested' | 'legal_approved' | 'issued';
+  workflow?: { type: 'template_review' | 'template_approval' | 'document_issue'; templateId: string; templateVersion: string; templateDigest: string; actor: string; at: string; reviewReference?: string; reviewer?: string; sourceId?: string; approvalId?: string };
   renderedHtml?: string;
 }
 export const documentTitles: Record<DocumentKind, [string, string]> = {

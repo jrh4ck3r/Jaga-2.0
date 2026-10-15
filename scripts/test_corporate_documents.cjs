@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { fixture } = require('./test_s1_security.cjs');
 function library() {
-  const bundle = buildSync({ stdin: { contents: "export * from './shared/corporateDocuments'; export * from './shared/jagaCorporateDefaults'; export * from './src/lib/corporateLetterhead';", resolveDir: path.resolve(__dirname, '..') }, bundle: true, format: 'cjs', platform: 'node', write: false });
+  const bundle = buildSync({ stdin: { contents: "export * from './shared/corporateDocuments'; export * from './shared/jagaCorporateDefaults'; export * from './shared/legalTemplates'; export * from './shared/workforceDocuments'; export * from './src/lib/corporateLetterhead';", resolveDir: path.resolve(__dirname, '..') }, bundle: true, format: 'cjs', platform: 'node', write: false });
   const context = { module: { exports: {} }, exports: {}, crypto: require('node:crypto') };
   vm.runInNewContext(bundle.outputFiles[0].text, context); return context.module.exports;
 }

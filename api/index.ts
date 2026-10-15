@@ -2,14 +2,15 @@ import express from 'express';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security';
-import { registerCorporateDocumentRoutes } from './corporateDocuments';
+import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security.js';
+import { registerCorporateDocumentRoutes } from './corporateDocuments.js';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
 app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents'], express.json({ limit: '600kb' }));
+app.use(['/api/admin/legal', '/admin/legal'], express.json({ limit: '200kb' }));
 app.use(express.json());
 
 // Supabase server-side client config
