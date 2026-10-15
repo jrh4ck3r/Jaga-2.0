@@ -1,11 +1,14 @@
 import express from 'express';
 import crypto from 'crypto';
-import { blankCorporateSettings, normalizeCorporateSettings, validCorporateDocument, validCorporateSettings } from '../shared/corporateDocuments';
-import { verifiedJagaCorporateSettings } from '../shared/jagaCorporateDefaults';
-import { renderCorporateDocument } from '../src/lib/corporateLetterhead';
+import { blankCorporateSettings, normalizeCorporateSettings, validCorporateDocument, validCorporateSettings } from '../shared/corporateDocuments.js';
+import { verifiedJagaCorporateSettings } from '../shared/jagaCorporateDefaults.js';
+import { renderCorporateDocument } from '../src/lib/corporateLetterhead.js';
+import { registerLegalDocumentRoutes } from './legalDocuments.js';
+import { buildWorkforceFinancialDocument } from '../shared/workforceDocuments.js';
 
 // Every route is behind the existing token + database admin verification middleware.
 export function registerCorporateDocumentRoutes(router: express.Router, admin: express.RequestHandler, client: () => any) {
+  registerLegalDocumentRoutes(router, admin, client);
   const unavailable = (res: express.Response) => res.status(503).json({ success: false, error: 'Document storage unavailable. Apply the approved Document Centre migration in an isolated environment first.' });
   router.get('/admin/document-settings', admin, async (_req, res) => {
     try {
@@ -45,6 +48,16 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
       if (error || !data) return unavailable(res);
       const settings = normalizeCorporateSettings(data.settings);
       if (!validCorporateSettings(settings)) return unavailable(res);
+      if (req.body.workforce) {
+        const submittedRequest = req.body as typeof req.body & { billingSnapshotConfirmed?: unknown };
+        if (req.body.kind === 'invoice' && submittedRequest.billingSnapshotConfirmed !== true) return res.status(400).json({ success: false, error: 'Confirm the billing snapshot against the agreed cutoff before saving.' });
+        try {
+          const canonical = buildWorkforceFinancialDocument(req.body.workforce, settings);
+          const { billingSnapshotConfirmed: _confirmation, ...submitted } = submittedRequest;
+          if (JSON.stringify(canonical) !== JSON.stringify(submitted)) throw new Error('Financial rows must match the retained source snapshot');
+          req.body = canonical;
+        } catch (e) { return res.status(400).json({ success: false, error: (e as Error).message }); }
+      }
       const snapshot = { schemaVersion: 1 as const, status: 'draft' as const, settings, document: req.body };
       const frozenSnapshot = { ...snapshot, renderedHtml: renderCorporateDocument(snapshot) };
       const id = crypto.randomUUID();
