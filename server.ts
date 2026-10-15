@@ -23,6 +23,27 @@ process.on('exit', (code) => {
 
 // Vite Middleware for Development & Production Static Fallback
 async function startServer() {
+  // Explicit local file workspace uses its own app: no database/API routes are reachable.
+  if (process.argv.includes('--local-documents')) {
+    if (process.env.NODE_ENV === 'production' || process.env.VERCEL || process.env.VERCEL_ENV) throw new Error('Local document mode is unavailable on hosted/production environments');
+    const localApp = express();
+    const { registerLocalDocuments } = await import('./scripts/localDocuments');
+    const moduleFlag = process.argv.indexOf('--playwright-module');
+    const playwrightModule = moduleFlag >= 0 ? process.argv[moduleFlag + 1] : 'playwright';
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({ server: { middlewareMode: true,
+      watch: { ignored: ['**/documents/**', '**/output/**', '**/tmp/**'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/documents/**',
+        '**/tmp/**', '**/backups/**', '**/local-backups/**', '**/output/**', '**/shared/spsOnboarding.ts'] } }, appType: 'spa' });
+    registerLocalDocuments(localApp, process.cwd(), playwrightModule, html => vite.transformIndexHtml('/local-documents', html));
+    localApp.get('/', (_req, res) => res.redirect('/local-documents'));
+    localApp.use('/api', (_req, res) => res.status(404).json({ error: 'Only local document operations are available in this workspace' }));
+    localApp.use(vite.middlewares);
+    const portFlag = process.argv.indexOf('--port');
+    const localPort = portFlag >= 0 ? Number(process.argv[portFlag + 1]) : 3105;
+    localApp.listen(localPort, '127.0.0.1', () => console.log(`Local document workspace: http://127.0.0.1:${localPort}/local-documents`));
+    return;
+  }
   const distPath = path.join(process.cwd(), 'dist');
   const hasDist = fs.existsSync(path.join(distPath, 'index.html'));
 

@@ -24,3 +24,20 @@ scratch/*.pdf
 scratch/*.html
 scratch/*_results.json
 tmp/pdfs/
+
+# Private B2B customer packages: PDFs, identifiers, source JSON and signing material.
+# Keep reusable application templates outside these customer-specific directories.
+/documents/b2b/*/
+# Earlier SPS customer previews are private too; preserve files while excluding them.
+/output/pdf/[sS][pP][sS]/
+/output/pdf/localhost-sps/
+# Local document outputs, screenshots and private recovery archives are never release source.
+/output/pdf/
+/tmp/
+/backups/
+/local-backups/
+# Customer-specific presets and preparation scripts stay local; shared templates remain tracked.
+/shared/spsOnboarding.ts
+/scripts/*[sS][pP][sS]*.cjs
+/JAGA_*SPS*.md
+/docs/superpowers/plans/*sps*.md
