@@ -35,6 +35,7 @@ function fixture(env = {}) {
       const q = {
         select() { return q; }, eq(k,v) { predicates.push(r => r[k] === v); return q; },
         is(k,v) { predicates.push(r => (r[k] ?? null) === v); return q; },
+        not(k,op,v) { assert.equal(op,'is'); predicates.push(r => (r[k] ?? null) !== v); return q; },
         in(k,v) { predicates.push(r => v.includes(r[k])); return q; },
         or(expression) { const ids = expression.split(',').map(s => s.split('.').slice(2).join('.'));
           predicates.push(r => ids.includes(r.id) || ids.includes(r.auth_user_id)); return q; },

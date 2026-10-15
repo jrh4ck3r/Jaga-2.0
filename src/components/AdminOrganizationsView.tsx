@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AdminDocumentCentre } from './AdminDocumentCentre';
+import { AdminDocumentMaker } from './AdminDocumentMaker';
 import { CorporateQuotationPreview } from './CorporateQuotationPreview';
 import { getT, Language } from '../lib/translations';
 import { Organization, Quotation, OrgCategory, QuotationStatus } from '../types';
@@ -89,6 +90,8 @@ export function AdminOrganizationsView({
 
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
+  const [documentOrganizationId, setDocumentOrganizationId] = useState('');
+  const [showLegacyDocuments, setShowLegacyDocuments] = useState(false);
   const [selectedRosterOrgId, setSelectedRosterOrgId] = useState<string>('');
   const [rosterWorkers, setRosterWorkers] = useState<any[]>([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState<boolean>(false);
@@ -697,7 +700,12 @@ export function AdminOrganizationsView({
         </button>
       </div>
 
-      {activeMainTab === 'documents' && <AdminDocumentCentre language={lang} />}
+      {activeMainTab === 'documents' && <div className="space-y-6">
+        <AdminDocumentMaker initialOrganizationId={documentOrganizationId} />
+        <details className="rounded-xl border border-slate-600 p-4" onToggle={e => setShowLegacyDocuments(e.currentTarget.open)}><summary className="cursor-pointer text-sm text-white">Advanced document administration</summary>
+          {showLegacyDocuments && <div className="mt-4"><AdminDocumentCentre language={lang} /></div>}
+        </details>
+      </div>}
 
       {/* Organizations Grid */}
       {activeMainTab === 'organizations' && (
@@ -791,6 +799,8 @@ export function AdminOrganizationsView({
                   )}
 
                   {/* Field Collection Link Copy Box */}
+                  <button type="button" onClick={() => { setDocumentOrganizationId(org.id); setActiveMainTab('documents'); }}
+                    className="text-sm text-red-200 underline flex items-center gap-2"><FileText size={14} />{lang === 'bm' ? 'Dokumen organisasi' : 'Organization documents'}</button>
                   <div className="bg-slate-950/70 border border-white/10 rounded-2xl p-3 flex items-center justify-between gap-3">
                     <div className="truncate text-left">
                       <span className="text-[10px] font-mono text-white/40 uppercase block">

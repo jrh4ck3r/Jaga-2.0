@@ -5,6 +5,10 @@ import { verifiedJagaCorporateSettings } from '../shared/jagaCorporateDefaults.j
 import { renderCorporateDocument } from '../src/lib/corporateLetterhead.js';
 import { registerLegalDocumentRoutes } from './legalDocuments.js';
 import { buildWorkforceFinancialDocument } from '../shared/workforceDocuments.js';
+import { buildLegalDocument, validateLegalValues } from '../shared/legalTemplates.js';
+
+const organizationId = (value: unknown): value is string => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 // Every route is behind the existing token + database admin verification middleware.
 export function registerCorporateDocumentRoutes(router: express.Router, admin: express.RequestHandler, client: () => any) {
@@ -33,9 +37,15 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
   router.get('/admin/documents', admin, async (_req, res) => {
     try {
       const db = client(); if (!db) return unavailable(res);
-      const { data, error } = await db.from('corporate_document_snapshots').select('id,reference,kind,created_at').order('created_at', { ascending: false }).limit(100);
+      const { data, error } = await db.from('corporate_document_snapshots')
+        .select('id,reference,kind,created_at,organization_id:snapshot->document->legal->>organizationId,workforce_organization_id:snapshot->document->workforce->>organizationReference,status:snapshot->>status,version:snapshot->document->>version')
+        .order('created_at', { ascending: false }).limit(100);
       if (error) return unavailable(res);
-      res.json({ success: true, documents: data });
+      res.json({ success: true, documents: (data || []).map((row: any) => ({ id: row.id, reference: row.reference,
+        kind: row.kind, created_at: row.created_at, status: row.status || row.snapshot?.status,
+        version: row.version || row.snapshot?.document?.version,
+        organizationId: row.organization_id || row.workforce_organization_id
+          || row.snapshot?.document?.legal?.organizationId || row.snapshot?.document?.workforce?.organizationReference })) });
     } catch { unavailable(res); }
   });
   router.post('/admin/documents', admin, async (req, res) => {
@@ -48,10 +58,30 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
       if (error || !data) return unavailable(res);
       const settings = normalizeCorporateSettings(data.settings);
       if (!validCorporateSettings(settings)) return unavailable(res);
+      if (req.body.legal) {
+        const legal = req.body.legal;
+        if (req.body.workforce || !validateLegalValues(legal.values) || !organizationId(legal.organizationId))
+          return res.status(400).json({ success: false, error: 'Legal drafts require validated variables and an existing organization id.' });
+        const found = await db.from('organizations').select('id').eq('id', legal.organizationId).maybeSingle();
+        if (found.error) return unavailable(res);
+        if (!found.data) return res.status(404).json({ success: false, error: 'Organization record not found' });
+        try {
+          // Pending facts are valid in drafts. Clauses, variables and current letterhead must agree.
+          const canonical = buildLegalDocument(legal.templateId, legal.values, settings, false, legal.organizationId);
+          if (JSON.stringify(canonical) !== JSON.stringify(req.body)) throw new Error('Draft clauses must match the selected template and factual variables. Reload current corporate settings and retry.');
+          req.body = canonical;
+        } catch (e) { return res.status(400).json({ success: false, error: (e as Error).message }); }
+      }
       if (req.body.workforce) {
         const submittedRequest = req.body as typeof req.body & { billingSnapshotConfirmed?: unknown };
         if (req.body.kind === 'invoice' && submittedRequest.billingSnapshotConfirmed !== true) return res.status(400).json({ success: false, error: 'Confirm the billing snapshot against the agreed cutoff before saving.' });
         try {
+          const reference = req.body.workforce.organizationReference;
+          if (organizationId(reference)) {
+            const found = await db.from('organizations').select('id').eq('id', reference).maybeSingle();
+            if (found.error) return unavailable(res);
+            if (!found.data) return res.status(404).json({ success: false, error: 'Organization record not found' });
+          }
           const canonical = buildWorkforceFinancialDocument(req.body.workforce, settings);
           const { billingSnapshotConfirmed: _confirmation, ...submitted } = submittedRequest;
           if (JSON.stringify(canonical) !== JSON.stringify(submitted)) throw new Error('Financial rows must match the retained source snapshot');
