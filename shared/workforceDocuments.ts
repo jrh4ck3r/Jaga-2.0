@@ -48,8 +48,8 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
   if (input.commencementDate) date(input.commencementDate, 'confirmed commencement');
   if (typeof input.commencementDate !== 'string' || typeof input.paymentTerms !== 'string' || input.paymentTerms.length > 1000 || typeof input.taxTreatment !== 'string' || input.taxTreatment.length > 1000) throw new Error('Invalid commercial terms');
   const terms = { heading: 'Commercial status', paragraphs: [
-    `Commencement: ${input.commencementDate || 'PENDING — founder confirmation required'}. Initial agreement term: 12 months from confirmed commencement, followed by automatic month-to-month continuation. Either Party may terminate on seven days written notice without an early termination fee.`,
-    `Payment terms: ${input.paymentTerms.trim() || 'PENDING — founder confirmation required'}. Tax treatment: ${input.taxTreatment.trim() || 'PENDING — founder confirmation required; no tax amount calculated'}. No signature, payment, activation or delivery is established by this draft.`,
+    `Commencement: ${input.commencementDate || 'Pending confirmation'}. Initial agreement term: 12 months from confirmed commencement, followed by automatic month-to-month continuation. Either Party may terminate on seven days written notice without an early termination fee.`,
+    `Payment terms: ${input.paymentTerms.trim() || 'Pending confirmation'}. Tax treatment: ${input.taxTreatment.trim() || 'Pending confirmation; no tax amount calculated'}. No signature, payment, activation or delivery is established by this draft.`,
   ] };
   let source: WorkforceFinancialInput;
   let rows: NonNullable<CorporateDocument['financialRows']>;
@@ -60,8 +60,8 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
     source = { kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
       commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment,
       initialWorkers: input.initialWorkers, initialStickers: input.initialStickers, recurringRate: input.recurringRate, stickerUnitPrice: input.stickerUnitPrice };
-    rows = [{ description: `Initial physical QR stickers — one-off at RM ${(sticker / 100).toFixed(2)} per unit`, quantity: input.initialStickers!, amount: input.initialStickers! * sticker / 100 },
-      { description: `Initial one-month workforce subscription estimate — RM ${(recurring / 100).toFixed(2)} per active enrolled worker`, quantity: input.initialWorkers!, amount: input.initialWorkers! * recurring / 100 }];
+    rows = [{ description: `Initial physical QR stickers: one-off at RM ${(sticker / 100).toFixed(2)} per unit`, quantity: input.initialStickers!, amount: input.initialStickers! * sticker / 100 },
+      { description: `Initial one-month workforce subscription estimate: RM ${(recurring / 100).toFixed(2)} per active enrolled worker`, quantity: input.initialWorkers!, amount: input.initialWorkers! * recurring / 100 }];
     sections = [{ heading: 'Initial quotation / order confirmation proposal', paragraphs: [
       'Initial allocation only. These quantities are not a recurring headcount commitment or a minimum monthly invoice. This draft is not an accepted order confirmation.',
       `Ongoing subscription: RM ${(recurring / 100).toFixed(2)} per active enrolled worker per month. Monthly invoices use the actual billable count and agreed rate in the relevant confirmed billing snapshot, subject to the agreed cutoff. Additions, removals and suspensions apply from the following billing cycle, as commercially agreed. Physical stickers are not automatically recharged each month.`,
@@ -72,7 +72,7 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
     const cents = moneyCents(snapshot.unitRate);
     source = { kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
       commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment, billingSnapshot: snapshot };
-    rows = [{ description: `Active enrolled workforce subscription — RM ${(cents / 100).toFixed(2)} per worker per month (${snapshot.periodStart} to ${snapshot.periodEnd})`, quantity: snapshot.billableWorkers, amount: snapshot.billableWorkers * cents / 100 }];
+    rows = [{ description: `Active enrolled workforce subscription: RM ${(cents / 100).toFixed(2)} per worker per month (${snapshot.periodStart} to ${snapshot.periodEnd})`, quantity: snapshot.billableWorkers, amount: snapshot.billableWorkers * cents / 100 }];
     sections = [{ heading: 'Retained billing snapshot basis', paragraphs: [
       `Source: ${snapshot.reference}. Organization reference: ${snapshot.organizationReference}. Billing period: ${snapshot.periodStart} to ${snapshot.periodEnd}.`,
       `Agreed cutoff rule: ${snapshot.cutoffRule}. Actual cutoff (UTC): ${snapshot.cutoffAt}. Source confirmation (UTC): ${snapshot.confirmedAt}. Billable active enrolled workers: ${snapshot.billableWorkers}. Agreed unit rate: RM ${(cents / 100).toFixed(2)} per worker per month.`,

@@ -1,6 +1,7 @@
+import { customerDocumentText } from '../../shared/documentPresentation.js';
 import { CorporateDocument, CorporateSettings, DocumentSnapshot, documentTitles, missingCorporateFields, normalizeCorporateSettings } from '../../shared/corporateDocuments.js';
 
-const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const escape = (value: unknown) => customerDocumentText(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export async function officialLogoDataUrl(): Promise<string> {
   const response = await fetch('/logo.png');
   if (!response.ok) throw new Error('Official logo could not be loaded');
@@ -40,7 +41,7 @@ export function renderCorporateDocument(snapshot: DocumentSnapshot): string {
     d.financialRows.forEach((r, i) => blocks.push(`<table class="block finance" data-table="finance" data-first="${i === 0}">${i === 0 ? head : ''}<tbody><tr><td>${escape(r.description)}</td><td>${r.quantity}</td><td>${r.amount.toFixed(2)}</td></tr></tbody></table>`));
     blocks.push(`<section class="block total"><strong>${bm ? 'Jumlah' : 'Total'}: RM ${(d.total ?? d.financialRows.reduce((n, r) => n + r.amount, 0)).toFixed(2)}</strong><p>${bm ? 'Status pembayaran' : 'Payment status'}: ${escape(d.paymentStatus ?? 'not_applicable')}</p></section>`);
   }
-  if (d.signatures.length) blocks.push(`<section class="block signatures">${d.signatures.map((label, index) => `<div><h2>${index === 0 ? field(s.signatory) : escape(label)}</h2><p class="designation"${index === 0 ? '' : ' aria-hidden="true"'}>${index === 0 ? field(s.signatoryDesignation) : '&nbsp;'}</p><div class="signature-line"></div><p>${bm ? 'Nama / Name' : 'Name'}: ${index === 0 && s.signatory ? escape(s.signatory) : '____________________'}</p><p>${bm ? 'Tarikh / Date' : 'Date'}: ____________________</p></div>`).join('')}</section>`);
+  if (d.signatures.length) blocks.push(`<section class="block signatures">${d.signatures.map((label, index) => `<div><h2>${index === 0 ? field(s.signatory) : escape(label)}</h2><p class="designation"${index === 0 ? '' : ' aria-hidden="true"'}>${index === 0 ? field(s.signatoryDesignation) : '&nbsp;'}</p><div class="signature-line"></div><p>${bm ? 'Nama / Name' : 'Name'}: ${index === 0 && s.signatory ? escape(s.signatory) : '____________________'}</p><p>${['agreement', 'nda', 'dpa', 'authorization'].includes(d.kind) ? (bm ? 'Tarikh Tandatangan' : 'Date of Signing') : d.kind === 'handover' ? (bm ? 'Tarikh Serahan' : 'Date of Handover') : (bm ? 'Tarikh' : 'Date')}: ____________________</p></div>`).join('')}</section>`);
   const header = `<header>${s.logoDataUrl ? `<img alt="Jaga official logo" src="${escape(s.logoDataUrl)}">` : '<span class="missing-logo">Logo required</span>'}<div class="brand"><strong>${field(s.businessName)}</strong><p>SSM: ${field(s.ssmNumber)}</p><p>Sole Proprietorship / Pemilikan Tunggal</p><p class="reference">${escape(d.reference)}</p></div></header>`;
   const footer = `<footer><div>${field(s.address)}</div>${s.contactDetailsApproved ? `<div>${field(s.email)} · ${field(s.telephone)} · ${field(s.website)}</div>` : ''}<div class="folio"></div></footer>`;
   return `<!DOCTYPE html><html lang="${bm ? 'ms' : 'en'}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${escape(d.reference)}</title><style>

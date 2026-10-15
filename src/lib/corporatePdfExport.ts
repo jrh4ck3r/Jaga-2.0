@@ -1,3 +1,4 @@
+import { assertCustomerDocumentText } from '../../shared/documentPresentation.js';
 import { DocumentSnapshot } from '../../shared/corporateDocuments';
 import { renderCorporateDocument } from './corporateLetterhead';
 
@@ -22,6 +23,7 @@ export async function downloadCorporatePdfs(snapshots: DocumentSnapshot[], filen
       }
       const pages = [...frame.contentDocument!.querySelectorAll<HTMLElement>('.page')];
       for (const page of pages) {
+        assertCustomerDocumentText(page.innerText);
         const canvas = await html2canvas(page, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: false, allowTaint: false });
         if (count++) pdf.addPage('a4', 'portrait');
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');

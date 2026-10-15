@@ -70,7 +70,7 @@ export function buildLegalDocument(id: string, input: LegalValues, settings: Cor
   if (values.agreement_start_date && values.agreement_end_date && values.agreement_end_date < values.agreement_start_date) throw new Error('Service end date precedes start');
   for (const key of ['qr_sticker_quantity', 'worker_profiles_provisioned']) if (values[key] && !/^\d{1,7}$/.test(values[key])) throw new Error('Invalid checked quantity: ' + key);
   const substitute = (text: string) => text.replace(/\{\{([a-z_]+)\}\}/g, (_token, key) => values[key]?.trim() || (legalVariables[key]?.required ? `⟦Required: ${legalVariables[key].label}⟧` : '____________________'));
-  return { kind: template.kind, language: template.language, reference: values.agreement_reference || 'DRAFT — REFERENCE REQUIRED', date: values.agreement_date || '',
+  return { kind: template.kind, language: template.language, reference: values.agreement_reference || 'REFERENCE REQUIRED', date: values.agreement_date || '',
     recipient: [values.organization_name, values.organization_ssm && `Registration: ${values.organization_ssm}`, values.organization_address, values.organization_business_phone && `Telephone: ${values.organization_business_phone}`, values.organization_business_type && `Legal structure: ${values.organization_business_type}`, values.organization_representative].filter(Boolean).join('\n'), version: template.version,
     title: template.title, legal: { templateId: id, templateVersion: template.version, values: Object.fromEntries(Object.entries(input).filter(([key]) => legalVariables[key].group !== 'automatic')), ...(organizationId ? { organizationId } : {}) },
     sections: template.clauses.map(c => ({ heading: c.heading, paragraphs: c.paragraphs.map(substitute) })),
