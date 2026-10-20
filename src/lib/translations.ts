@@ -134,7 +134,6 @@ export const translations = {
     activatePaymentFeature3: "Pemberitahuan amaran lokasi GPS secara automatik semasa imbasan",
     payAndActivateBtn: "Bayar RM 3.99 & Aktifkan Perlindungan",
     saveDraftAndExitBtn: "Simpan Draf & Keluar",
-    testSimulateFailBtn: "Uji Pembayaran Gagal (Simulasi)",
     goToDashboard: "Pergi ke Papan Pemuka",
 
     // Dashboard Page (/dashboard)
@@ -658,7 +657,6 @@ export const translations = {
     activatePaymentFeature3: "Automated GPS incident telemetry alert emails upon scan",
     payAndActivateBtn: "Pay RM 3.99 & Activate Protection",
     saveDraftAndExitBtn: "Save Draft & Exit",
-    testSimulateFailBtn: "Test Failed Payment (Simulation)",
     goToDashboard: "Go to Dashboard",
 
     // Dashboard Page (/dashboard)

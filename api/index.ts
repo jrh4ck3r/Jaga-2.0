@@ -842,16 +842,17 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
   });
 });
 
-// Dedicated First-Time Activation Endpoint with Payment Processing
+// Dedicated First-Time Activation Endpoint with Payment Processing (RETIRED)
 api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
-  // Step 6: Gate simulated payments in production
+  // Step 6: Gate simulated payments in production - legacy endpoint retired
   if (!isSimulatedPaymentAllowed()) {
     return res.status(503).json({
       success: false,
-      error: 'Simulated payments are disabled in production environment. Real payment gateway integration required.',
-      error_bm: 'Pembayaran simulasi dinyahdayakan dalam persekitaran produksi. Gerbang pembayaran sebenar diperlukan.'
+      code: 'LEGACY_ENDPOINT_RETIRED',
+      error: 'Legacy simulated payment endpoint is retired. Please use real-time CHIP payment checkout at /api/payments/chip/checkout.',
+      error_bm: 'Titik akhir pembayaran simulasi legasi telah ditamatkan. Sila gunakan daftar keluar pembayaran CHIP sebenar di /api/payments/chip/checkout.'
     });
   }
 
@@ -1593,8 +1594,9 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
   if (!isSimulatedPaymentAllowed()) {
     return res.status(503).json({
       success: false,
-      error: 'Simulated payments are disabled in production environment. Real payment gateway integration required.',
-      error_bm: 'Pembayaran simulasi dinyahdayakan dalam persekitaran produksi. Gerbang pembayaran sebenar diperlukan.'
+      code: 'SHOP_PAYMENT_GATEWAY_PENDING',
+      error: 'Direct website sticker checkout is temporarily unavailable pending online payment gateway setup. To order physical stickers, please contact JAGA support or an authorized partner.',
+      error_bm: 'Daftar keluar pelekat laman web tidak tersedia buat sementara waktu sementara menunggu persediaan gerbang pembayaran dalam talian. Untuk memesan pelekat fizikal, sila hubungi sokongan JAGA atau rakan kongsi sah.'
     });
   }
 

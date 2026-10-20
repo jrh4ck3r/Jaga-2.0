@@ -1451,7 +1451,8 @@ export default function App() {
         setPurchasedStickers(data.stickers || []);
         showToast(t.toastOrderSuccess, 'success');
       } else {
-        showToast(data.error || t.toastErrorGeneric, 'error');
+        const errMsg = lang === 'bm' && data.error_bm ? data.error_bm : (data.error || t.toastErrorGeneric);
+        showToast(errMsg, 'error');
       }
     } catch (err) {
       showToast(t.toastErrorGeneric, 'error');
