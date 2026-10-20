@@ -64,7 +64,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db, getSupabase } from './lib/db';
-import ChipPaymentStatus, { startChipCheckout } from './components/ChipPaymentStatus';
+import ChipPaymentStatus, { startChipCheckout, startChipStickerCheckout } from './components/ChipPaymentStatus';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
@@ -1430,33 +1430,20 @@ export default function App() {
       return;
     }
 
+    if (!shopAddress || shopAddress.trim().length < 5) {
+      showToast(lang === 'bm' ? 'Sila masukkan alamat penghantaran yang lengkap.' : 'Please enter a complete shipping address.', 'error');
+      return;
+    }
+
     setIsPurchasing(true);
     try {
-      const authHeaders = await db.getAuthHeaders();
-      const res = await fetch('/api/shop/checkout', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...authHeaders
-        },
-        body: JSON.stringify({
-          quantity: shopQuantity,
-          shippingAddress: shopAddress,
-          channel: 'website'
-        })
+      await startChipStickerCheckout({
+        quantity: shopQuantity,
+        shippingAddress: shopAddress.trim()
       });
-
-      const data = await res.json();
-      if (data.success) {
-        setPurchasedStickers(data.stickers || []);
-        showToast(t.toastOrderSuccess, 'success');
-      } else {
-        const errMsg = lang === 'bm' && data.error_bm ? data.error_bm : (data.error || t.toastErrorGeneric);
-        showToast(errMsg, 'error');
-      }
-    } catch (err) {
-      showToast(t.toastErrorGeneric, 'error');
-    } finally {
+    } catch (err: any) {
+      const errMsg = lang === 'bm' && err.error_bm ? err.error_bm : (err.message || t.toastErrorGeneric);
+      showToast(errMsg, 'error');
       setIsPurchasing(false);
     }
   };

@@ -242,7 +242,7 @@ async function verifyAdminServer(req: express.Request, res: express.Response, ne
 
 // Step 6: Gate Simulated Payments in Production
 registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
-registerChipPayments(api, verifyUserServer, {
+const chipPaymentHandlers = registerChipPayments(api, verifyUserServer, {
   getDatabase: getSupabaseServer,
   allowAttempt: checkPinRateLimit,
   privileged: () => {
@@ -1590,14 +1590,9 @@ api.post('/sticker/reactivate', verifyUserServer, async (req, res) => {
 api.post('/shop/checkout', verifyUserServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
-  // Step 6: Gate simulated payments in production
+  // Hand off to CHIP payment gateway when simulated payments are disabled
   if (!isSimulatedPaymentAllowed()) {
-    return res.status(503).json({
-      success: false,
-      code: 'SHOP_PAYMENT_GATEWAY_PENDING',
-      error: 'Direct website sticker checkout is temporarily unavailable pending online payment gateway setup. To order physical stickers, please contact JAGA support or an authorized partner.',
-      error_bm: 'Daftar keluar pelekat laman web tidak tersedia buat sementara waktu sementara menunggu persediaan gerbang pembayaran dalam talian. Untuk memesan pelekat fizikal, sila hubungi sokongan JAGA atau rakan kongsi sah.'
-    });
+    return chipPaymentHandlers.handleStickerCheckout(req, res);
   }
 
   const actingUser = (req as any).user;

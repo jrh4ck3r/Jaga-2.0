@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 export const MONTHLY_SEN = 399;
+export const STICKER_UNIT_SEN = 500;
 export const CHIP_BASE = 'https://gate.chip-in.asia/api/v1/';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class PaymentError extends Error {
@@ -75,11 +76,20 @@ export class ChipService {
       throw new PaymentError('PROVIDER_UNAVAILABLE', 'Payment provider could not be reached. Verification can be retried.');
     }
   }
-  create(input: { paymentId: string; email: string; returnUrl: string }): Promise<Purchase> {
+  create(input: {
+    paymentId: string;
+    email: string;
+    returnUrl: string;
+    products?: Array<{ name: string; price: number; quantity?: string | number }>;
+  }): Promise<Purchase> {
+    const products = input.products && input.products.length > 0
+      ? input.products
+      : [{ name: 'Jaga Personal — 30 days', price: MONTHLY_SEN, quantity: '1' }];
+
     return this.request('purchases/', {
       brand_id: this.config.brandId, reference: input.paymentId,
       client: { email: input.email },
-      purchase: { currency: 'MYR', products: [{ name: 'Jaga Personal — 30 days', price: MONTHLY_SEN, quantity: '1' }] },
+      purchase: { currency: 'MYR', products },
       success_redirect: input.returnUrl, failure_redirect: input.returnUrl, cancel_redirect: input.returnUrl
       // Registered webhook uses its own public key. Do not also send success_callback (company key).
       // is_test is read-only; CHIP derives it from the API key.

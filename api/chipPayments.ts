@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Router, RequestHandler, Request, Response } from 'express';
-import { ChipService, chipConfig, chipHealth, MONTHLY_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
+import { ChipService, chipConfig, chipHealth, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
 
 interface Dependencies {
   getDatabase: () => any;
@@ -9,13 +9,14 @@ interface Dependencies {
   allowAttempt: (key: string) => boolean;
   service?: (config: ReturnType<typeof chipConfig>) => ChipService;
 }
-const paymentColumns = 'id,environment,user_id,purpose,idempotency_key,chip_purchase_id,chip_checkout_url,currency,amount_cents,status,profile_id,chip_response,processed_at';
+const paymentColumns = 'id,environment,user_id,purpose,idempotency_key,chip_purchase_id,chip_checkout_url,currency,amount_cents,status,profile_id,order_id,chip_response,processed_at';
 function databaseResult(result: any) {
   if (result.error) throw new PaymentError('PAYMENT_DATABASE_UNAVAILABLE', 'Payment storage is unavailable. Please retry verification.');
   return result.data;
 }
 function publicPayment(row: any) {
-  return { id: row.id, status: row.status, fulfilled: row.status === 'paid' && !!row.processed_at && row.environment === 'live',
+  return { id: row.id, status: row.status, purpose: row.purpose, orderId: row.order_id || null, amountCents: Number(row.amount_cents),
+    fulfilled: row.status === 'paid' && !!row.processed_at && row.environment === 'live',
     test: row.environment === 'test', verificationPending: row.status === 'paid' && !row.processed_at,
     checkoutUrl: ['pending', 'failed'].includes(row.status) && safeCheckoutUrl(row.chip_checkout_url) ? row.chip_checkout_url : null };
 }
@@ -46,7 +47,23 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
   }
   async function reconcile(db: any, row: any, purchase: Purchase, provider: ChipService) {
     validatePurchase(purchase, { id: row.chip_purchase_id || undefined, reference: row.id, amount: Number(row.amount_cents) }, provider.config);
-    if (row.environment !== provider.config.mode || row.currency !== 'MYR' || Number(row.amount_cents) !== MONTHLY_SEN) {
+    if (row.environment !== provider.config.mode || row.currency !== 'MYR') {
+      throw new PaymentError('PAYMENT_MISMATCH', 'Payment verification failed.', 409);
+    }
+    if (row.purpose === 'sticker') {
+      if (Number(row.amount_cents) <= 0 || Number(row.amount_cents) % STICKER_UNIT_SEN !== 0) {
+        throw new PaymentError('PAYMENT_MISMATCH', 'Sticker payment amount is invalid.', 409);
+      }
+      const result = await db.rpc('jaga_chip_reconcile_order_payment', {
+        p_payment_id: row.id, p_environment: provider.config.mode, p_purchase_id: purchase.id,
+        p_status: purchase.status, p_amount_cents: purchase.purchase.total, p_currency: purchase.purchase.currency,
+        p_brand_id: purchase.brand_id, p_is_test: purchase.is_test
+      });
+      databaseResult(result);
+      if (result.data?.success !== true) throw new PaymentError('PAYMENT_FULFILMENT_PENDING', 'Payment verification is awaiting completion. Please refresh; do not pay again.');
+      return findPayment(db, row.id);
+    }
+    if (Number(row.amount_cents) !== MONTHLY_SEN) {
       throw new PaymentError('PAYMENT_MISMATCH', 'Payment verification failed.', 409);
     }
     // Entire state machine/entitlement update runs under a DB transaction and row locks.
@@ -144,6 +161,131 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
       res.json({ success: true, payment: publicPayment(row), checkoutUrl: publicPayment(row).checkoutUrl });
     } catch (error) { report(res, error); }
   });
+  async function handleStickerCheckout(req: Request, res: Response) {
+    try {
+      const actor = (req as any).user, auth = (req as any).authUser;
+      if (!actor || !auth) throw new PaymentError('UNAUTHORIZED', 'Authentication required.', 401);
+      if (!deps.allowAttempt(`chip-sticker:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
+
+      const { quantity, shippingAddress, channel = 'website' } = req.body || {};
+
+      const parsedQty = typeof quantity === 'number' ? quantity : parseInt(String(quantity), 10);
+      if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > 20) {
+        throw new PaymentError('INVALID_QUANTITY', 'Please select a valid quantity between 1 and 20 stickers.', 400);
+      }
+
+      if (req.body.amount !== undefined || req.body.price !== undefined || req.body.totalPrice !== undefined || req.body.unitPrice !== undefined) {
+        throw new PaymentError('INVALID_CHECKOUT', 'Custom price is not permitted.', 400);
+      }
+
+      if (typeof shippingAddress !== 'string' || shippingAddress.trim().length < 5 || shippingAddress.trim().length > 500) {
+        throw new PaymentError('SHIPPING_ADDRESS_REQUIRED', 'A valid delivery address is required before ordering physical stickers.', 400);
+      }
+
+      if (!actor.pdpa_consent_at) {
+        throw new PaymentError('PDPA_CONSENT_REQUIRED', 'Explicit PDPA consent is required before ordering physical stickers.', 400);
+      }
+
+      if (!auth.email) {
+        throw new PaymentError('EMAIL_REQUIRED', 'An authenticated email address is required.', 400);
+      }
+
+      const provider = service(), db = database();
+      await readiness(db);
+
+      const qty = parsedQty;
+      const unitPrice = 5.00;
+      const totalAmountCents = qty * STICKER_UNIT_SEN;
+      const totalPrice = totalAmountCents / 100;
+
+      const orderId = crypto.randomUUID();
+      const insertOrder = await db.from('orders').insert({
+        id: orderId,
+        user_id: actor.id,
+        quantity: qty,
+        unit_price: unitPrice,
+        total_price: totalPrice,
+        status: 'pending',
+        shipping_address: shippingAddress.trim(),
+        channel: ['website', 'Shopee', 'TikTok', 'direct'].includes(channel) ? channel : 'website'
+      }).select('*').single();
+
+      if (insertOrder.error || !insertOrder.data) {
+        throw new PaymentError('ORDER_CREATION_FAILED', 'Failed to create sticker order. Please try again.');
+      }
+      const order = insertOrder.data;
+
+      const paymentId = crypto.randomUUID();
+      const idempotencyKey = crypto.createHash('sha256').update(`sticker:${auth.id}:${orderId}`).digest('hex');
+
+      const insertPayment = await db.from('chip_payments').insert({
+        id: paymentId,
+        environment: provider.config.mode,
+        user_id: auth.id,
+        purpose: 'sticker',
+        order_id: orderId,
+        idempotency_key: idempotencyKey,
+        amount_cents: totalAmountCents,
+        currency: 'MYR',
+        status: 'pending',
+        chip_response: {
+          version: 1,
+          customer_id: actor.id,
+          order_id: orderId,
+          quantity: qty,
+          unit_price: unitPrice,
+          total_price: totalPrice,
+          creation: 'started'
+        }
+      }).select(paymentColumns).single();
+
+      if (insertPayment.error || !insertPayment.data) {
+        throw new PaymentError('PAYMENT_LEDGER_FAILED', 'Failed to record payment intent. Please try again.');
+      }
+      let row = insertPayment.data;
+
+      const baseUrl = (deps.env().APP_URL || 'https://www.jagamy.com').replace(/\/$/, '');
+      const returnUrl = `${baseUrl}/?payment=${paymentId}&order=${orderId}`;
+
+      try {
+        const purchase = await provider.create({
+          paymentId,
+          email: auth.email,
+          returnUrl,
+          products: [{
+            name: `Jaga Emergency QR Sticker (x${qty})`,
+            price: STICKER_UNIT_SEN,
+            quantity: String(qty)
+          }]
+        });
+
+        validatePurchase(purchase, { reference: paymentId, amount: totalAmountCents }, provider.config);
+        if (!safeCheckoutUrl(purchase.checkout_url)) {
+          throw new PaymentError('INVALID_CHECKOUT_URL', 'Provider returned an invalid checkout address.');
+        }
+
+        row = databaseResult(await db.from('chip_payments').update({
+          chip_purchase_id: purchase.id,
+          chip_checkout_url: purchase.checkout_url,
+          chip_status: purchase.status
+        }).eq('id', paymentId).select(paymentColumns).maybeSingle()) || await findPayment(db, paymentId);
+
+        res.json({
+          success: true,
+          orderId: order.id,
+          paymentId: row.id,
+          checkoutUrl: purchase.checkout_url,
+          payment: publicPayment(row)
+        });
+      } catch (error) {
+        if (error instanceof PaymentError) throw error;
+        throw new PaymentError('CHECKOUT_CREATION_UNCERTAIN', 'Checkout could not be confirmed. Do not pay again; retry status or contact support.');
+      }
+    } catch (error) {
+      report(res, error);
+    }
+  }
+  router.post('/payments/chip/sticker-checkout', authenticate, handleStickerCheckout);
   router.get('/payments/chip/:id', authenticate, async (req, res) => {
     try {
       if (!UUID.test(req.params.id)) throw new PaymentError('INVALID_PAYMENT', 'Invalid payment ID.', 400);
@@ -208,4 +350,5 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
       report(res, error);
     }
   });
+  return { handleStickerCheckout };
 }
