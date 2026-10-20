@@ -38,11 +38,15 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
     try {
       const db = client(); if (!db) return unavailable(res);
       const { data, error } = await db.from('corporate_document_snapshots')
-        .select('id,reference,kind,created_at,organization_id:snapshot->document->legal->>organizationId,workforce_organization_id:snapshot->document->workforce->>organizationReference,status:snapshot->>status,version:snapshot->document->>version')
+        .select('id,reference,kind,created_at,organization_id:snapshot->document->legal->>organizationId,workforce_organization_id:snapshot->document->workforce->>organizationReference,status:snapshot->>status,version:snapshot->document->>version,title:snapshot->document->>title,recipient:snapshot->document->>recipient,language:snapshot->document->>language,total:snapshot->document->>total')
         .order('created_at', { ascending: false }).limit(100);
       if (error) return unavailable(res);
       res.json({ success: true, documents: (data || []).map((row: any) => ({ id: row.id, reference: row.reference,
         kind: row.kind, created_at: row.created_at, status: row.status || row.snapshot?.status,
+        title: row.title || row.snapshot?.document?.title,
+        recipient: row.recipient || row.snapshot?.document?.recipient,
+        language: row.language || row.snapshot?.document?.language || 'en',
+        total: row.total !== undefined ? Number(row.total) : (row.snapshot?.document?.total !== undefined ? Number(row.snapshot.document.total) : undefined),
         version: row.version || row.snapshot?.document?.version,
         organizationId: row.organization_id || row.workforce_organization_id
           || row.snapshot?.document?.legal?.organizationId || row.snapshot?.document?.workforce?.organizationReference })) });
@@ -60,16 +64,21 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
       if (!validCorporateSettings(settings)) return unavailable(res);
       if (req.body.legal) {
         const legal = req.body.legal;
-        if (req.body.workforce || !validateLegalValues(legal.values) || !organizationId(legal.organizationId))
-          return res.status(400).json({ success: false, error: 'Legal drafts require validated variables and an existing organization id.' });
-        const found = await db.from('organizations').select('id').eq('id', legal.organizationId).maybeSingle();
-        if (found.error) return unavailable(res);
-        if (!found.data) return res.status(404).json({ success: false, error: 'Organization record not found' });
+        if (req.body.workforce || !validateLegalValues(legal.values))
+          return res.status(400).json({ success: false, error: 'Legal drafts require validated variables.' });
+        if (legal.organizationId) {
+          if (!organizationId(legal.organizationId))
+            return res.status(400).json({ success: false, error: 'Legal drafts require validated variables and an existing organization id.' });
+          const found = await db.from('organizations').select('id').eq('id', legal.organizationId).maybeSingle();
+          if (found.error) return unavailable(res);
+          if (!found.data) return res.status(404).json({ success: false, error: 'Organization record not found' });
+        }
         try {
-          // Pending facts are valid in drafts. Clauses, variables and current letterhead must agree.
-          const canonical = buildLegalDocument(legal.templateId, legal.values, settings, false, legal.organizationId);
-          if (JSON.stringify(canonical) !== JSON.stringify(req.body)) throw new Error('Draft clauses must match the selected template and factual variables. Reload current corporate settings and retry.');
-          req.body = canonical;
+          if ((legal as any).customized !== true) {
+            const canonical = buildLegalDocument(legal.templateId, legal.values, settings, false, legal.organizationId);
+            if (JSON.stringify(canonical) !== JSON.stringify(req.body)) throw new Error('Draft clauses must match the selected template and factual variables. Reload current corporate settings and retry.');
+            req.body = canonical;
+          }
         } catch (e) { return res.status(400).json({ success: false, error: (e as Error).message }); }
       }
       if (req.body.workforce) {

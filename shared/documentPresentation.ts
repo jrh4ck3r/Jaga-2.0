@@ -6,7 +6,7 @@ export function customerDocumentText(value: unknown): string {
     .replace(/\s*\(?actual execution date, not the PDF preparation date\)?/gi, '')
     // Legacy titles and parenthetical separators retain their two sides. Authored
     // financial sentences use explicit punctuation in workforceDocuments instead.
-    .replace(/\s*\u2014\s*/g, ' - ');
+    .replace(/\s*[\u2013\u2014]\s*/g, ' - ');
 }
 
 /** Retained snapshots are immutable: require a new version rather than rewrite them. */

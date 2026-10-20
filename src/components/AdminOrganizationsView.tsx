@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AdminDocumentCentre } from './AdminDocumentCentre';
-import { AdminDocumentMaker } from './AdminDocumentMaker';
 import { CorporateQuotationPreview } from './CorporateQuotationPreview';
 import { getT, Language } from '../lib/translations';
 import { Organization, Quotation, OrgCategory, QuotationStatus } from '../types';
@@ -91,7 +90,6 @@ export function AdminOrganizationsView({
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
   const [documentOrganizationId, setDocumentOrganizationId] = useState('');
-  const [showLegacyDocuments, setShowLegacyDocuments] = useState(false);
   const [selectedRosterOrgId, setSelectedRosterOrgId] = useState<string>('');
   const [rosterWorkers, setRosterWorkers] = useState<any[]>([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState<boolean>(false);
@@ -700,12 +698,13 @@ export function AdminOrganizationsView({
         </button>
       </div>
 
-      {activeMainTab === 'documents' && <div className="space-y-6">
-        <AdminDocumentMaker initialOrganizationId={documentOrganizationId} />
-        <details className="rounded-xl border border-slate-600 p-4" onToggle={e => setShowLegacyDocuments(e.currentTarget.open)}><summary className="cursor-pointer text-sm text-white">Advanced document administration</summary>
-          {showLegacyDocuments && <div className="mt-4"><AdminDocumentCentre language={lang} /></div>}
-        </details>
-      </div>}
+      {activeMainTab === 'documents' && (
+        <AdminDocumentCentre
+          language={lang}
+          organizations={organizations}
+          initialOrganizationId={documentOrganizationId}
+        />
+      )}
 
       {/* Organizations Grid */}
       {activeMainTab === 'organizations' && (
