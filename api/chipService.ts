@@ -15,6 +15,39 @@ export interface Purchase {
   checkout_url?: string; purchase: { total: number; currency: string };
 }
 type Environment = Record<string, string | undefined>;
+export function parseAndNormalizeRsaPublicKey(input?: string): { key: crypto.KeyObject; pem: string } {
+  if (!input || typeof input !== 'string') throw new Error('Key must be a non-empty string');
+  let cleaned = input.trim();
+  cleaned = cleaned.replace(/^["']+|["']+$/g, '');
+  cleaned = cleaned.replace(/\\\\r\\\\n/g, '\n').replace(/\\\\n/g, '\n').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
+
+  let keyObj: crypto.KeyObject;
+  try {
+    keyObj = crypto.createPublicKey(cleaned);
+  } catch {
+    const base64Body = cleaned
+      .replace(/-----BEGIN[^-]+-----/g, '')
+      .replace(/-----END[^-]+-----/g, '')
+      .replace(/\s+/g, '');
+
+    const chunks = base64Body.match(/.{1,64}/g) || [];
+    const reconstructedPem = `-----BEGIN PUBLIC KEY-----\n${chunks.join('\n')}\n-----END PUBLIC KEY-----\n`;
+    try {
+      keyObj = crypto.createPublicKey(reconstructedPem);
+    } catch {
+      const der = Buffer.from(base64Body, 'base64');
+      keyObj = crypto.createPublicKey({ key: der, format: 'der', type: 'spki' });
+    }
+  }
+
+  if (keyObj.asymmetricKeyType !== 'rsa' || (keyObj.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
+    throw new Error('Key must be RSA with at least 2048-bit modulus');
+  }
+
+  const exportPem = keyObj.export({ type: 'spki', format: 'pem' }).toString();
+  return { key: keyObj, pem: exportPem };
+}
+
 export function chipHealth(env: Environment) {
   const errors: string[] = [];
   if (!['test', 'live'].includes(env.CHIP_MODE || '')) errors.push('CHIP_MODE');
@@ -23,18 +56,16 @@ export function chipHealth(env: Environment) {
   if (!UUID.test(env.CHIP_BRAND_ID || '')) errors.push('CHIP_BRAND_ID');
   if (env.CHIP_WEBHOOK_VERIFY_SIGNATURE !== 'true') errors.push('CHIP_WEBHOOK_VERIFY_SIGNATURE');
   try {
-    const rawKey = (env.CHIP_WEBHOOK_PUBLIC_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
-    const key = crypto.createPublicKey(rawKey);
-    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) throw new Error();
+    parseAndNormalizeRsaPublicKey(env.CHIP_WEBHOOK_PUBLIC_KEY);
   } catch { errors.push('CHIP_WEBHOOK_PUBLIC_KEY'); }
   return { ready: errors.length === 0, errors };
 }
 export function chipConfig(env: Environment): ChipConfig {
   if (!chipHealth(env).ready) throw new PaymentError('PAYMENT_NOT_CONFIGURED', 'CHIP payments are not configured yet. Please try again later.');
-  const normalizedKey = env.CHIP_WEBHOOK_PUBLIC_KEY!.trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
+  const { pem } = parseAndNormalizeRsaPublicKey(env.CHIP_WEBHOOK_PUBLIC_KEY);
   return { mode: env.CHIP_MODE as 'test' | 'live', baseUrl: CHIP_BASE,
     apiKey: env.CHIP_API_KEY!.trim(), brandId: env.CHIP_BRAND_ID!,
-    publicKey: normalizedKey };
+    publicKey: pem };
 }
 export function verifySignature(raw: Buffer, signature: string, publicKey: string): boolean {
   if (!signature || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature)) return false;

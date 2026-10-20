@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Router, RequestHandler, Request, Response } from 'express';
-import { ChipService, chipConfig, chipHealth, CHIP_BASE, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
+import { ChipService, chipConfig, chipHealth, parseAndNormalizeRsaPublicKey, CHIP_BASE, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
 
 interface Dependencies {
   getDatabase: () => any;
@@ -90,9 +90,7 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
         CHIP_WEBHOOK_PUBLIC_KEY: (() => {
           if (!env.CHIP_WEBHOOK_PUBLIC_KEY) return 'MISSING';
           try {
-            const raw = env.CHIP_WEBHOOK_PUBLIC_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
-            const k = crypto.createPublicKey(raw);
-            if (k.asymmetricKeyType !== 'rsa' || (k.asymmetricKeyDetails?.modulusLength || 0) < 2048) return 'INVALID_KEY_PARAMS';
+            parseAndNormalizeRsaPublicKey(env.CHIP_WEBHOOK_PUBLIC_KEY);
             return 'OK';
           } catch (e: any) {
             return `PARSE_ERROR: ${e?.message || 'failed'}`;
