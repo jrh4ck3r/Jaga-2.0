@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Router, RequestHandler, Request, Response } from 'express';
-import { ChipService, chipConfig, chipHealth, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
+import { ChipService, chipConfig, chipHealth, CHIP_BASE, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
 
 interface Dependencies {
   getDatabase: () => any;
@@ -79,9 +79,39 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
   }
   router.get('/payments/chip/health', authenticate, async (_req, res) => {
     try {
-      if (!chipHealth(deps.env()).ready) throw new PaymentError('PAYMENT_NOT_CONFIGURED', 'CHIP payments are not configured yet.');
+      const env = deps.env();
+      const health = chipHealth(env);
+      const configuredVars = {
+        CHIP_MODE: !['test', 'live'].includes(env.CHIP_MODE || '') ? 'INVALID_OR_MISSING' : 'OK',
+        CHIP_API_BASE_URL: ((env.CHIP_API_BASE_URL || CHIP_BASE).replace(/\/?$/, '/') !== CHIP_BASE) ? 'INVALID_OR_MISSING' : 'OK',
+        CHIP_API_KEY: !env.CHIP_API_KEY?.trim() ? 'MISSING' : 'PRESENT',
+        CHIP_BRAND_ID: !UUID.test(env.CHIP_BRAND_ID || '') ? 'INVALID_OR_MISSING' : 'OK',
+        CHIP_WEBHOOK_VERIFY_SIGNATURE: env.CHIP_WEBHOOK_VERIFY_SIGNATURE !== 'true' ? 'INVALID_OR_NOT_TRUE' : 'OK',
+        CHIP_WEBHOOK_PUBLIC_KEY: (() => {
+          if (!env.CHIP_WEBHOOK_PUBLIC_KEY) return 'MISSING';
+          try {
+            const raw = env.CHIP_WEBHOOK_PUBLIC_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
+            const k = crypto.createPublicKey(raw);
+            if (k.asymmetricKeyType !== 'rsa' || (k.asymmetricKeyDetails?.modulusLength || 0) < 2048) return 'INVALID_KEY_PARAMS';
+            return 'OK';
+          } catch (e: any) {
+            return `PARSE_ERROR: ${e?.message || 'failed'}`;
+          }
+        })(),
+        SUPABASE_SECRET_KEY: deps.privileged() ? 'PRIVILEGED_OK' : 'NOT_PRIVILEGED'
+      };
+
+      if (!health.ready) {
+        return res.status(503).json({
+          success: false,
+          code: 'PAYMENT_NOT_CONFIGURED',
+          error: `CHIP payments are not configured yet. Missing or invalid: ${health.errors.join(', ')}`,
+          errors: health.errors,
+          details: configuredVars
+        });
+      }
       await readiness(database());
-      res.json({ success: true, ready: true, test: deps.env().CHIP_MODE === 'test' });
+      res.json({ success: true, ready: true, test: env.CHIP_MODE === 'test', details: configuredVars });
     } catch (error) { report(res, error); }
   });
   router.post('/payments/chip/checkout', authenticate, async (req, res) => {

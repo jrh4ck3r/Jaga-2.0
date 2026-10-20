@@ -23,16 +23,18 @@ export function chipHealth(env: Environment) {
   if (!UUID.test(env.CHIP_BRAND_ID || '')) errors.push('CHIP_BRAND_ID');
   if (env.CHIP_WEBHOOK_VERIFY_SIGNATURE !== 'true') errors.push('CHIP_WEBHOOK_VERIFY_SIGNATURE');
   try {
-    const key = crypto.createPublicKey((env.CHIP_WEBHOOK_PUBLIC_KEY || '').replace(/\\n/g, '\n'));
+    const rawKey = (env.CHIP_WEBHOOK_PUBLIC_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
+    const key = crypto.createPublicKey(rawKey);
     if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) throw new Error();
   } catch { errors.push('CHIP_WEBHOOK_PUBLIC_KEY'); }
   return { ready: errors.length === 0, errors };
 }
 export function chipConfig(env: Environment): ChipConfig {
   if (!chipHealth(env).ready) throw new PaymentError('PAYMENT_NOT_CONFIGURED', 'CHIP payments are not configured yet. Please try again later.');
+  const normalizedKey = env.CHIP_WEBHOOK_PUBLIC_KEY!.trim().replace(/^["']|["']$/g, '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
   return { mode: env.CHIP_MODE as 'test' | 'live', baseUrl: CHIP_BASE,
     apiKey: env.CHIP_API_KEY!.trim(), brandId: env.CHIP_BRAND_ID!,
-    publicKey: env.CHIP_WEBHOOK_PUBLIC_KEY!.replace(/\\n/g, '\n') };
+    publicKey: normalizedKey };
 }
 export function verifySignature(raw: Buffer, signature: string, publicKey: string): boolean {
   if (!signature || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature)) return false;
