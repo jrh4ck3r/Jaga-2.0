@@ -4,11 +4,13 @@ import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security.js';
 import { registerCorporateDocumentRoutes } from './corporateDocuments.js';
+import { registerChipPayments } from './chipPayments.js';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
+app.use('/api/payments/chip/webhook', express.raw({ type: 'application/json', limit: '256kb' }));
 app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents'], express.json({ limit: '600kb' }));
 app.use(['/api/admin/legal', '/admin/legal'], express.json({ limit: '200kb' }));
 app.use(express.json());
@@ -240,6 +242,16 @@ async function verifyAdminServer(req: express.Request, res: express.Response, ne
 
 // Step 6: Gate Simulated Payments in Production
 registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
+registerChipPayments(api, verifyUserServer, {
+  getDatabase: getSupabaseServer,
+  allowAttempt: checkPinRateLimit,
+  privileged: () => {
+    if (/^sb_secret_/.test(rawSecretKey)) return true;
+    try { return JSON.parse(Buffer.from(rawSecretKey.split('.')[1], 'base64url').toString()).role === 'service_role'; }
+    catch { return false; }
+  },
+  env: () => process.env
+});
 
 function isSimulatedPaymentAllowed(): boolean {
   return simulatedPaymentsAllowed(process.env);

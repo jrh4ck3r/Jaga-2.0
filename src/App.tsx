@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db, getSupabase } from './lib/db';
+import ChipPaymentStatus, { startChipCheckout } from './components/ChipPaymentStatus';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
 import { PrivacyNotice } from './components/PrivacyNotice';
@@ -146,6 +147,7 @@ const getInitialPage = ():
 };
 
 export default function App() {
+  const [chipPaymentId, setChipPaymentId] = useState(() => new URLSearchParams(window.location.search).get('payment'));
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('jaga_lang');
     return (saved === 'en' || saved === 'bm') ? saved : 'bm';
@@ -204,8 +206,6 @@ export default function App() {
   const [isActivating, setIsActivating] = useState<boolean>(false);
   const [activationStep, setActivationStep] = useState<'pin' | 'pdpa' | 'profile' | 'payment' | 'complete'>('pin');
   const [isUnactivatedScan, setIsUnactivatedScan] = useState<boolean>(false);
-  const [activationPaymentMethod, setActivationPaymentMethod] = useState<'fpx' | 'card' | 'ewallet'>('fpx');
-  const [activationFpxBank, setActivationFpxBank] = useState<string>('maybank');
   const [isActivatingWithPayment, setIsActivatingWithPayment] = useState<boolean>(false);
 
   // PIECE 2 State (Shop)
@@ -870,24 +870,9 @@ export default function App() {
     if (!user) return;
     setIsReactivatingSub(true);
     try {
-      const authHeaders = await db.getAuthHeaders();
-      const res = await fetch(`/api/subscription/${user.id}/reactivate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders
-        }
-      });
-      const data = await res.json();
-      if (data.success && data.subscription) {
-        setSubscription(data.subscription);
-        setAdminSubscriptions(prev => prev.map(s => s.user_id === user.id ? { ...s, status: 'active' } : s));
-        showToast(lang === 'bm' ? 'Langganan perlindungan diaktifkan semula!' : 'Protection subscription reactivated successfully!', 'success');
-      } else {
-        showToast((lang === 'bm' ? data.error_bm : data.error) || t.toastErrorGeneric, 'error');
-      }
+      await startChipCheckout({ purpose: 'renewal', profileId: profile?.id });
     } catch (err) {
-      showToast(t.toastErrorGeneric, 'error');
+      showToast((err as Error).message || t.toastErrorGeneric, 'error');
     } finally {
       setIsReactivatingSub(false);
     }
@@ -1411,56 +1396,16 @@ export default function App() {
     }
   };
 
-  const handleProcessActivationPayment = async (simulateFailure: boolean = false) => {
-    if (!user) {
-      showToast(lang === 'bm' ? 'Sila log masuk terlebih dahulu.' : 'Please log in first.', 'error');
-      return;
-    }
-    const cleanPin = pinInput.trim().toUpperCase();
-    if (!cleanPin) {
-      showToast(t.toastFillRequired, 'error');
-      setActivationStep('pin');
-      return;
-    }
-
+  const handleProcessActivationPayment = async () => {
+    if (!user) return;
     setIsActivatingWithPayment(true);
     try {
-      const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || (userProfiles && userProfiles[0]?.id);
-      const authHeaders = await db.getAuthHeaders();
-      const res = await fetch('/api/activate-with-payment', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...authHeaders
-        },
-        body: JSON.stringify({
-          pin: cleanPin,
-          userId: user.id,
-          profileId: targetProfId,
-          paymentMethod: activationPaymentMethod,
-          simulateFailure
-        })
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        localStorage.removeItem('pending_activation_pin');
-        showToast(lang === 'bm' ? 'Pembayaran RM 3.99 berjaya! Perlindungan anda kini AKTIF 24/7.' : 'Payment of RM 3.99 successful! Your protection is now ACTIVE 24/7.', 'success');
-        await loadUserData(user.id, targetProfId);
-        setActivationStep('complete');
-      } else if (data.code === 'PDPA_CONSENT_REQUIRED') {
-        showToast(data.error || (lang === 'bm' ? 'Persetujuan PDPA diperlukan sebelum mengaktifkan pelekat.' : 'PDPA consent is required before activating stickers.'), 'error');
-        setActivationStep('pdpa');
-      } else {
-        // Payment failed or abandoned
-        showToast(data.error || (lang === 'bm' ? 'Pembayaran gagal atau dibatalkan.' : 'Payment failed or cancelled.'), 'error');
-        await loadUserData(user.id);
-        setPage('dashboard');
-      }
-    } catch (err: any) {
-      showToast(err.message || t.toastErrorGeneric, 'error');
-      setPage('dashboard');
+      const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || userProfiles[0]?.id;
+      await startChipCheckout({ purpose: 'activation', profileId: targetProfId, pin: pinInput.trim() });
+    } catch (err) {
+      const error = err as Error & { code?: string };
+      showToast(error.message || t.toastErrorGeneric, 'error');
+      if (error.code === 'PDPA_CONSENT_REQUIRED') setActivationStep('pdpa');
     } finally {
       setIsActivatingWithPayment(false);
     }
@@ -2224,6 +2169,14 @@ export default function App() {
 
         {/* Main Content Body */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {chipPaymentId && <ChipPaymentStatus paymentId={chipPaymentId} userId={user?.id} lang={lang} onComplete={() => {
+            localStorage.removeItem('pending_activation_pin');
+            window.history.replaceState({}, '', '/');
+            setChipPaymentId(null);
+            if (user) void loadUserData(user.id);
+            setPage('dashboard');
+          }} />}
+
 
           {/* PAGE 1: HERO & LANDING */}
           {page === 'home' && (
@@ -4038,61 +3991,16 @@ export default function App() {
                     </ul>
                   </div>
 
-                  {/* Payment Gateway Method Selector */}
-                  <div className="space-y-3">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
-                      {lang === 'bm' ? 'Pilih Kaedah Pembayaran' : 'Select Payment Method'}
-                    </label>
-
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {[
-                        { id: 'fpx', label: 'FPX Banking', icon: CreditCard },
-                        { id: 'card', label: 'Kad Debit/Kredit', icon: CreditCard },
-                        { id: 'ewallet', label: 'Touch n Go / Grab', icon: ShoppingBag }
-                      ].map(m => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setActivationPaymentMethod(m.id as any)}
-                          className={`p-3 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 ${
-                            activationPaymentMethod === m.id
-                              ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-lg'
-                              : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10'
-                          }`}
-                        >
-                          <span className="text-xs font-bold">{m.label}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* FPX Bank Selector */}
-                    {activationPaymentMethod === 'fpx' && (
-                      <div className="pt-2">
-                        <label className="text-[11px] font-mono text-white/60 block mb-1.5">
-                          {lang === 'bm' ? 'Pilih Bank' : 'Choose Bank'}
-                        </label>
-                        <select
-                          value={activationFpxBank}
-                          onChange={(e) => setActivationFpxBank(e.target.value)}
-                          className="w-full bg-slate-900 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400"
-                        >
-                          <option value="maybank">Maybank2u</option>
-                          <option value="cimb">CIMB Clicks</option>
-                          <option value="public">Public Bank</option>
-                          <option value="rhb">RHB Now</option>
-                          <option value="hongleong">Hong Leong Connect</option>
-                          <option value="ambank">AmOnline</option>
-                        </select>
-                      </div>
-                    )}
-                  </div>
+                  <p className="text-sm text-white/70">
+                    {lang === 'bm' ? 'Pilih kaedah pembayaran di halaman selamat CHIP. Pembaharuan bulanan dibuat secara manual; tiada caj kad automatik.' : 'Choose your payment method on CHIP’s secure checkout. Monthly renewal is manual; there are no automatic card charges.'}
+                  </p>
 
                   {/* Actions */}
                   <div className="space-y-3 pt-4 border-t border-white/10">
                     <button
                       type="button"
                       disabled={isActivatingWithPayment}
-                      onClick={() => handleProcessActivationPayment(false)}
+                      onClick={handleProcessActivationPayment}
                       className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 hover:scale-[1.02]"
                     >
                       {isActivatingWithPayment ? (
@@ -4122,17 +4030,7 @@ export default function App() {
                         {t.saveDraftAndExitBtn}
                       </button>
 
-                      {/* Simulation button for testing failure requirements (dev/test only) */}
-                      {import.meta.env.DEV && import.meta.env.VITE_SHOW_PAYMENT_TEST_CONTROLS === 'true' && (
-                        <button
-                          type="button"
-                          onClick={() => handleProcessActivationPayment(true)}
-                          className="px-3 py-2.5 rounded-xl border border-red-500/30 text-[11px] font-mono font-bold text-red-400 hover:bg-red-500/10 transition"
-                          title="Simulate failed transaction to verify failure state"
-                        >
-                          {t.testSimulateFailBtn}
-                        </button>
-                      )}
+
                     </div>
                   </div>
                 </div>
