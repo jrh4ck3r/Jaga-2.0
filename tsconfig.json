@@ -1,5 +1,5 @@
 {
-  "exclude": ["node_modules", "dist", "build", "coverage", "tmp", "output", "documents"],
+  "exclude": ["node_modules", "dist", "build", "coverage", "tmp", "output", "documents", "jaga-mobile"],
   "compilerOptions": {
     "target": "ES2022",
     "experimentalDecorators": true,

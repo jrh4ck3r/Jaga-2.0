@@ -257,6 +257,14 @@ function isSimulatedPaymentAllowed(): boolean {
   return simulatedPaymentsAllowed(process.env);
 }
 
+// System Health Check
+api.get('/health', (_req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+app.get('/health', (_req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // Shared Phone Normalization Helper to E.164 (+60...)
 export function normalizePhoneE164(rawPhone: string | null | undefined): string | null {
   if (!rawPhone || typeof rawPhone !== 'string') return null;
