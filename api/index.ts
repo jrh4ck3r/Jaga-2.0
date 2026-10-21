@@ -10,7 +10,19 @@ import { registerChipPayments } from './chipPayments.js';
 dotenv.config();
 
 const app = express();
+
+// Security Headers Middleware
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  next();
+});
+
 app.use('/api/payments/chip/webhook', express.raw({ type: 'application/json', limit: '256kb' }));
+
 app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents'], express.json({ limit: '600kb' }));
 app.use(['/api/admin/legal', '/admin/legal'], express.json({ limit: '200kb' }));
 app.use(express.json());

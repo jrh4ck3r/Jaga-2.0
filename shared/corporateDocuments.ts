@@ -75,6 +75,8 @@ export function validCorporateSettings(value: unknown): value is CorporateSettin
   if (s.logoDataUrl && !s.logoDataUrl.startsWith('data:image/png;base64,iVBORw0KGgo') && !s.logoDataUrl.startsWith('data:image/jpeg;base64,/9j/')) return false;
   if (!Object.keys(blankCorporateSettings).filter(k => !['logoDataUrl', 'contactDetailsApproved'].includes(k)).every(k => text(s[k as keyof CorporateSettings], k === 'address' ? 800 : 200))) return false;
   if (s.businessType !== 'sole_proprietorship' || typeof s.contactDetailsApproved !== 'boolean') return false;
+  // Reject customer registration numbers (including SPS 202503028247 / 003692557-X) in JAGA issuer settings
+  if (s.ssmNumber && /202503028247|003692557/i.test(s.ssmNumber)) return false;
   if (/\bdirector\b|\bpengarah\b/i.test(s.signatoryDesignation)) return false;
   for (const key of ['commencementDate', 'registrationDate', 'registrationExpiry'] as const) {
     const date = s[key];

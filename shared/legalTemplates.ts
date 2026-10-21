@@ -63,6 +63,9 @@ export function buildLegalDocument(id: string, input: LegalValues, settings: Cor
   if (!validateLegalValues(input)) throw new Error('Invalid document variables');
   if (values.recurring_worker_rate && !/^(0|[1-9]\d{0,5})(\.\d{1,2})?$/.test(values.recurring_worker_rate)) throw new Error('Invalid recurring worker rate');
   const missing = missingLegalFields(template, values); if (strict && missing.length) throw new Error('Missing fields: ' + missing.join(', '));
+  if (values.organization_ssm && values.jaga_ssm && values.organization_ssm.trim().toUpperCase() === values.jaga_ssm.trim().toUpperCase()) {
+    throw new Error('Corporate identity violation: Customer organization registration cannot be identical to JAGA service provider registration.');
+  }
   if (values.agreement_reference?.length > 100) throw new Error('Document reference exceeds 100 characters');
   for (const key of ['agreement_date', 'agreement_start_date', 'agreement_end_date']) {
     if (values[key] && (!/^\d{4}-\d{2}-\d{2}$/.test(values[key]) || !Number.isFinite(Date.parse(values[key])) || new Date(values[key]).toISOString().slice(0, 10) !== values[key])) throw new Error('Invalid date: ' + key);

@@ -34,8 +34,9 @@ export function buildServiceOverviewDocument(
       heading: 'Executive Summary and Mission',
       paragraphs: [
         `Jaga Workforce is an enterprise emergency identity and workforce safety platform developed by ${settings.businessName} (SSM ${settings.ssmNumber || '202603261151 (JM1050899-T)'}). Designed specifically for Malaysian worksites, industrial environments, and distributed operational teams, Jaga bridges the critical minutes between a workplace incident and professional emergency care by providing immediate, secure access to worker emergency information via scannable QR technology.`,
-        `This overview outlines the operational architecture, emergency response workflows, data governance frameworks, and deployment methodology established for ${org} across ${site}.`
+        `This overview outlines the operational architecture, emergency response workflows, data governance frameworks, and deployment methodology established for ${org}${input.organizationSsm ? ` (SSM: ${input.organizationSsm})` : ''} across ${site}.`
       ]
+
     },
     {
       heading: 'Core Platform Architecture',
@@ -84,8 +85,9 @@ export function buildServiceOverviewDocument(
       heading: 'Ringkasan Eksekutif dan Misi',
       paragraphs: [
         `Jaga Workforce ialah platform keselamatan identiti kecemasan tenaga kerja yang dibangunkan oleh ${settings.businessName} (SSM ${settings.ssmNumber || '202603261151 (JM1050899-T)'}). Direka khusus untuk tapak kerja, persekitaran industri, dan pasukan operasi di Malaysia, Jaga menghubungkan minit-minit kritikal antara insiden di tempat kerja dan rawatan perubatan profesional melalui akses pantas dan selamat kepada maklumat kecemasan pekerja menggunakan teknologi kod QR.`,
-        `Gambaran keseluruhan ini menerangkan seni bina operasi, aliran tindak balas kecemasan, tadbir urus data, dan kaedah pelaksanaan yang disediakan untuk ${org} di ${site}.`
+        `Gambaran keseluruhan ini menerangkan seni bina operasi, aliran tindak balas kecemasan, tadbir urus data, dan kaedah pelaksanaan yang disediakan untuk ${org}${input.organizationSsm ? ` (SSM: ${input.organizationSsm})` : ''} di ${site}.`
       ]
+
     },
     {
       heading: 'Seni Bina Teras Platform',

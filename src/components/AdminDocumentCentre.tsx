@@ -239,7 +239,9 @@ export function AdminDocumentCentre({
   const [docDate, setDocDate] = useState(new Date().toISOString().slice(0, 10));
   const [docLanguage, setDocLanguage] = useState<'en' | 'bm'>('en');
   const [recipientText, setRecipientText] = useState('');
+  const [customerOrgSsm, setCustomerOrgSsm] = useState('');
   const [orgVerified, setOrgVerified] = useState(false);
+
 
   // Commercial / Financial fields
   const [workerRate, setWorkerRate] = useState('3.99');
@@ -323,8 +325,11 @@ export function AdminDocumentCentre({
     setSelectedOrgId(orgId);
     const org = organizations.find(o => o.id === orgId);
     if (org) {
+      const orgSsm = (org as any).ssm_number || (org as any).registration_number || (org.name?.trim().toUpperCase() === 'SPS' ? '202503028247 (003692557-X)' : '');
+      setCustomerOrgSsm(orgSsm);
       const formattedRecipient = [
         org.name,
+        orgSsm && `SSM / Registration: ${orgSsm}`,
         org.contact_person && `Attn: ${org.contact_person}`,
         org.contact_email && `Email: ${org.contact_email}`,
         org.contact_phone && `Tel: ${org.contact_phone}`
@@ -335,9 +340,11 @@ export function AdminDocumentCentre({
       if (org.sticker_unit_price) setStickerUnitPrice(Number(org.sticker_unit_price).toFixed(2));
       setOrgVerified(true);
     } else {
+      setCustomerOrgSsm('');
       setOrgVerified(false);
     }
   };
+
 
   useEffect(() => {
     if (initialOrganizationId) {
@@ -464,7 +471,7 @@ export function AdminDocumentCentre({
         date: docDate,
         recipient: recipientText || orgName,
         organizationName: orgName,
-        organizationSsm: org ? undefined : undefined,
+        organizationSsm: customerOrgSsm.trim() || undefined,
         language: docLanguage,
         recurringWorkerRate: workerRate,
         stickerUnitPrice,
@@ -481,7 +488,7 @@ export function AdminDocumentCentre({
         agreement_reference: docReference,
         agreement_date: docDate,
         organization_name: orgName,
-        organization_ssm: '',
+        organization_ssm: customerOrgSsm.trim(),
         organization_address: recipientText,
         organization_representative: clientSignatory,
         organization_representative_title: 'Authorized Representative',
@@ -1075,6 +1082,29 @@ export function AdminDocumentCentre({
                     placeholder="Enter customer company name, registration number, address, and attention..."
                   />
                 </div>
+
+                <div>
+                  <label className={labelClasses}>Customer Organization SSM / Registration Number</label>
+                  <input
+                    type="text"
+                    className={inputClasses}
+                    value={customerOrgSsm}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (val.trim() && val.trim() === settings.ssmNumber.trim()) {
+                        setErrorMsg('Corporate identity violation: Customer registration cannot be set to JAGA Technologies SSM registration.');
+                      } else {
+                        setErrorMsg('');
+                      }
+                      setCustomerOrgSsm(val);
+                    }}
+                    placeholder="e.g. 202503028247 (003692557-X) for SPS, or customer SSM..."
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Issuer SSM is strictly JAGA TECHNOLOGIES ({settings.ssmNumber}). Customer SSM applies strictly to the client/recipient.
+                  </p>
+                </div>
+
 
                 <label className="flex items-center gap-3 text-xs text-slate-300 cursor-pointer">
                   <input
@@ -1692,14 +1722,26 @@ export function AdminDocumentCentre({
                   />
                 </div>
                 <div>
-                  <label className={labelClasses}>SSM Registration Number</label>
+                  <label className={labelClasses}>JAGA SSM Registration Number (Issuer)</label>
                   <input
                     type="text"
                     className={inputClasses}
                     value={settings.ssmNumber}
-                    onChange={e => setSettings({ ...settings, ssmNumber: e.target.value })}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (/202503028247|003692557/i.test(val)) {
+                        setErrorMsg('Client registration numbers (such as SPS SSM 202503028247) must never be used as JAGA issuer settings.');
+                      } else {
+                        setErrorMsg('');
+                      }
+                      setSettings({ ...settings, ssmNumber: val });
+                    }}
                   />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Official registered SSM for JAGA TECHNOLOGIES: 202603261151 (JM1050899-T).
+                  </p>
                 </div>
+
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">

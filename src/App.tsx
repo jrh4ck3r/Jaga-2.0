@@ -67,17 +67,18 @@ import { db, getSupabase } from './lib/db';
 import ChipPaymentStatus, { startChipCheckout, startChipStickerCheckout } from './components/ChipPaymentStatus';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
-import { PrivacyNotice } from './components/PrivacyNotice';
-import { TermsOfService } from './components/TermsOfService';
-import CodeSlots from './components/CodeSlots';
+const PrivacyNotice = React.lazy(() => import('./components/PrivacyNotice').then(m => ({ default: m.PrivacyNotice })));
+const TermsOfService = React.lazy(() => import('./components/TermsOfService').then(m => ({ default: m.TermsOfService })));
+const CodeSlots = React.lazy(() => import('./components/CodeSlots'));
 const Hyperspeed = React.lazy(() => import('./components/Hyperspeed'));
-import { FieldCollectPage } from './components/FieldCollectPage';
+const FieldCollectPage = React.lazy(() => import('./components/FieldCollectPage').then(m => ({ default: m.FieldCollectPage })));
 const AdminOrganizationsView = React.lazy(() => import('./components/AdminOrganizationsView').then(m => ({ default: m.AdminOrganizationsView })));
 const AdminReviewQueueView = React.lazy(() => import('./components/AdminReviewQueueView').then(m => ({ default: m.AdminReviewQueueView })));
 const AdminStickerLookupView = React.lazy(() => import('./components/AdminStickerLookupView').then(m => ({ default: m.AdminStickerLookupView })));
 const AdminB2CPrintQueueView = React.lazy(() => import('./components/AdminB2CPrintQueueView').then(m => ({ default: m.AdminB2CPrintQueueView })));
-import { FaqSection } from './components/FaqSection';
+const FaqSection = React.lazy(() => import('./components/FaqSection').then(m => ({ default: m.FaqSection })));
 import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
+
 
 const TikTokIcon = ({ size = 13, className = '' }: { size?: number; className?: string }) => (
   <svg
@@ -354,14 +355,8 @@ export default function App() {
         profileId = urlParams.get('p') || '';
       }
 
-      const currentUser = await db.getSessionUser();
-      if (currentUser) {
-        setUser(currentUser);
-        await loadUserData(currentUser.id);
-      }
-
       if (profileId) {
-        // Public Emergency Response Page
+        // Public Emergency Response Page: Immediately prioritize emergency card rendering!
         setViewingProfileId(profileId);
         setPage('emergency');
         if (window.location.search && window.location.search.includes('pin=')) {
@@ -370,8 +365,18 @@ export default function App() {
           const cleanSearch = cleanParams.toString() ? `?${cleanParams.toString()}` : '';
           window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch}`);
         }
+        setIsLoading(false);
         await loadPublicProfile(profileId);
-      } else if (window.location.pathname.startsWith('/field-collect')) {
+        return;
+      }
+
+      const currentUser = await db.getSessionUser();
+      if (currentUser) {
+        setUser(currentUser);
+        await loadUserData(currentUser.id);
+      }
+
+      if (window.location.pathname.startsWith('/field-collect')) {
         const parts = window.location.pathname.split('/');
         const orgId = parts[2] || '';
         setFieldCollectOrgId(orgId);
@@ -392,6 +397,7 @@ export default function App() {
         }
         setPage('activate');
       } else if (window.location.pathname.includes('/shop')) {
+
         setPage('shop');
       } else if (window.location.pathname.includes('/admin')) {
         if (currentUser) {
@@ -2486,8 +2492,11 @@ export default function App() {
               </div>
 
               {/* FAQ SECTION */}
-              <FaqSection lang={lang} />
+              <React.Suspense fallback={<div className="py-8 text-center text-white/40 text-xs">Memuatkan soalan lazim...</div>}>
+                <FaqSection lang={lang} />
+              </React.Suspense>
             </div>
+
           )}
 
           {/* INTERNAL ADMIN PANEL PAGES */}
@@ -3602,33 +3611,36 @@ export default function App() {
 
                       {!useManualPinInput ? (
                         <div className="flex flex-col items-center justify-center py-2">
-                          <CodeSlots
-                            length={4}
-                            prefix="JGA-"
-                            value={pinInput}
-                            status={pinStatus}
-                            autoFocus
-                            onChange={(code) => {
-                              setPinStatus('idle');
-                              setPinInput(code);
-                            }}
-                            onComplete={async (code) => {
-                              await handleCheckPinAndProceed(undefined, code);
-                            }}
-                            accentColor="#10b981"
-                            inkColor="#34d399"
-                            slotColor="rgba(255, 255, 255, 0.08)"
-                            digitColor="#ffffff"
-                            dangerColor="#ef4444"
-                            slotSize={48}
-                            gap={10}
-                            radius={14}
-                            bounce={0.2}
-                            settle={0.3}
-                            rise={8}
-                            cascade={20}
-                          />
+                          <React.Suspense fallback={<div className="h-12 flex items-center justify-center text-xs text-white/50">Memuatkan slot PIN...</div>}>
+                            <CodeSlots
+                              length={4}
+                              prefix="JGA-"
+                              value={pinInput}
+                              status={pinStatus}
+                              autoFocus
+                              onChange={(code) => {
+                                setPinStatus('idle');
+                                setPinInput(code);
+                              }}
+                              onComplete={async (code) => {
+                                await handleCheckPinAndProceed(undefined, code);
+                              }}
+                              accentColor="#10b981"
+                              inkColor="#34d399"
+                              slotColor="rgba(255, 255, 255, 0.08)"
+                              digitColor="#ffffff"
+                              dangerColor="#ef4444"
+                              slotSize={48}
+                              gap={10}
+                              radius={14}
+                              bounce={0.2}
+                              settle={0.3}
+                              rise={8}
+                              cascade={20}
+                            />
+                          </React.Suspense>
                         </div>
+
                       ) : (
                         <input 
                           type="text" 
@@ -6395,40 +6407,47 @@ export default function App() {
 
           {/* PRIVACY NOTICE PAGE (/privacy) */}
           {page === 'privacy' && (
-            <PrivacyNotice
-              lang={lang}
-              onToggleLanguage={toggleLanguage}
-              onBack={() => {
-                window.history.pushState({}, '', '/');
-                setPage('home');
-              }}
-            />
+            <React.Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center text-white/50 text-xs">Memuatkan dasar privasi...</div>}>
+              <PrivacyNotice
+                lang={lang}
+                onToggleLanguage={toggleLanguage}
+                onBack={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('home');
+                }}
+              />
+            </React.Suspense>
           )}
 
           {/* TERMS OF SERVICE PAGE (/terms) */}
           {page === 'terms' && (
-            <TermsOfService
-              lang={lang}
-              onToggleLanguage={toggleLanguage}
-              onBack={() => {
-                window.history.pushState({}, '', '/');
-                setPage('home');
-              }}
-            />
+            <React.Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center text-white/50 text-xs">Memuatkan terma perkhidmatan...</div>}>
+              <TermsOfService
+                lang={lang}
+                onToggleLanguage={toggleLanguage}
+                onBack={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('home');
+                }}
+              />
+            </React.Suspense>
           )}
 
           {/* FIELD COLLECTION PAGE (/field-collect/:id) */}
           {page === 'field-collect' && fieldCollectOrgId && (
-            <FieldCollectPage
-              organizationId={fieldCollectOrgId}
-              lang={lang}
-              onToggleLanguage={toggleLanguage}
-              onBackToHome={() => {
-                window.history.pushState({}, '', '/');
-                setPage('home');
-              }}
-            />
+            <React.Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center text-white/50 text-xs">Memuatkan modul tapak...</div>}>
+              <FieldCollectPage
+                organizationId={fieldCollectOrgId}
+                lang={lang}
+                onToggleLanguage={toggleLanguage}
+                onBackToHome={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('home');
+                }}
+              />
+            </React.Suspense>
           )}
+
 
         </main>
 

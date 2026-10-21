@@ -23,6 +23,9 @@ export function registerCorporateDocumentRoutes(router: express.Router, admin: e
     } catch { unavailable(res); }
   });
   router.put('/admin/document-settings', admin, async (req, res) => {
+    if (req.body?.ssmNumber && /202503028247|003692557/i.test(req.body.ssmNumber)) {
+      return res.status(400).json({ success: false, error: 'Customer registration numbers (such as SPS 202503028247) must never be used as JAGA issuer corporate settings.' });
+    }
     if (!validCorporateSettings(req.body)) return res.status(400).json({ success: false, error: 'Invalid corporate settings. Use a PNG or JPEG logo (maximum 290 KB).' });
     // Whitelist keys, including logo bytes. No upload path or remote URL is accepted by the server.
     const settings = Object.fromEntries(Object.keys(blankCorporateSettings).map(key => [key, req.body[key]]));

@@ -41,14 +41,14 @@ export const translations = {
     tierFreeDesc: "Profil perubatan dalam talian asas untuk seorang penunggang.",
     tierPersonalTitle: "Jaga Personal",
     tierPersonalPrice: "RM19.90/tahun",
-    tierPersonalDesc: "Profil perubatan penuh, muat turun QR resolusi tinggi, amaran e-mel dan SMS automatik.",
+    tierPersonalDesc: "Profil perubatan penuh, pelekat fizikal QR tahan lasak, dan akses pantas satu-sentuhan ke nombor waris.",
     tierFamilyTitle: "Jaga Keluarga",
     tierFamilyPrice: "RM49.90/tahun",
-    tierFamilyDesc: "Urus sehingga 5 profil ahli keluarga dengan satu akaun dan amaran pantas.",
+    tierFamilyDesc: "Urus sehingga 5 profil ahli keluarga dengan satu akaun dan akses kecemasan pantas.",
     featuresIncluded: "Semua Ciri Termasuk:",
     feature1: "Kad Perubatan Kecemasan Pintar",
     feature2: "Butang Panggilan Pantas 1-Sentuhan",
-    feature3: "Amaran Automatik ke 3 Waris Terdekat",
+    feature3: "Akses Terus 1-Sentuhan ke 3 Waris Terdekat",
     feature4: "Sokongan Penuh Dwibahasa",
     selectPlan: "Pilih Pelan",
     currentPlan: "Pelan Semasa Anda",
@@ -488,8 +488,9 @@ export const translations = {
       {
         id: "faq-6",
         question: "Apa yang berlaku apabila seseorang mengimbas QR Jaga saya ketika kecemasan?",
-        answer: "Kad kecemasan perubatan anda akan dipaparkan serta-merta pada telefon pengimbas supaya penyelamat dapat melihat alahan kritikal dan menghubungi waris anda. Sistem merekodkan masa imbasan dan, sekiranya pengimbas memilih untuk berkongsi lokasi GPS peranti mereka, notifikasi amaran imbasan berserta koordinat lokasi akan dihantar ke e-mel berdaftar anda."
+        answer: "Kad kecemasan perubatan anda akan dipaparkan serta-merta pada telefon pengimbas supaya penyelamat dapat melihat maklumat kritikal seperti jenis darah dan alahan, serta menghubungi waris anda melalui panggilan pantas satu-sentuhan. Sistem merekodkan masa imbasan dan, sekiranya pengimbas memilih untuk berkongsi lokasi GPS peranti mereka, koordinat lokasi dirakamkan dengan selamat dalam log audit kecemasan."
       },
+
       {
         id: "faq-7",
         question: "Bolehkah saya mengemas kini maklumat kecemasan saya?",
@@ -564,14 +565,14 @@ export const translations = {
     tierFreeDesc: "Basic online emergency medical profile for one rider.",
     tierPersonalTitle: "Jaga Personal",
     tierPersonalPrice: "RM19.90/year",
-    tierPersonalDesc: "Full medical profile, high-res QR download, automated email and SMS alerts.",
+    tierPersonalDesc: "Full medical profile, durable physical QR sticker, and instant one-tap contact calling for first responders.",
     tierFamilyTitle: "Jaga Family",
     tierFamilyPrice: "RM49.90/year",
-    tierFamilyDesc: "Manage up to 5 family profiles with one account and instant alerts.",
+    tierFamilyDesc: "Manage up to 5 family profiles with one account and instant emergency access.",
     featuresIncluded: "All Features Included:",
     feature1: "Smart Emergency Medical Card",
     feature2: "One-Tap Instant Contact Calling",
-    feature3: "Automated Alerts to 3 Emergency Contacts",
+    feature3: "Instant Direct Access to 3 Emergency Contacts",
     feature4: "Full Bilingual Support",
     selectPlan: "Select Plan",
     currentPlan: "Your Current Plan",
@@ -1011,8 +1012,9 @@ export const translations = {
       {
         id: "faq-6",
         question: "What happens when someone scans my Jaga QR during an emergency?",
-        answer: "Your emergency response card loads immediately on the scanner's phone so responders can check critical allergies and call your emergency contacts. The system logs the scan event and, if the scanner opts in to share their device's GPS location, a scan notification with location coordinates is dispatched to your registered email."
+        answer: "Your emergency response card loads immediately on the scanner's phone so responders can check critical allergies and call your emergency contacts via one-tap dialing. The system logs the scan event and, if the scanner opts in to share their device's GPS location, location coordinates are securely recorded in the platform emergency audit log."
       },
+
       {
         id: "faq-7",
         question: "Can I update my emergency information?",
