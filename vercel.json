@@ -1,5 +1,16 @@
 {
   "version": 2,
+  "builds": [
+    {
+      "src": "api/index.ts",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "package.json",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "dist" }
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -42,67 +53,71 @@
     },
     {
       "source": "/server.cjs",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/server.cjs.map",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/.env",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/.env.local",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/build/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/tmp/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/docs/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/scripts/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/output/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/documents/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/src/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/shared/:path*",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/package.json",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/package-lock.json",
-      "destination": "/api/internal-artifact-denied"
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/index.ts"
     },
     {
       "source": "/api/(.*)",
-      "destination": "/api"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/s/(.*)",
-      "destination": "/api"
+      "destination": "/api/index.ts"
     },
     {
       "source": "/(.*)",
