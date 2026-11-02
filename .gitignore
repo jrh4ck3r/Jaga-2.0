@@ -41,3 +41,6 @@ tmp/pdfs/
 /scripts/*[sS][pP][sS]*.cjs
 /JAGA_*SPS*.md
 /docs/superpowers/plans/*sps*.md
+
+# Nested standalone mobile repository
+jaga-mobile/

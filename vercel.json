@@ -33,6 +33,14 @@
   ],
   "rewrites": [
     {
+      "source": "/company-profile",
+      "destination": "/company-profile/index.html"
+    },
+    {
+      "source": "/founder",
+      "destination": "/founder/index.html"
+    },
+    {
       "source": "/server.cjs",
       "destination": "/api/internal-artifact-denied"
     },
