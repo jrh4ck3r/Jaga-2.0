@@ -22,16 +22,72 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=(self)"
+          "value": "camera=(), microphone=(), geolocation=()"
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://gate.chip-in.asia https://payments.chip-in.asia; frame-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://gate.chip-in.asia https://payments.chip-in.asia; frame-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
         }
       ]
     }
   ],
   "rewrites": [
+    {
+      "source": "/server.cjs",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/server.cjs.map",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/.env",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/.env.local",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/build/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/tmp/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/docs/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/scripts/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/output/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/documents/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/src/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/shared/:path*",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/package.json",
+      "destination": "/api/internal-artifact-denied"
+    },
+    {
+      "source": "/package-lock.json",
+      "destination": "/api/internal-artifact-denied"
+    },
     {
       "source": "/api/(.*)",
       "destination": "/api"
@@ -44,6 +100,6 @@
       "source": "/(.*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "outputDirectory": "dist"
 }
-

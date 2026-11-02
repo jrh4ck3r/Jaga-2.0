@@ -90,6 +90,13 @@ export function AdminOrganizationsView({
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
   const [documentOrganizationId, setDocumentOrganizationId] = useState('');
+  const [documentInitialFamilyId, setDocumentInitialFamilyId] = useState<string>('commercial-quotation');
+
+  // Company Operations Workspace State
+  const [workspaceOrg, setWorkspaceOrg] = useState<Organization | null>(null);
+  const [workspaceOverview, setWorkspaceOverview] = useState<any | null>(null);
+  const [isLoadingWorkspace, setIsLoadingWorkspace] = useState<boolean>(false);
+
   const [selectedRosterOrgId, setSelectedRosterOrgId] = useState<string>('');
   const [rosterWorkers, setRosterWorkers] = useState<any[]>([]);
   const [isLoadingRoster, setIsLoadingRoster] = useState<boolean>(false);
@@ -97,6 +104,30 @@ export function AdminOrganizationsView({
   const [showPrintSheetModal, setShowPrintSheetModal] = useState<boolean>(false);
   const [printQrCodeUrls, setPrintQrCodeUrls] = useState<Record<string, string>>({});
   const [isGeneratingSheetQrs, setIsGeneratingSheetQrs] = useState<boolean>(false);
+
+  const handleOpenWorkspace = async (org: Organization) => {
+    setWorkspaceOrg(org);
+    setIsLoadingWorkspace(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${org.id}/billing-overview`, {
+        headers: { ...authHeaders },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setWorkspaceOverview(data.overview);
+      } else {
+        setWorkspaceOverview(null);
+      }
+    } catch (err) {
+      console.error('Failed to load workspace overview:', err);
+      setWorkspaceOverview(null);
+    } finally {
+      setIsLoadingWorkspace(false);
+    }
+  };
+
 
   useEffect(() => {
     if (!selectedRosterOrgId && organizations.length > 0) {
@@ -474,12 +505,16 @@ export function AdminOrganizationsView({
         },
         body: JSON.stringify({
           worker_count: Number(qWorkerCount),
+          sticker_count: Number(qWorkerCount),
+          sticker_unit_price: Number(qStickerPrice),
+          monthly_rate_per_worker: Number(qMonthlyRate),
           sticker_cost: totalStickerCost,
           monthly_service_cost: totalMonthlyCost,
           total_amount: grandTotal,
           notes: qNotes.trim() || null
         })
       });
+
 
       const data = await res.json();
       if (res.ok && data.success) {
@@ -703,8 +738,10 @@ export function AdminOrganizationsView({
           language={lang}
           organizations={organizations}
           initialOrganizationId={documentOrganizationId}
+          initialFamilyId={documentInitialFamilyId}
         />
       )}
+
 
       {/* Organizations Grid */}
       {activeMainTab === 'organizations' && (
@@ -749,7 +786,7 @@ export function AdminOrganizationsView({
                         {getCategoryBadge(org.category)}
                       </div>
                       <p className="text-xs text-white/50 font-mono">
-                        ID: {org.id.slice(0, 8)}... | {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}/bln/pekerja | Pelekat: RM{Number(org.sticker_unit_price).toFixed(2)}
+                        ID: {org.id.slice(0, 8)}... {org.ssm_number ? `· SSM: ${org.ssm_number} ` : ''}| {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}/bln/pekerja | Pelekat: RM{Number(org.sticker_unit_price).toFixed(2)}
                       </p>
                     </div>
 
@@ -879,6 +916,15 @@ export function AdminOrganizationsView({
                   </button>
 
                   <button
+                    onClick={() => handleOpenWorkspace(org)}
+                    className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-amber-500/20"
+                    title={lang === 'bm' ? 'Ruang Kerja Perniagaan Syarikat' : 'Company Business Workspace'}
+                  >
+                    <Building2 size={14} className="text-amber-400" />
+                    <span>{lang === 'bm' ? 'Ruang Kerja' : 'Workspace'}</span>
+                  </button>
+
+                  <button
                     onClick={() => handleOpenQuotationModal(org)}
                     className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10"
                   >
@@ -894,6 +940,7 @@ export function AdminOrganizationsView({
                     <FileText size={14} />
                   </button>
                 </div>
+
               </div>
             );
           })}
@@ -1732,8 +1779,186 @@ export function AdminOrganizationsView({
         </div>
       )}
 
+      {/* COMPANY OPERATIONS WORKSPACE MODAL */}
+      {workspaceOrg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="max-w-2xl w-full liquid-glass-strong rounded-3xl p-6 sm:p-8 border border-white/20 shadow-2xl space-y-6 text-left max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between border-b border-white/10 pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Building2 size={22} className="text-amber-400" />
+                  <h3 className="text-xl font-black text-white">{workspaceOrg.name}</h3>
+                  {getCategoryBadge(workspaceOrg.category)}
+                </div>
+                <p className="text-xs text-white/50 font-mono">
+                  SSM: {(workspaceOrg as any).ssm_number || (workspaceOrg as any).registration_number || 'N/A'} · ID: {workspaceOrg.id.slice(0, 8)}...
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWorkspaceOrg(null)}
+                className="text-white/50 hover:text-white p-1 rounded-xl transition"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {isLoadingWorkspace ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3">
+                <RefreshCw size={24} className="animate-spin text-amber-400" />
+                <span className="text-xs text-white/60 font-mono">
+                  {lang === 'bm' ? 'Memuatkan data ruang kerja syarikat...' : 'Loading authoritative company workspace...'}
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* 1. Contact & Commercial Rates */}
+                <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3">
+                  <span className="text-[10px] font-mono uppercase text-slate-400 tracking-wider block">
+                    {lang === 'bm' ? 'Maklumat Hubungan & Terma Kadar' : 'Contact Details & Commercial Rates'}
+                  </span>
+                  <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                    <div>
+                      <span className="text-white/40 block">{lang === 'bm' ? 'No. Pendaftaran (SSM)' : 'SSM / Registration'}:</span>
+                      <span className="font-semibold text-white font-mono">{workspaceOrg.ssm_number || (workspaceOrg as any).registration_number || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-white/40 block">{lang === 'bm' ? 'Pegawai Dihubungi' : 'Contact Person'}:</span>
+                      <span className="font-semibold text-white">{workspaceOrg.contact_person || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-white/40 block">{lang === 'bm' ? 'Emel Rasmi' : 'Email'}:</span>
+                      <span className="font-semibold text-white">{workspaceOrg.contact_email || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-white/40 block">{lang === 'bm' ? 'No. Telefon' : 'Phone'}:</span>
+                      <span className="font-semibold text-white">{workspaceOrg.contact_phone || '—'}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-white/40 block">{lang === 'bm' ? 'Kadar Dipersetujui' : 'Agreed Rates'}:</span>
+                      <span className="font-semibold text-amber-400 font-mono">
+                        RM {Number(workspaceOrg.billing_rate_per_worker || 3.99).toFixed(2)}/pekerja/bln · RM {Number(workspaceOrg.sticker_unit_price || 5.0).toFixed(2)}/pelekat
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Worker Submissions & Approval Status */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-1">
+                    <span className="text-[10px] font-mono uppercase text-emerald-400 block font-bold">
+                      {lang === 'bm' ? 'Pekerja Aktif Berdaftar' : 'Approved Active Workers'}
+                    </span>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-black text-white">{workspaceOverview?.worker_count ?? workspaceOrg.worker_count ?? 0}</span>
+                      <span className="text-xs text-emerald-400 font-semibold">{lang === 'bm' ? 'profil diluluskan' : 'profiles approved'}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-1">
+                    <span className="text-[10px] font-mono uppercase text-amber-400 block font-bold">
+                      {lang === 'bm' ? 'Menunggu Semakan Pentadbir' : 'Pending Review Queue'}
+                    </span>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-black text-amber-400">{workspaceOverview?.pending_reviews ?? (workspaceOrg as any).pending_review_count ?? 0}</span>
+                      <span className="text-xs text-white/50">{lang === 'bm' ? 'menunggu kelulusan' : 'awaiting approval'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Sticker Inventory Breakdown (Printed, Activated, Unused, Previously Billed, Billable Uninvoiced) */}
+                <div className="rounded-2xl bg-slate-950/80 border border-white/10 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Tag size={14} className="text-amber-400" />
+                      <span>{lang === 'bm' ? 'Pecahan Inventori Pelekat QR Fizikal' : 'QR Sticker Inventory Breakdown'}</span>
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-white/70">
+                      Authoritative Records
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-white/5 p-3">
+                      <span className="text-[10px] text-white/50 uppercase block">{lang === 'bm' ? 'Jumlah Diperuntukkan' : 'Total Assigned'}</span>
+                      <span className="text-xl font-bold font-mono text-white">{workspaceOverview?.stickers?.total ?? 0}</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 p-3">
+                      <span className="text-[10px] text-emerald-400 uppercase block font-semibold">{lang === 'bm' ? 'Diaktifkan' : 'Activated'}</span>
+                      <span className="text-xl font-bold font-mono text-emerald-400">{workspaceOverview?.stickers?.activated ?? 0}</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 p-3">
+                      <span className="text-[10px] text-white/50 uppercase block">{lang === 'bm' ? 'Belum Tuntut / Stok' : 'Unclaimed / Stock'}</span>
+                      <span className="text-xl font-bold font-mono text-white/80">{workspaceOverview?.stickers?.unclaimed ?? 0}</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 p-3">
+                      <span className="text-[10px] text-blue-400 uppercase block">{lang === 'bm' ? 'Dicetak' : 'Printed'}</span>
+                      <span className="text-xl font-bold font-mono text-blue-400">{workspaceOverview?.stickers?.printed ?? 0}</span>
+                      <span className="text-[10px] text-white/40 block">Unprinted: {workspaceOverview?.stickers?.unprinted ?? 0}</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 p-3">
+                      <span className="text-[10px] text-slate-400 uppercase block">{lang === 'bm' ? 'Telah Dibilkan' : 'Previously Billed'}</span>
+                      <span className="text-xl font-bold font-mono text-slate-300">{workspaceOverview?.stickers?.previously_billed ?? 0}</span>
+                    </div>
+                    <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3">
+                      <span className="text-[10px] text-emerald-300 uppercase block font-bold">{lang === 'bm' ? 'Boleh Dibil (Belum Invois)' : 'Billable Uninvoiced'}</span>
+                      <span className="text-xl font-black font-mono text-emerald-300">{workspaceOverview?.stickers?.billable_uninvoiced ?? 0}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Action Buttons */}
+                <div className="border-t border-white/10 pt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocumentOrganizationId(workspaceOrg.id);
+                      setDocumentInitialFamilyId('commercial-quotation');
+                      setWorkspaceOrg(null);
+                      setActiveMainTab('documents');
+                    }}
+                    className="flex-1 min-w-[140px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-3 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
+                  >
+                    <DollarSign size={15} />
+                    <span>{lang === 'bm' ? 'Cipta Sebut Harga' : 'Draft Quotation'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocumentOrganizationId(workspaceOrg.id);
+                      setDocumentInitialFamilyId('workforce-invoice');
+                      setWorkspaceOrg(null);
+                      setActiveMainTab('documents');
+                    }}
+                    className="flex-1 min-w-[140px] bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-3 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
+                  >
+                    <FileText size={15} />
+                    <span>{lang === 'bm' ? 'Cipta Invois Bulanan' : 'Draft Monthly Invoice'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocumentOrganizationId(workspaceOrg.id);
+                      setWorkspaceOrg(null);
+                      setActiveMainTab('documents');
+                    }}
+                    className="liquid-glass hover:bg-white/10 text-white font-semibold text-xs py-3 px-4 rounded-xl border border-white/20 transition flex items-center gap-1.5"
+                  >
+                    <ExternalLink size={14} />
+                    <span>{lang === 'bm' ? 'Pusat Dokumen Penuh' : 'Full Document Centre'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* STICKER QR DISPLAY MODAL */}
       <StickerQrModal
+
         isOpen={!!selectedWorkerSticker}
         onClose={() => setSelectedWorkerSticker(null)}
         sticker={selectedWorkerSticker}

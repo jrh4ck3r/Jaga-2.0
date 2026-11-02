@@ -15,6 +15,9 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 600,
       rollupOptions: {
         output: {
+          // Do not pull shared dependencies into a lazy manual chunk. In
+          // particular, shared helpers must not eagerly import the PDF engine.
+          onlyExplicitManualChunks: true,
           manualChunks(id) {
             if (id.includes('node_modules/three') || id.includes('three/build') || id.includes('three/examples')) {
               return 'three-vendor';
