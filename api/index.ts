@@ -5,11 +5,22 @@ import { createClient } from '@supabase/supabase-js';
 import { isPublicProfileWithdrawn, simulatedPaymentsAllowed } from './security.js';
 import { registerCorporateDocumentRoutes } from './corporateDocuments.js';
 import { registerChipPayments } from './chipPayments.js';
+import { securityAttempt, enforceSecurityAttempt } from './abuseControl.js';
+import { clientAddress, boundedWindowLimiter, internalArtifactPath } from './requestSafety.js';
+import { validateProfileSave } from './profilePersistence.js';
+import { smsAvailability, escapeEmailHtml, type NotificationState } from './notificationPolicy.js';
+import { subscriptionEffectiveStatus } from '../shared/subscriptionPolicy.js';
+import { isMasterAdminIdentity, isDesignatedFounderRecord, registerMasterAdminRoutes } from './masterAdmin.js';
+import { calculateB2BQuotation, rmToCents, centsToRm } from '../shared/financialCalculations.js';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
+app.use((req,res,next)=> {
+  if (internalArtifactPath(req.path)) return res.status(404).json({success:false,error:'Not found'});
+  next();
+});
 
 // Security Headers Middleware
 app.use((_req, res, next) => {
@@ -23,7 +34,7 @@ app.use((_req, res, next) => {
 
 app.use('/api/payments/chip/webhook', express.raw({ type: 'application/json', limit: '256kb' }));
 
-app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents'], express.json({ limit: '600kb' }));
+app.use(['/api/admin/document-settings', '/admin/document-settings', '/api/admin/documents', '/admin/documents', '/api/admin/signature-asset', '/admin/signature-asset'], express.json({ limit: '600kb' }));
 app.use(['/api/admin/legal', '/admin/legal'], express.json({ limit: '200kb' }));
 app.use(express.json());
 
@@ -77,64 +88,46 @@ if (rawSecretKey && !isValidApiKey(rawSecretKey)) {
   console.warn('[Supabase Warning] Secret Key in .env is malformed. Safely falling back to Publishable/Anon Key.');
 }
 
-const resendApiKey = process.env.RESEND_API_KEY || '';
-const isResendConfigured = resendApiKey && !resendApiKey.includes('placeholder') && !resendApiKey.includes('your_resend_key');
 
 // ============================================================================
-// PAID SMS GATEWAY INTEGRATION (B2B EMERGENCY ALERTS)
+// PAID SMS GATEWAY INTEGRATION (B2B & B2C EMERGENCY ALERTS)
 // NOTE: Requires a production SMS Gateway account (e.g. Twilio, Infobip, or a Malaysian
-// SMS gateway provider like SMS123, Macro Kiosk, or Mocean API). Configure SMS_API_ENDPOINT
-// and SMS_API_KEY in environment variables. Generic REST API client handles outbound dispatch.
+// SMS gateway provider like iSMS, SMS123, Macro Kiosk, or Mocean API). Configure SMS_API_ENDPOINT
+// and SMS_API_KEY in environment variables.
 // ============================================================================
-const smsApiKey = process.env.SMS_API_KEY || '';
-const smsApiEndpoint = process.env.SMS_API_ENDPOINT || '';
+export interface SmsDispatchResult {
+  success: boolean;
+  state: NotificationState;
+  error?: string;
+}
 
-async function sendSmsAlert(toPhone: string, message: string): Promise<{ success: boolean; details?: any; error?: string }> {
-  if (!toPhone) {
-    return { success: false, error: 'Recipient phone number is missing' };
+/**
+ * Dispatches an emergency SMS alert to an emergency contact or safety officer.
+ * Safe Seam: SMS dispatch remains operationally disabled until a live Malaysian
+ * provider is procured, configured, and reviewed. Under no circumstances is SMS delivery
+ * simulated as successful.
+ */
+export async function sendSmsAlert(toPhone: string, _message: string): Promise<SmsDispatchResult> {
+  const state = smsAvailability(process.env);
+  const normalizedPhone = normalizePhoneE164(toPhone);
+
+  if (!normalizedPhone) {
+    return { success: false, state: 'skipped', error: 'Invalid recipient phone number / Nombor telefon penerima tidak sah' };
   }
 
-  // Format Malaysian or international phone number
-  let formattedPhone = toPhone.replace(/[\s\-\(\)]/g, '');
-  if (formattedPhone.startsWith('0')) {
-    formattedPhone = `60${formattedPhone.slice(1)}`;
-  } else if (!formattedPhone.startsWith('+') && !formattedPhone.startsWith('60')) {
-    formattedPhone = `60${formattedPhone}`;
+  if (state === 'unconfigured') {
+    return { success: false, state: 'unconfigured', error: 'SMS Gateway credentials unconfigured' };
   }
 
-  // If no live SMS provider is configured, safely simulate success in development/testing
-  if (!smsApiEndpoint || !smsApiKey || smsApiKey.includes('placeholder')) {
-    console.log(`[SMS Gateway Simulated] Outbound SMS to ${formattedPhone}: "${message}"`);
-    return { success: true, details: { simulated: true, recipient: formattedPhone, message } };
+  if (state === 'disabled') {
+    // Provider credentials present, but live outbound SMS dispatch is locked pending production procurement
+    return { success: false, state: 'disabled', error: 'SMS gateway is operationally disabled pending live provider procurement' };
   }
 
-  try {
-    const res = await fetch(smsApiEndpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${smsApiKey}`,
-        'x-api-key': smsApiKey
-      },
-      body: JSON.stringify({
-        to: formattedPhone,
-        message: message,
-        text: message,
-        sender_id: 'JAGA'
-      })
-    });
-
-    const data = await res.json().catch(() => ({ status: res.status }));
-    if (!res.ok) {
-      console.error(`[SMS Gateway Error] Status ${res.status}:`, data);
-      return { success: false, error: `SMS gateway responded with HTTP ${res.status}` };
-    }
-
-    return { success: true, details: data };
-  } catch (err: any) {
-    console.error('[SMS Gateway Network Exception]:', err.message);
-    return { success: false, error: err.message };
-  }
+  // Future provider integration hook (e.g. iSMS, Mocean, Twilio):
+  // Outbound HTTPS POST request with provider-specific auth and payload.
+  // Never simulate delivery in any environment.
+  return { success: false, state, error: 'SMS provider integration pending' };
 }
 
 // Initialize lazy server-side Supabase with resilient key resolution
@@ -148,33 +141,8 @@ const getSupabaseServer = () => {
 // In-memory demo store for subscriptions to maintain state in demo/mock fallback mode
 const demoSubscriptionsMap = new Map<string, { user_id: string; status: string; current_period_end: string; past_due_since?: string | null; updated_at?: string }>();
 
-// Rate Limiter for Sticker PIN Checking (10 attempts per minute per IP)
-const checkPinRateLimitMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkPinRateLimit(clientIp: string): boolean {
-  const now = Date.now();
-  const windowMs = 60 * 1000; // 1 minute
-  const maxAttempts = 10; // max 10 checks per minute per IP
-
-  const record = checkPinRateLimitMap.get(clientIp);
-  if (record && now < record.resetAt) {
-    if (record.count >= maxAttempts) {
-      return false;
-    }
-    record.count += 1;
-    return true;
-  }
-
-  checkPinRateLimitMap.set(clientIp, { count: 1, resetAt: now + windowMs });
-
-  // Periodically prune stale entries to prevent memory leak
-  if (checkPinRateLimitMap.size > 1000) {
-    for (const [key, val] of checkPinRateLimitMap.entries()) {
-      if (now > val.resetAt) checkPinRateLimitMap.delete(key);
-    }
-  }
-  return true;
-}
+// Bounded local guard supplements the database's cross-instance scan reservation.
+const checkScanRateLimit = boundedWindowLimiter(30, 60_000);
 
 // Helper: Generate Cryptographically Secure 4-Character Alphanumeric PIN (JGA-XXXX)
 function generateStickerPin(): string {
@@ -252,11 +220,30 @@ async function verifyAdminServer(req: express.Request, res: express.Response, ne
   return next();
 }
 
-// Step 6: Gate Simulated Payments in Production
+// Master-Admin-level authentication middleware (Fail-Closed 404, Strict Founder Identity)
+async function verifyMasterAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const authResult = await getAuthenticatedUser(req);
+  if (!authResult || authResult.dbUser.is_admin !== true || !isMasterAdminIdentity(authResult.authUser, authResult.dbUser)) {
+    return res.status(404).json({ success: false, error: 'Not Found' });
+  }
+
+  (req as any).user = authResult.dbUser;
+  (req as any).authUser = authResult.authUser;
+  (req as any).isMasterAdmin = true;
+  return next();
+}
+
+// Register modular administration routes
 registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
+registerMasterAdminRoutes(api, verifyMasterAdminServer, getSupabaseServer);
 const chipPaymentHandlers = registerChipPayments(api, verifyUserServer, {
   getDatabase: getSupabaseServer,
-  allowAttempt: checkPinRateLimit,
+  allowAttempt: async key => {
+    const result=await securityAttempt(getSupabaseServer(),key,'payment');
+    if (!result.available) throw new Error('Abuse-control storage unavailable');
+    return result.allowed;
+  },
   privileged: () => {
     if (/^sb_secret_/.test(rawSecretKey)) return true;
     try { return JSON.parse(Buffer.from(rawSecretKey.split('.')[1], 'base64url').toString()).role === 'service_role'; }
@@ -301,27 +288,6 @@ export function normalizePhoneE164(rawPhone: string | null | undefined): string 
   return null;
 }
 
-// Step 5: In-memory sliding IP Rate Limiter for Field Collections
-const fieldCollectionRateLimits = new Map<string, { count: number; resetAt: number }>();
-
-function checkFieldCollectionRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const windowMs = 60 * 1000; // 1 minute
-  const maxRequests = 10; // max 10 submissions per minute per IP
-
-  const entry = fieldCollectionRateLimits.get(ip);
-  if (!entry || now > entry.resetAt) {
-    fieldCollectionRateLimits.set(ip, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-
-  if (entry.count >= maxRequests) {
-    return false;
-  }
-
-  entry.count++;
-  return true;
-}
 
 // Step 5: Helper to generate 6-character uppercase alphanumeric field access code
 function generateFieldAccessCode(): string {
@@ -339,7 +305,8 @@ api.get('/config', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.json({
     supabaseConfigured: !!isSupabaseConfigured,
-    resendConfigured: !!isResendConfigured,
+    smsConfigured: !!(process.env.SMS_API_KEY && process.env.SMS_API_ENDPOINT),
+    smsEnabled: false,
     environment: process.env.NODE_ENV || 'development'
   });
 });
@@ -523,7 +490,7 @@ api.get('/profile/:id', async (req, res) => {
         }))
       });
     } catch (err: any) {
-      console.error('Error fetching public emergency profile server-side:', err);
+      console.error('Error fetching public emergency profile server-side:');
       return res.status(500).json({ error: 'Internal server error' });
     }
   }
@@ -537,16 +504,9 @@ api.get('/profile/:id', async (req, res) => {
 // API Route: Check Sticker PIN Validity & Status
 api.post('/activate-sticker/check-pin', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || '127.0.0.1';
+  const clientIp = clientAddress(req);
 
-  // Rate Limiting: maximum 10 check attempts per 60 seconds per IP to prevent brute-force enumeration
-  if (!checkPinRateLimit(clientIp)) {
-    res.setHeader('Retry-After', '60');
-    return res.status(429).json({
-      success: false,
-      error: 'Terlalu banyak percubaan semakan PIN. Sila tunggu sebentar. / Too many PIN check attempts. Please wait a moment.'
-    });
-  }
+  if (!await enforceSecurityAttempt(getSupabaseServer(),clientIp,'pin',res)) return;
 
   const { pin } = req.body;
 
@@ -597,11 +557,27 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
 
       return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: sticker.id });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
   return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: 'demo-sticker-id' });
+});
+
+// Recovery provisioning verifies Auth directly because a public user may not exist yet.
+api.post('/user/complete-registration', async (req,res)=> {
+  const token=extractBearerToken(req), database=getSupabaseServer();
+  if (!token || !database) return res.status(401).json({success:false,error:'Please log in / Sila log masuk'});
+  const {fullName,phone,language}=req.body || {};
+  if (typeof fullName!=='string' || fullName.length>200 || typeof phone!=='string' || phone.length>64 || !['en','bm'].includes(language))
+    return res.status(400).json({success:false,code:'INVALID_REGISTRATION',error:'Invalid account details / Butiran akaun tidak sah'});
+  try {
+    const {data:auth,error:authError}=await database.auth.getUser(token);
+    if (authError || !auth?.user) return res.status(401).json({success:false,error:'Please log in / Sila log masuk'});
+    const {data,error}=await database.rpc('jaga_complete_registration', {p_auth_user:auth.user.id,p_email:auth.user.email || '',p_full_name:fullName.trim(),p_phone:phone,p_language:language});
+    if (error || !data?.success) return res.status(503).json({success:false,code:'REGISTRATION_SETUP_INCOMPLETE',error:'Account setup incomplete. Please retry / Persediaan akaun belum lengkap. Sila cuba semula.'});
+    return res.json(data);
+  } catch {return res.status(503).json({success:false,code:'REGISTRATION_SETUP_INCOMPLETE',error:'Account setup incomplete. Please retry / Persediaan akaun belum lengkap. Sila cuba semula.'});}
 });
 
 // PIECE 0 - Server-Side Explicit PDPA Consent Persistence
@@ -615,56 +591,14 @@ api.post('/user/pdpa-consent', verifyUserServer, async (req, res) => {
   const supabase = getSupabaseServer();
   if (supabase) {
     try {
-      const { data: updatedUser, error: updateError } = await supabase
-        .from('users')
-        .update({
-          pdpa_consent_at: now,
-          pdpa_consent_version: typeof version === 'string' ? version : '1.0',
-          pdpa_consent_lang: lang === 'en' ? 'en' : 'bm',
-          emergency_contact_consent_at: now
-        })
-        .eq('id', userId)
-        .select('*')
-        .single();
+      if (!['en','bm'].includes(lang) || version !== '1.0') return res.status(400).json({success:false,code:'INVALID_CONSENT_VERSION',error:'Invalid consent version / Versi persetujuan tidak sah'});
+      const {data,error} = await supabase.rpc('jaga_record_user_consent',{p_user:userId,p_language:lang,p_version:version});
+      if (error || !data?.success) return res.status(503).json({success:false,code:'CONSENT_SAVE_FAILED',error:'Consent was not saved. Please retry / Persetujuan tidak disimpan. Sila cuba semula.'});
+      return res.json(data);
 
-      if (updateError) {
-        console.error('Error updating user PDPA consent:', updateError);
-        return res.status(500).json({ 
-          success: false, 
-          error: 'Gagal merekodkan persetujuan PDPA. Sila cuba lagi. / Failed to record PDPA consent. Please try again.' 
-        });
-      }
-
-      // Also record in user_consents audit table if it exists
-      try {
-        await supabase.from('user_consents').insert([
-          {
-            user_id: userId,
-            consent_type: 'medical_profile_disclosure',
-            consent_version: typeof version === 'string' ? version : '1.0',
-            language: lang === 'en' ? 'en' : 'bm',
-            consented_at: now
-          },
-          {
-            user_id: userId,
-            consent_type: 'emergency_contacts_permission',
-            consent_version: typeof version === 'string' ? version : '1.0',
-            language: lang === 'en' ? 'en' : 'bm',
-            consented_at: now
-          }
-        ]);
-      } catch (auditErr) {
-        console.warn('Non-blocking user_consents audit insert warning:', auditErr);
-      }
-
-      return res.json({ 
-        success: true, 
-        pdpa_consent_at: now,
-        user: updatedUser 
-      });
     } catch (err: any) {
-      console.error('Unexpected error in /user/pdpa-consent:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Server error' });
+      console.error('Unexpected error in /user/pdpa-consent:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -838,8 +772,8 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
         message: 'Pelekat QR berjaya diaktifkan dan dihubungkan ke profil anda!'
       });
     } catch (err: any) {
-      console.error('Error activating sticker:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Server error' });
+      console.error('Error activating sticker:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -989,7 +923,7 @@ api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
         .single();
 
       if (subErr) {
-        console.error('Failed to create subscription during activation:', subErr);
+        console.error('Failed to create subscription during activation:');
         return res.status(500).json({ success: false, error: 'Gagal memproses langganan perlindungan.' });
       }
 
@@ -1004,7 +938,7 @@ api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
         .eq('id', sticker.id);
 
       if (updateStickerErr) {
-        console.error('Failed to update sticker status during activation:', updateStickerErr);
+        console.error('Failed to update sticker status during activation:');
         return res.status(500).json({ success: false, error: 'Gagal mengaktifkan pelekat fizikal.' });
       }
 
@@ -1016,8 +950,8 @@ api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
         message: 'Pembayaran RM 3.99 berjaya! Pelekat fizikal anda kini rasmi diaktifkan.'
       });
     } catch (err: any) {
-      console.error('Error activating sticker with payment:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Server error' });
+      console.error('Error activating sticker with payment:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1070,8 +1004,8 @@ api.post('/profile/toggle-status', verifyUserServer, async (req, res) => {
       if (error || !saved) throw error || new Error('Profile status was not saved');
       return res.json({ success: true, is_active: !!newStatus });
     } catch (err: any) {
-      console.error('Error toggling profile active status:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error toggling profile active status:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1109,7 +1043,9 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
   const profileId = req.params.id;
   const actingUser = (req as any).user;
   const userId = actingUser.id;
-  const { profile, contacts } = req.body;
+  const validated = validateProfileSave(req.body, profileId);
+  if (!validated) return res.status(400).json({ success:false, code:"INVALID_PROFILE_PAYLOAD", error:"Invalid profile or emergency contacts / Profil atau hubungan kecemasan tidak sah" });
+  const { profile, contacts } = validated;
 
   const supabase = getSupabaseServer();
   let subStatus = 'active';
@@ -1133,16 +1069,16 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
 
       const { data: sub } = await supabase
         .from('subscriptions')
-        .select('status, past_due_since')
+        .select('status, past_due_since, current_period_end, monthly_amount')
         .eq('user_id', userId)
         .maybeSingle();
 
       if (sub) {
-        subStatus = sub.status || 'active';
+        subStatus = subscriptionEffectiveStatus(sub);
         pastDueSince = sub.past_due_since;
       }
     } catch (subErr) {
-      console.error('Error fetching subscription for profile edit check:', subErr);
+      console.error('Error fetching subscription for profile edit check:');
     }
   } else {
     const demoSub = demoSubscriptionsMap.get(userId);
@@ -1152,22 +1088,8 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
     }
   }
 
-  // Grace period transition for past_due (14 days)
-  if (subStatus === 'past_due' && pastDueSince) {
-    const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-    if (Date.now() - new Date(pastDueSince).getTime() >= fourteenDaysMs) {
-      subStatus = 'cancelled';
-      if (supabase) {
-        await supabase
-          .from('subscriptions')
-          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-          .eq('user_id', userId);
-      }
-    }
-  }
-
   // Gate 2: Block profile editing if subscription is cancelled
-  if (subStatus === 'cancelled') {
+  if (['cancelled', 'suspended', 'revoked'].includes(subStatus)) {
     return res.status(403).json({
       success: false,
       error: "Your subscription has lapsed. Update your payment to edit your profile - your emergency page will keep working with your last saved information in the meantime.",
@@ -1178,57 +1100,20 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
   // If status is active or past_due, allow profile edits
   if (supabase && profile) {
     try {
-      const updatePayload: any = {
-        blood_type: profile.blood_type,
-        allergies: profile.allergies,
-        conditions: profile.conditions,
-        medications: profile.medications,
-        organ_donor: profile.organ_donor,
-        doctor_contact: profile.doctor_contact || '',
-        language_preference: profile.language_preference,
-        is_active: profile.is_active !== false,
-        updated_at: new Date().toISOString()
-      };
-
-      if (profile.is_hidden !== undefined) updatePayload.is_hidden = !!profile.is_hidden;
-      if (profile.visible_fields !== undefined) updatePayload.visible_fields = profile.visible_fields;
-      if (profile.profile_label !== undefined) updatePayload.profile_label = profile.profile_label;
-      if (profile.medical_insurance_provider !== undefined) updatePayload.medical_insurance_provider = profile.medical_insurance_provider;
-      if (profile.medical_insurance_policy_number !== undefined) updatePayload.medical_insurance_policy_number = profile.medical_insurance_policy_number;
-      if (profile.medical_insurance_hotline !== undefined) updatePayload.medical_insurance_hotline = profile.medical_insurance_hotline;
-      if (profile.vehicle_insurance_provider !== undefined) updatePayload.vehicle_insurance_provider = profile.vehicle_insurance_provider;
-      if (profile.vehicle_insurance_policy_number !== undefined) updatePayload.vehicle_insurance_policy_number = profile.vehicle_insurance_policy_number;
-      if (profile.vehicle_insurance_hotline !== undefined) updatePayload.vehicle_insurance_hotline = profile.vehicle_insurance_hotline;
-
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update(updatePayload)
-        .eq('id', profileId);
-
-      if (profileError) throw profileError;
-
-      const { error: contactsDeleteError } = await supabase.from('emergency_contacts').delete().eq('profile_id', profileId);
-      if (contactsDeleteError) throw contactsDeleteError;
-
-      if (contacts && contacts.length > 0) {
-        const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-        const insertPayload = contacts.map(({ id, ...c }: any) => {
-          if (id && isUUID(id.trim())) {
-            return { id: id.trim(), ...c, profile_id: profileId };
-          }
-          return { ...c, profile_id: profileId };
-        });
-        const { error: contactsError } = await supabase.from('emergency_contacts').insert(insertPayload);
-        if (contactsError) throw contactsError;
-      }
+      const { data, error } = await supabase.rpc('jaga_save_profile_contacts', {
+        p_user: userId, p_profile: profileId, p_patch: profile, p_contacts: contacts
+      });
+      if (error || data?.success !== true) return res.status(503).json({ success:false,
+        code: ['PGRST202','42883'].includes(error?.code) ? 'PROFILE_DATABASE_UPGRADE_REQUIRED' : 'PROFILE_SAVE_FAILED',
+        error: 'Profile was not saved. Please retry / Profil tidak disimpan. Sila cuba semula.' });
 
       return res.json({ success: true, message: 'Profile updated successfully' });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(503).json({ success: false, code:'PROFILE_SAVE_FAILED', error:'Profile was not saved. Please retry / Profil tidak disimpan. Sila cuba semula.' });
     }
   }
 
-  return res.json({ success: true, message: 'Profile updated (Demo Mode)' });
+  return res.status(503).json({ success:false, error:'Profile storage unavailable / Storan profil tidak tersedia' });
 });
 
 // FEATURE 1: Self-Service Sticker Deactivate (by sticker ID, verified owner)
@@ -1276,8 +1161,8 @@ api.post('/stickers/:stickerId/deactivate', verifyUserServer, async (req, res) =
         message: 'Sticker has been successfully deactivated.'
       });
     } catch (err: any) {
-      console.error('Error deactivating sticker:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error deactivating sticker:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1376,8 +1261,8 @@ api.post('/profiles/add-family', verifyUserServer, async (req, res) => {
         message: 'Family profile created successfully.'
       });
     } catch (err: any) {
-      console.error('Error adding family profile:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error adding family profile:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1460,8 +1345,8 @@ const handleProfileDelete = async (req: express.Request, res: express.Response) 
         message: 'Profile has been soft-deleted and is immediately hidden from public view.'
       });
     } catch (err: any) {
-      console.error('Error deleting profile:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error deleting profile:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1522,8 +1407,8 @@ api.post('/account/delete', verifyUserServer, async (req, res) => {
         message: 'Account and all associated profiles have been soft-deleted and immediately hidden.'
       });
     } catch (err: any) {
-      console.error('Error soft-deleting account:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error soft-deleting account:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1555,8 +1440,8 @@ api.get('/profiles/user/:userId', verifyUserServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, profiles: profiles || [] });
     } catch (err: any) {
-      console.error('Error fetching user profiles:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error fetching user profiles:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1599,7 +1484,7 @@ api.post('/sticker/reactivate', verifyUserServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, message: 'Sticker reactivated' });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1660,7 +1545,7 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
             .maybeSingle();
 
           if (retired) {
-            console.warn(`[Shop Checkout] PIN ${candidatePin} is in retired registry, generating new PIN...`);
+            console.warn('[Shop Checkout] Retired identifier rejected');
             continue;
           }
 
@@ -1679,7 +1564,7 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
             inserted = true;
             break;
           }
-          console.warn(`[Shop Checkout] PIN collision on ${candidatePin}, retrying (attempt ${attempt + 1})...`);
+          console.warn('[Shop Checkout] Identifier collision; retrying');
         }
 
         if (!inserted) {
@@ -1706,8 +1591,8 @@ api.post('/shop/checkout', verifyUserServer, async (req, res) => {
         message: 'Pesanan berjaya diproses! Pelekat anda sedia diaktifkan.'
       });
     } catch (err: any) {
-      console.error('Error during checkout processing:', err);
-      return res.status(500).json({ success: false, error: err.message || 'Failed to complete order.' });
+      console.error('Error during checkout processing:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -1746,34 +1631,18 @@ api.get('/subscription/:userId', verifyUserServer, async (req, res) => {
         .single();
 
       if (!error && sub) {
-        // Evaluate 14-day grace period for past_due
-        if (sub.status === 'past_due') {
-          const pastDueSince = sub.past_due_since ? new Date(sub.past_due_since).getTime() : null;
-          const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-          if (pastDueSince && (Date.now() - pastDueSince >= fourteenDaysMs)) {
-            // 14 days elapsed: automatically transition status to cancelled
-            const { data: cancelledSub } = await supabase
-              .from('subscriptions')
-              .update({
-                status: 'cancelled',
-                updated_at: new Date().toISOString()
-              })
-              .eq('user_id', userId)
-              .select('*')
-              .single();
-            return res.json({ success: true, subscription: cancelledSub || { ...sub, status: 'cancelled' } });
-          } else if (!pastDueSince) {
-            // Initialize past_due_since timestamp if missing
-            const nowIso = new Date().toISOString();
-            await supabase
-              .from('subscriptions')
-              .update({
-                past_due_since: nowIso,
-                updated_at: nowIso
-              })
-              .eq('user_id', userId);
-            sub.past_due_since = nowIso;
-          }
+        const effectiveStatus = subscriptionEffectiveStatus(sub);
+        if (effectiveStatus !== sub.status) {
+          // Compare-and-set prevents a stale status read from cancelling a grant
+          // or payment that committed while this request was in flight.
+          const { data: updated, error: transitionError } = await supabase.from('subscriptions')
+            .update({ status: effectiveStatus, past_due_since: sub.past_due_since || sub.current_period_end, updated_at: new Date().toISOString() })
+            .eq('id', sub.id).eq('updated_at', sub.updated_at).select('*').maybeSingle();
+          if (transitionError) throw transitionError;
+          if (updated) return res.json({ success: true, subscription: updated });
+          const latest = await supabase.from('subscriptions').select('*').eq('user_id', userId).single();
+          if (latest.error) throw latest.error;
+          return res.json({ success: true, subscription: latest.data });
         }
         return res.json({ success: true, subscription: sub });
       }
@@ -1782,7 +1651,7 @@ api.get('/subscription/:userId', verifyUserServer, async (req, res) => {
         return res.json({ success: true, subscription: null });
       }
     } catch (err: any) {
-      console.error('Error fetching subscription:', err);
+      console.error('Error fetching subscription:');
     }
   }
 
@@ -1828,23 +1697,27 @@ api.post('/subscription/:userId/reactivate', verifyUserServer, async (req, res) 
   });
 });
 
-// PIECE 3 & 4 - Emergency Scan Route with Resend Email Alert & 30-Minute Cooldown
+// Emergency Scan Route: Public emergency QR scan logging and SMS alert dispatch workflow.
+// Safe Seam: SMS dispatch remains operationally disabled until a Malaysian SMS provider is procured and approved.
+// Medical card and emergency profile viewing are NEVER blocked by SMS availability or dispatch errors.
 api.post('/scan', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const { profileId, latitude, longitude, locationShared } = req.body;
+  if ((latitude != null && (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude) > 90)) ||
+      (longitude != null && (typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude) > 180)) ||
+      (locationShared !== undefined && typeof locationShared !== 'boolean')) {
+    return res.status(400).json({ success: false, code: 'INVALID_SCAN_LOCATION', error: 'Invalid scan location / Lokasi imbasan tidak sah' });
+  }
 
   if (!profileId) {
     return res.status(400).json({ error: 'Profile ID is required' });
   }
 
   const supabase = getSupabaseServer();
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket.remoteAddress || '127.0.0.1';
+  const clientIp = clientAddress(req);
   const clientUA = req.headers['user-agent'] || 'Unknown Browser';
 
   let profileData: any = null;
-  let userData: any = null;
-  let contactsData: any[] = [];
-  let cooldownActive = false;
 
   if (supabase) {
     try {
@@ -1855,295 +1728,202 @@ api.post('/scan', async (req, res) => {
         .single();
 
       if (profileError || isPublicProfileWithdrawn(profile)) {
-        return res.json({ success: true, alertSent: false, emailSent: false, smsSent: false });
+        return res.json({ success: true, recorded: false, alertSent: false, emailSent: false, smsSent: false });
       }
       if (profile) {
         profileData = profile;
-        const [{ data: user }, { data: contacts }, { data: recentScans }] = await Promise.all([
-          supabase.from('users').select('*').eq('id', profile.user_id).single(),
-          supabase.from('emergency_contacts').select('*').eq('profile_id', profileId).order('priority_order', { ascending: true }),
-          supabase.from('scans').select('scanned_at').eq('profile_id', profileId).order('scanned_at', { ascending: false }).limit(1)
-        ]);
-
-        userData = user;
-        contactsData = contacts || [];
-
-        if (recentScans && recentScans.length > 0) {
-          const lastScanTime = new Date(recentScans[0].scanned_at).getTime();
-          const thirtyMinutesMs = 30 * 60 * 1000;
-          if (Date.now() - lastScanTime < thirtyMinutesMs) {
-            cooldownActive = true;
-          }
-        }
       }
     } catch (dbErr) {
-      console.error('Error querying Supabase during scan alert:', dbErr);
+      console.error('Error querying Supabase during scan:');
       return res.status(503).json({ success: false, error: 'Scan service unavailable' });
     }
   }
 
   if (!profileData) return res.status(503).json({ success: false, error: 'Scan service unavailable' });
 
-  // MANDATORY: Log scan record to DB FIRST regardless of subscription status
+  if (!checkScanRateLimit(clientIp)) return res.status(429).json({ success: false, recorded: false, alertSent: false, code: 'SCAN_RATE_LIMITED', error: 'Please try later / Sila cuba kemudian' });
   const scanRecordId = crypto.randomUUID();
-  if (supabase && profileData) {
-    try {
-      await supabase
-        .from('scans')
-        .insert([{
-          id: scanRecordId,
-          profile_id: profileId,
-          scanned_at: new Date().toISOString(),
-          ip_address: clientIp,
-          user_agent: clientUA,
-          latitude: latitude || null,
-          longitude: longitude || null,
-          location_shared: !!locationShared,
-          email_sent: false,
-          sms_sent: false,
-          alert_suppressed: false
-        }]);
-    } catch (logException) {
-      console.error('Exception writing scan to DB:', logException);
-    }
-  }
-
-  // 24-hour rate limit check: count scans for this profile in the last 24 hours (excluding the current one)
+  let cooldownActive = false;
   let alertSuppressed24h = false;
-  if (supabase && profileData) {
-    try {
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: scans24h } = await supabase
-        .from('scans')
-        .select('id, location_shared, scanned_at')
-        .eq('profile_id', profileId)
-        .gte('scanned_at', twentyFourHoursAgo)
-        .neq('id', scanRecordId);
-
-      const recentCount = scans24h ? scans24h.length : 0;
-      if (recentCount >= 5) {
-        const hasLocationShared = (scans24h || []).some(s => s.location_shared === true);
-        if (!hasLocationShared) {
-          alertSuppressed24h = true;
-          await supabase
-            .from('scans')
-            .update({ alert_suppressed: true })
-            .eq('id', scanRecordId);
-        }
-      }
-    } catch (countErr) {
-      console.error('Error checking 24h scans for alert suppression:', countErr);
-    }
+  try {
+    const { data: reservation, error } = await supabase!.rpc('jaga_record_emergency_scan', {
+      p_profile: profileId,
+      p_scan: scanRecordId,
+      p_ip: clientIp,
+      p_user_agent: String(clientUA).slice(0, 512),
+      p_latitude: null,
+      p_longitude: null,
+      p_location_shared: false
+    });
+    if (error || !reservation?.success) return res.status(reservation?.code === 'SCAN_RATE_LIMITED' ? 429 : 503).json({
+      success: false, recorded: false, alertSent: false, code: reservation?.code === 'SCAN_RATE_LIMITED' ? 'SCAN_RATE_LIMITED' : 'SCAN_RECORD_FAILED', error: 'Scan could not be recorded / Imbasan tidak dapat direkodkan'
+    });
+    if (reservation.withdrawn) return res.json({ success: true, recorded: false, alertSent: false, emailSent: false, smsSent: false });
+    cooldownActive = reservation.cooldownActive === true;
+    alertSuppressed24h = reservation.alertSuppressed === true;
+  } catch {
+    return res.status(503).json({ success: false, recorded: false, alertSent: false, code: 'SCAN_RECORD_FAILED', error: 'Scan could not be recorded / Imbasan tidak dapat direkodkan' });
   }
 
-  // Gate 1 Check: Owner alert email gated by subscription status
+  const isB2BProfile = !!profileData.organization_id;
+
+  // B2C Subscription Eligibility Gate:
+  // If B2C profile and user subscription is cancelled, suppress outbound SMS alerts while keeping profile accessible.
   let victimSubStatus = 'active';
   let victimPastDueSince: string | null = null;
-  if (supabase && profileData) {
-    try {
-      const { data: sub } = await supabase
-        .from('subscriptions')
-        .select('status, past_due_since')
-        .eq('user_id', profileData.user_id)
-        .maybeSingle();
-      if (sub) {
-        victimSubStatus = sub.status || 'active';
-        victimPastDueSince = sub.past_due_since;
-      }
-    } catch (subErr) {
-      console.error('Error querying victim subscription for scan alert:', subErr);
-    }
-  } else if (profileData) {
-    const demoSub = demoSubscriptionsMap.get(profileData.user_id);
-    if (demoSub) {
-      victimSubStatus = demoSub.status;
-      victimPastDueSince = demoSub.past_due_since || null;
-    }
-  }
-
-  // Grace period transition for past_due (14 days)
-  if (victimSubStatus === 'past_due' && victimPastDueSince) {
-    const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-    if (Date.now() - new Date(victimPastDueSince).getTime() >= fourteenDaysMs) {
-      victimSubStatus = 'cancelled';
-      if (supabase) {
-        await supabase
+  if (!isB2BProfile && profileData.user_id) {
+    if (supabase) {
+      try {
+        const { data: sub } = await supabase
           .from('subscriptions')
-          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-          .eq('user_id', profileData.user_id);
-      }
-    }
-  }
-
-  let emailSent = false;
-  let smsSent = false;
-  let alertChannel = 'none';
-  let targetRecipient = '';
-  let statusMessage = cooldownActive 
-    ? 'Cooldown active (alert suppressed)' 
-    : alertSuppressed24h 
-    ? '24-hour ungrounded scan limit exceeded (alert suppressed)' 
-    : 'No alert needed';
-
-  const isB2BProfile = !!profileData?.organization_id;
-
-  // B2C Subscription Gate: If B2C profile and subscription is cancelled, suppress outbound alert
-  if (!isB2BProfile && victimSubStatus === 'cancelled') {
-    return res.json({
-      success: true,
-      alertSent: false,
-      emailSent: false,
-      smsSent: false,
-      cooldownActive: false,
-      alertSuppressed: alertSuppressed24h,
-      subscriptionStatus: 'cancelled',
-      message: 'Scan logged in database. Outbound alert email suppressed because user subscription is cancelled.'
-    });
-  }
-
-  // Active / Grace period alert dispatch (suppressed if 30-min cooldown or 24h suppression is active)
-  if (!cooldownActive && !alertSuppressed24h) {
-    if (isB2BProfile) {
-      // B2B FLOW: Primary alert recipient is safety_officer_phone
-      const safetyPhone = profileData?.safety_officer_phone ? String(profileData.safety_officer_phone).trim() : '';
-      const workerPhone = profileData?.worker_phone ? String(profileData.worker_phone).trim() : '';
-      const recipientPhone = safetyPhone || workerPhone;
-
-      if (recipientPhone) {
-        alertChannel = 'sms';
-        targetRecipient = recipientPhone;
-        const victimName = profileData?.full_name || 'Pekerja';
-        let locationText = '';
-        if (latitude && longitude) {
-          locationText = ` Lokasi: https://maps.google.com/?q=${latitude},${longitude}`;
+          .select('status, past_due_since')
+          .eq('user_id', profileData.user_id)
+          .maybeSingle();
+        if (sub) {
+          victimSubStatus = sub.status || 'active';
+          victimPastDueSince = sub.past_due_since;
         }
-        const smsMessage = `[KECEMASAN JAGA] Profil kecemasan pekerja tapak ${victimName} baru sahaja diimbas.${locationText} Sila hubungi / semak segera.`;
-
-        const smsResult = await sendSmsAlert(recipientPhone, smsMessage);
-        if (smsResult.success) {
-          smsSent = true;
-          statusMessage = `Emergency alert SMS sent to safety officer / contact (${recipientPhone})`;
-
-          if (supabase) {
-            await supabase
-              .from('scans')
-              .update({ sms_sent: true, email_sent: false })
-              .eq('id', scanRecordId);
-          }
-        } else {
-          statusMessage = `SMS gateway error: ${smsResult.error}`;
-        }
-      } else if (isResendConfigured && userData?.email) {
-        // Fallback to email as last resort if no phone exists for B2B profile
-        alertChannel = 'email';
-        targetRecipient = userData.email;
-        try {
-          const { Resend } = await import('resend');
-          const resend = new Resend(resendApiKey);
-          const victimName = profileData?.full_name || 'Pekerja Tapak Jaga';
-          const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
-
-          await resend.emails.send({
-            from: 'jagamy Alerts <alerts@jagamy.com>',
-            to: userData.email,
-            subject: `[KECEMASAN B2B] Profil pekerja tapak telah diimbas - ${victimName}`,
-            html: `<p>Profil pekerja ${victimName} baru sahaja diimbas pada ${scanTime}.</p>`
-          });
-
-          emailSent = true;
-          statusMessage = 'Emergency alert email dispatched via Resend (B2B fallback)';
-          if (supabase) {
-            await supabase
-              .from('scans')
-              .update({ email_sent: true, sms_sent: false })
-              .eq('id', scanRecordId);
-          }
-        } catch (emailErr: any) {
-          console.error('Failed to send fallback B2B alert email:', emailErr);
-        }
+      } catch (subErr) {
+        console.error('Error querying subscription for scan alert:', subErr);
       }
     } else {
-      // B2C FLOW: Unchanged email-based alert to account owner
-      alertChannel = 'email';
-      targetRecipient = userData?.email || '';
+      const demoSub = demoSubscriptionsMap.get(profileData.user_id);
+      if (demoSub) {
+        victimSubStatus = demoSub.status;
+        victimPastDueSince = demoSub.past_due_since || null;
+      }
+    }
 
-      if (isResendConfigured && userData?.email) {
-        try {
-          const { Resend } = await import('resend');
-          const resend = new Resend(resendApiKey);
-
-          const victimName = userData?.full_name || 'Penunggang Jaga';
-          const bloodType = profileData?.blood_type || 'Unknown';
-          const scanTime = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
-
-          let locationSection = '<p style="color: #64748b; font-size: 13px;">Lokasi GPS tidak dikongsi oleh pengimbas.</p>';
-          if (latitude && longitude) {
-            const mapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-            locationSection = `
-              <div style="background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 12px; padding: 16px; margin: 16px 0;">
-                <p style="margin: 0 0 8px 0; font-weight: bold; color: #991b1b;">Lokasi Kemalangan / Imbasan GPS Disahkan:</p>
-                <p style="margin: 0 0 12px 0; color: #4b5563; font-size: 13px;">Koordinat: ${latitude}, ${longitude}</p>
-                <a href="${mapsUrl}" target="_blank" style="background-color: #dc2626; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block; font-size: 14px;">
-                  Buka di Google Maps
-                </a>
-              </div>
-            `;
-          }
-
-          await resend.emails.send({
-            from: 'jagamy Alerts <alerts@jagamy.com>',
-            to: userData.email,
-            subject: `[KECEMASAN] Profil Jaga anda telah diimbas - ${victimName}`,
-            html: `
-              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #070A12; color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #1f2937;">
-                <div style="background-color: #dc2626; padding: 24px; text-align: center;">
-                  <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 2px;">AMARAN IMBASAN KECEMASAN</h1>
-                  <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">JAGAMY EMERGENCY RESPONSE NETWORK</p>
-                </div>
-                <div style="padding: 24px;">
-                  <p style="font-size: 16px; margin-top: 0;">Pelekat QR kecemasan milik <strong>${victimName}</strong> baru sahaja diimbas di tempat kejadian.</p>
-                  <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-                    <tr><td style="padding: 8px 0; color: #9ca3af;">Waktu Imbasan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${scanTime} (MYT)</td></tr>
-                    <tr><td style="padding: 8px 0; color: #9ca3af;">Jenis Darah:</td><td style="padding: 8px 0; font-weight: bold; color: #ef4444; text-align: right;">${bloodType}</td></tr>
-                    <tr><td style="padding: 8px 0; color: #9ca3af;">Alahan:</td><td style="padding: 8px 0; font-weight: bold; text-align: right;">${profileData?.allergies || 'Tiada'}</td></tr>
-                  </table>
-                  ${locationSection}
-                  <p style="font-size: 12px; color: #9ca3af; margin-top: 24px; border-top: 1px solid #1f2937; padding-top: 16px; text-align: center;">
-                    E-mel ini dijana secara automatik oleh platform jagamy. Sekiranya ini bukan kecemasan, sila semak papan pemuka anda.
-                  </p>
-                </div>
-              </div>
-            `
-          });
-
-          emailSent = true;
-          statusMessage = 'Emergency alert email dispatched via Resend';
-
-          if (supabase) {
-            await supabase
-              .from('scans')
-              .update({ email_sent: true, sms_sent: false })
-              .eq('id', scanRecordId);
-          }
-        } catch (emailErr) {
-          console.error('Failed to send emergency alert email via Resend:', emailErr);
-          statusMessage = 'Resend email dispatch error';
+    if (victimSubStatus === 'past_due' && victimPastDueSince) {
+      const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+      if (Date.now() - new Date(victimPastDueSince).getTime() >= fourteenDaysMs) {
+        victimSubStatus = 'cancelled';
+        if (supabase) {
+          await supabase
+            .from('subscriptions')
+            .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+            .eq('user_id', profileData.user_id);
         }
       }
     }
+
+    if (victimSubStatus === 'cancelled') {
+      return res.json({
+        success: true,
+        recorded: true,
+        alertSent: false,
+        emailSent: false,
+        smsSent: false,
+        channel: 'none',
+        cooldownActive: false,
+        alertSuppressed: alertSuppressed24h,
+        subscriptionStatus: 'cancelled',
+        notification: { sms: smsAvailability(process.env), email: 'disabled', delivered: false },
+        message: 'Scan recorded. Outbound emergency SMS alert suppressed because user subscription is cancelled.'
+      });
+    }
   }
 
-  const alertSent = (cooldownActive || alertSuppressed24h) ? false : (emailSent || smsSent);
+  // Recipient phone resolution & alert message construction
+  let recipientPhone: string | null = null;
+  let smsMessage = '';
+  let alertChannel = 'none';
+
+  if (isB2BProfile) {
+    // B2B FLOW: Primary recipient is safety_officer_phone, fallback to worker_phone
+    const safetyPhone = profileData.safety_officer_phone ? String(profileData.safety_officer_phone).trim() : '';
+    const workerPhone = profileData.worker_phone ? String(profileData.worker_phone).trim() : '';
+    recipientPhone = safetyPhone || workerPhone || null;
+
+    if (recipientPhone) {
+      alertChannel = 'sms';
+      const workerName = profileData.full_name || 'Pekerja';
+      smsMessage = `[KECEMASAN JAGA] Profil kecemasan pekerja tapak ${workerName} baru sahaja diimbas. Sila semak / hubungi segera.`;
+    }
+  } else {
+    // B2C FLOW: Primary emergency contact phone, fallback to registered user phone
+    let primaryContactPhone: string | null = null;
+    if (supabase && profileData.id) {
+      try {
+        const { data: contacts } = await supabase
+          .from('emergency_contacts')
+          .select('phone')
+          .eq('profile_id', profileData.id)
+          .order('priority_order', { ascending: true })
+          .limit(1);
+        if (contacts && contacts.length > 0 && contacts[0].phone) {
+          primaryContactPhone = contacts[0].phone;
+        }
+      } catch (contactErr) {
+        console.error('Error fetching emergency contact phone for SMS:', contactErr);
+      }
+    }
+
+    if (!primaryContactPhone && supabase && profileData.user_id) {
+      try {
+        const { data: userData } = await supabase
+          .from('users')
+          .select('phone')
+          .eq('id', profileData.user_id)
+          .single();
+        if (userData?.phone) {
+          primaryContactPhone = userData.phone;
+        }
+      } catch (userErr) {
+        console.error('Error fetching user phone for SMS:', userErr);
+      }
+    }
+
+    recipientPhone = primaryContactPhone;
+    if (recipientPhone) {
+      alertChannel = 'sms';
+      const victimName = profileData.full_name || 'Pengguna Jaga';
+      smsMessage = `[KECEMASAN JAGA] Profil kecemasan ${victimName} baru sahaja diimbas. Sila hubungi / semak segera.`;
+    }
+  }
+
+  // Dispatch gating: check cooldown and 24h ungrounded limits
+  let smsSent = false;
+  let statusMessage = 'Scan recorded.';
+
+  if (cooldownActive) {
+    statusMessage = 'Cooldown active (alert suppressed)';
+  } else if (alertSuppressed24h) {
+    statusMessage = '24-hour ungrounded scan limit exceeded (alert suppressed)';
+  } else if (recipientPhone) {
+    // Safe Seam: sendSmsAlert enforces operational disablement and never simulates delivery
+    const smsResult = await sendSmsAlert(recipientPhone, smsMessage);
+    if (smsResult.success) {
+      smsSent = true;
+      statusMessage = 'Emergency alert SMS sent to emergency contact / safety officer.';
+      if (supabase) {
+        await supabase
+          .from('scans')
+          .update({ sms_sent: true, email_sent: false })
+          .eq('id', scanRecordId);
+      }
+    } else {
+      statusMessage = smsResult.error || 'SMS gateway unavailable';
+    }
+  } else {
+    statusMessage = 'No emergency contact phone configured';
+  }
 
   return res.json({
     success: true,
-    alertSent,
-    emailSent: isB2BProfile ? false : emailSent,
-    smsSent,
+    recorded: true,
+    alertSent: smsSent,
+    emailSent: false,
+    smsSent: smsSent,
     channel: alertChannel,
     cooldownActive,
     alertSuppressed: alertSuppressed24h,
-    message: alertSent ? 'Scan recorded. Notification submitted.' : 'Scan recorded.'
+    notification: {
+      sms: smsAvailability(process.env),
+      email: 'disabled',
+      delivered: smsSent
+    },
+    message: statusMessage
   });
 });
 
@@ -2153,7 +1933,8 @@ api.post('/scan', async (req, res) => {
 
 
 api.get('/admin/check-access', verifyAdminServer, (req, res) => {
-  res.json({ success: true, isAdmin: true });
+  const isMaster = isMasterAdminIdentity((req as any).authUser, (req as any).user);
+  res.json({ success: true, isAdmin: true, isMasterAdmin: isMaster });
 });
 
 api.get('/admin/overview', verifyAdminServer, async (req, res) => {
@@ -2212,8 +1993,8 @@ api.get('/admin/overview', verifyAdminServer, async (req, res) => {
         }
       });
     } catch (err: any) {
-      console.error('Error fetching admin stats:', err);
-      return res.status(500).json({ error: err.message });
+      console.error('Error fetching admin stats:');
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2232,20 +2013,22 @@ api.get('/admin/overview', verifyAdminServer, async (req, res) => {
 
 api.get('/admin/users', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
-  const search = ((req.query.search as string) || '').trim().toLowerCase();
+  const search = (typeof req.query.search==='string'?req.query.search:'').trim().toLowerCase().replace(/[^\p{L}\p{N}@+ ._-]/gu,'').slice(0,200);
+  const limit=Math.min(100,Math.max(1,Number.parseInt(String(req.query.limit),10)||50));
+  const offset=Math.max(0,Number.parseInt(String(req.query.offset),10)||0);
 
   if (supabase) {
     try {
       let query = supabase
         .from('users')
-        .select('*')
-        .order('created_at', { ascending: false });
+        .select('*',{count:'exact'})
+        .order('created_at', { ascending: false }).order('id').range(offset,offset+limit-1);
 
       if (search) {
         query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`);
       }
 
-      const { data: users, error } = await query;
+      const { data: users, count, error } = await query;
       if (error) throw error;
 
       const userIds = users.map(u => u.id);
@@ -2271,10 +2054,10 @@ api.get('/admin/users', verifyAdminServer, async (req, res) => {
         };
       });
 
-      return res.json({ success: true, users: enrichedUsers });
+      return res.json({ success: true, users: enrichedUsers,total:count || 0,limit,offset });
     } catch (err: any) {
-      console.error('Error fetching admin users:', err);
-      return res.status(500).json({ error: err.message });
+      console.error('Error fetching admin users:');
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2306,7 +2089,7 @@ api.get('/admin/stickers', verifyAdminServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, stickers: stickers || [] });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2358,8 +2141,8 @@ api.post('/admin/stickers/generate', verifyAdminServer, async (req, res) => {
         pins: (inserted || generatedList).map(s => s.pin)
       });
     } catch (err: any) {
-      console.error('Error generating stickers in database:', err);
-      return res.status(500).json({ error: err.message });
+      console.error('Error generating stickers in database:');
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2397,7 +2180,7 @@ api.put('/admin/stickers/:id/status', verifyAdminServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, sticker: updated });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2409,30 +2192,14 @@ api.put('/admin/stickers/:id/status', verifyAdminServer, async (req, res) => {
 // ============================================================================
 
 // In-memory rate limiter: maximum 30 lookups per minute per admin session
-const stickerLookupRateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
 api.post('/admin/sticker-lookup', verifyAdminServer, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const activeUserId = (req as any).user?.id || '00000000-0000-0000-0000-000000000000';
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket.remoteAddress || '127.0.0.1';
+  const clientIp = clientAddress(req);
   const clientUA = (req.headers['user-agent'] as string) || 'Unknown Browser';
 
-  // 1. Rate Limiting: 30 lookups per 60 seconds per admin session
-  const rateLimitKey = `${activeUserId || clientIp}`;
-  const now = Date.now();
-  const rateLimitRecord = stickerLookupRateLimitMap.get(rateLimitKey);
-
-  if (rateLimitRecord && now < rateLimitRecord.resetAt) {
-    if (rateLimitRecord.count >= 30) {
-      return res.status(429).json({
-        success: false,
-        error: 'Kadar carian melebihi had (30 seminit). Sila tunggu sebentar. / Rate limit exceeded (30 lookups per minute). Please try again shortly.'
-      });
-    }
-    rateLimitRecord.count += 1;
-  } else {
-    stickerLookupRateLimitMap.set(rateLimitKey, { count: 1, resetAt: now + 60 * 1000 });
-  }
+  if (!await enforceSecurityAttempt(getSupabaseServer(),activeUserId,'admin_lookup',res)) return;
 
   const rawPin = req.body?.pin;
   if (!rawPin || typeof rawPin !== 'string') {
@@ -2481,7 +2248,7 @@ api.post('/admin/sticker-lookup', verifyAdminServer, async (req, res) => {
         }])
       ]);
     } catch (auditErr) {
-      console.warn('[Audit Warning] Could not record sticker lookup audit row:', auditErr);
+      console.warn('[Audit Warning] Could not record sticker lookup audit row:');
     }
 
     if (!sticker) {
@@ -2545,8 +2312,8 @@ api.post('/admin/sticker-lookup', verifyAdminServer, async (req, res) => {
       }
     });
   } catch (err: any) {
-    console.error('Sticker lookup server error:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    console.error('Sticker lookup server error:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -2564,7 +2331,7 @@ api.get('/admin/orders', verifyAdminServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, orders: orders || [] });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2576,28 +2343,21 @@ api.put('/admin/orders/:id/status', verifyAdminServer, async (req, res) => {
   const { status } = req.body;
   const supabase = getSupabaseServer();
 
+  if (status === 'paid') return res.status(409).json({success:false,code:'VERIFIED_PAYMENT_REQUIRED',error:'Paid status requires verified payment / Status dibayar memerlukan pembayaran disahkan'});
+
   if (!['pending', 'paid', 'shipped', 'delivered', 'cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Invalid order status' });
   }
 
-  if (supabase) {
-    try {
-      const { data: updated, error } = await supabase
-        .from('orders')
-        .update({ status: status, updated_at: new Date().toISOString() })
-        .eq('id', orderId)
-        .select('*')
-        .single();
-
-      if (error) throw error;
-      return res.json({ success: true, order: updated });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-  }
-
-  return res.json({ success: true, message: 'Status updated (Demo Mode)' });
+  if (!supabase) return res.status(503).json({success:false,error:'Administrative storage unavailable / Storan pentadbiran tidak tersedia'});
+  try {
+    const {data,error}=await supabase.rpc('jaga_admin_set_status',{p_actor:(req as any).user.id,p_actor_auth:(req as any).authUser.id,
+      p_target:orderId,p_kind:'order',p_status:status,p_request:req.body.requestId || crypto.randomUUID()});
+    if (error || !data?.success) return res.status(error?.code==='42501'?409:503).json({success:false,code:'ORDER_STATUS_NOT_SAVED',error:'Order status was not saved. Check its payment and fulfillment state / Status pesanan tidak disimpan. Semak keadaan pembayaran dan pemenuhannya'});
+    return res.json(data);
+  } catch {return res.status(503).json({success:false,error:'Status was not saved / Status tidak disimpan'});}
 });
+
 
 // ============================================================================
 // B2C BULK PRINT QUEUE & BATCH STICKER GENERATOR
@@ -2708,8 +2468,8 @@ api.get('/admin/b2c-print-queue', verifyAdminServer, async (req, res) => {
       }
     });
   } catch (err: any) {
-    console.error('B2C Print Queue error:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to load print queue' });
+    console.error('B2C Print Queue error:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -2755,8 +2515,8 @@ api.post('/admin/b2c-print-queue/mark-printed', verifyAdminServer, async (req, r
       stickers: updated || []
     });
   } catch (err: any) {
-    console.error('Mark printed error:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to update print status' });
+    console.error('Mark printed error:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -2793,8 +2553,8 @@ api.post('/admin/b2c-print-queue/reprint', verifyAdminServer, async (req, res) =
       stickers: resetStickers || []
     });
   } catch (err: any) {
-    console.error('Reprint reset error:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to reset print status' });
+    console.error('Reprint reset error:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -2811,7 +2571,7 @@ api.get('/admin/subscriptions', verifyAdminServer, async (req, res) => {
       if (error) throw error;
       return res.json({ success: true, subscriptions: subs || [] });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2838,76 +2598,38 @@ api.put('/admin/subscriptions/:userId/status', verifyAdminServer, async (req, re
     return res.status(400).json({ error: 'Invalid subscription status' });
   }
 
-  const existingCached = demoSubscriptionsMap.get(targetUserId) || {
-    user_id: targetUserId,
-    current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    past_due_since: null
-  };
-
-  let newPastDueSince = existingCached.past_due_since || null;
-  if (status === 'past_due' && !newPastDueSince) {
-    newPastDueSince = new Date().toISOString();
-  } else if (status === 'active') {
-    newPastDueSince = null;
-  }
-
-  const updatedSub = {
-    ...existingCached,
-    status,
-    past_due_since: newPastDueSince,
-    updated_at: new Date().toISOString()
-  };
-  demoSubscriptionsMap.set(targetUserId, updatedSub);
-
-  if (supabase) {
-    try {
-      const { data: existingDbSub } = await supabase
-        .from('subscriptions')
-        .select('current_period_end, past_due_since')
-        .eq('user_id', targetUserId)
-        .maybeSingle();
-
-      const periodEnd = existingDbSub?.current_period_end || existingCached.current_period_end;
-      let pastDueTimestamp = existingDbSub?.past_due_since || null;
-      if (status === 'past_due' && !pastDueTimestamp) {
-        pastDueTimestamp = new Date().toISOString();
-      } else if (status === 'active') {
-        pastDueTimestamp = null;
-      }
-
-      const { data: updated, error } = await supabase
-        .from('subscriptions')
-        .upsert({ 
-          user_id: targetUserId, 
-          status: status, 
-          current_period_end: periodEnd,
-          past_due_since: pastDueTimestamp,
-          updated_at: new Date().toISOString() 
-        }, { onConflict: 'user_id' })
-        .select('*')
-        .single();
-
-      if (error) throw error;
-      return res.json({ success: true, subscription: updated });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
-  }
-
-  return res.json({ 
-    success: true, 
-    subscription: updatedSub, 
-    message: 'Subscription status updated (Demo Mode)' 
-  });
+  if (!supabase) return res.status(503).json({success:false,error:'Administrative storage unavailable / Storan pentadbiran tidak tersedia'});
+  try {
+    const {data,error}=await supabase.rpc('jaga_admin_set_status', {p_actor:(req as any).user.id,p_actor_auth:(req as any).authUser.id,
+      p_target:targetUserId,p_kind:'subscription',p_status:status,p_request:req.body.requestId || crypto.randomUUID()});
+    if (error || !data?.success) return res.status(503).json({success:false,code:'ADMIN_STATUS_NOT_SAVED',error:'Status was not saved / Status tidak disimpan'});
+    return res.json(data);
+  } catch {return res.status(503).json({success:false,code:'ADMIN_STATUS_NOT_SAVED',error:'Status was not saved / Status tidak disimpan'});}
 });
+
 
 api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) => {
   const targetUserId = req.params.userId;
   const { isAdmin } = req.body;
+  if (typeof isAdmin !== 'boolean') return res.status(400).json({ success:false, error:'isAdmin must be boolean / isAdmin mesti boolean' });
+  const masterUserId = (process.env.JAGA_MASTER_ADMIN_USER_ID || '').trim();
+
+  // Safeguard: Cannot demote the Master Admin founder account
+  if (targetUserId === masterUserId && !isAdmin) {
+    return res.status(403).json({
+      success: false,
+      error: 'Cannot revoke administrator status from the Master Admin founder account.'
+    });
+  }
   const supabase = getSupabaseServer();
 
   if (supabase) {
     try {
+      const { data: target, error: lookupError } = await supabase.from('users').select('id,auth_user_id').eq('id',targetUserId).maybeSingle();
+      if (lookupError) return res.status(503).json({ success:false, error:'Account verification unavailable / Pengesahan akaun tidak tersedia' });
+      if (!target) return res.status(404).json({ success:false, error:'User not found' });
+      if (!isAdmin && isDesignatedFounderRecord(target))
+        return res.status(403).json({ success:false, error:'Cannot revoke administrator status from the founder / Tidak boleh membatalkan status pentadbir pengasas.' });
       const { data: updated, error } = await supabase
         .from('users')
         .update({ is_admin: !!isAdmin })
@@ -2922,7 +2644,7 @@ api.put('/admin/users/:userId/admin-flag', verifyAdminServer, async (req, res) =
       });
       return res.json({ success: true, user: updated });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -2945,6 +2667,15 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
     });
   }
 
+  // Guard: Never delete the Master Admin founder account
+  const masterUserId = (process.env.JAGA_MASTER_ADMIN_USER_ID || '').trim();
+  if (targetUserId === masterUserId) {
+    return res.status(403).json({
+      success: false,
+      error: 'CANNOT_DELETE_MASTER_ADMIN: The designated founder Master Admin identity cannot be deleted.'
+    });
+  }
+
   const supabase = getSupabaseServer();
   if (supabase) {
     try {
@@ -2960,6 +2691,8 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
       if (targetErr || !targetUser) {
         return res.status(404).json({ success: false, error: 'User not found.' });
       }
+
+      if (isDesignatedFounderRecord(targetUser)) return res.status(403).json({ success:false, error:'Cannot delete the founder / Tidak boleh memadam pengasas' });
 
       // Fetch user profiles to handle attached stickers
       const { data: userProfiles } = await supabase
@@ -2991,7 +2724,7 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
         try {
           await supabase.auth.admin.deleteUser(authUserId);
         } catch (authDelErr: any) {
-          console.warn('[Admin Delete User] Auth admin delete notice:', authDelErr?.message);
+          console.warn('[Admin Delete User] Auth deletion requires review');
         }
 
         // 4. Record in admin_audit_log
@@ -3056,8 +2789,8 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
         });
       }
     } catch (err: any) {
-      console.error('Error deleting user by admin:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error deleting user by admin:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -3135,8 +2868,8 @@ api.post('/admin/users/:userId/restore', verifyAdminServer, async (req, res) => 
         message: 'Account deletion reversed. Profiles restored, stickers re-enabled, and subscription activated.'
       });
     } catch (err: any) {
-      console.error('Error restoring user deletion by admin:', err);
-      return res.status(500).json({ success: false, error: err.message });
+      console.error('Error restoring user deletion by admin:');
+      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
@@ -3172,6 +2905,13 @@ api.get('/organizations/:id/field-info', async (req, res) => {
     return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
   }
 
+  if (org.status === 'archived' || org.status === 'ended') {
+    return res.status(403).json({
+      success: false,
+      error: 'Organisasi ini telah diarkibkan. Onboarding pekerja baharu tidak dibenarkan. / This organization has been archived. New worker onboarding is not allowed.'
+    });
+  }
+
   return res.json({ 
     success: true, 
     organization: {
@@ -3185,13 +2925,8 @@ api.get('/organizations/:id/field-info', async (req, res) => {
 
 // 2. Submit worker from worksite field collection tool
 api.post('/field-collections', async (req, res) => {
-  const clientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown') as string;
-  if (!checkFieldCollectionRateLimit(clientIp)) {
-    return res.status(429).json({
-      success: false,
-      error: 'Terlalu banyak permintaan penghantaran. Sila tunggu sebentar sebelum mencuba lagi. / Too many requests. Please wait a moment.'
-    });
-  }
+  const clientIp = clientAddress(req);
+  if (!await enforceSecurityAttempt(getSupabaseServer(),clientIp,'field',res)) return;
 
   const {
     organization_id,
@@ -3227,13 +2962,26 @@ api.post('/field-collections', async (req, res) => {
   // Validate organization and field_access_code
   const { data: org, error: orgErr } = await supabase
     .from('organizations')
-    .select('id, field_access_code')
+    .select('id, field_access_code, status')
     .eq('id', organization_id)
     .maybeSingle();
 
   if (orgErr || !org || !org.field_access_code || org.field_access_code.toUpperCase() !== codeProvided.trim().toUpperCase()) {
     return res.status(403).json({ success: false, error: 'Akses tidak sah / Invalid access code' });
   }
+
+  if (org.status === 'archived' || org.status === 'ended' || org.status === 'suspended') {
+    return res.status(403).json({
+      success: false,
+      error: 'Organisasi ini telah diarkibkan atau digantung. Onboarding pekerja baharu disekat. / This organization is archived or suspended. New worker onboarding is blocked.'
+    });
+  }
+
+  const textInputs={organization_id,collected_by,full_name,worker_phone,blood_type,allergies,conditions,medications,
+    emergency_contact_name,emergency_contact_phone,emergency_contact_relationship,safety_officer_name,safety_officer_phone,
+    site_location,equipment_operated,vehicle_type,vehicle_plate};
+  if (Object.values(textInputs).some(value=>value!=null && (typeof value!=='string' || value.length>10000)))
+    return res.status(400).json({success:false,code:'INVALID_WORKER_PAYLOAD',error:'Invalid worker details / Butiran pekerja tidak sah'});
 
   if (!organization_id || !collected_by || !full_name) {
     return res.status(400).json({ success: false, error: 'Sila lengkapkan maklumat wajib / Required fields missing' });
@@ -3283,7 +3031,7 @@ api.post('/field-collections', async (req, res) => {
     }
   }
 
-  if (!consent_confirmed) {
+  if (consent_confirmed !== true) {
     return res.status(400).json({ success: false, error: 'Persetujuan lisan pekerja diperlukan / Verbal consent required' });
   }
 
@@ -3323,8 +3071,8 @@ api.post('/field-collections', async (req, res) => {
     .single();
 
   if (error) {
-    console.error('Error inserting field collection:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    console.error('Error inserting field collection:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   return res.json({ success: true, record: data });
@@ -3341,7 +3089,7 @@ api.get('/admin/organizations', verifyAdminServer, async (req, res) => {
     .order('created_at', { ascending: false });
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   // Count active profiles per organization
@@ -3404,7 +3152,7 @@ api.post('/admin/organizations', verifyAdminServer, async (req, res) => {
 
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   return res.json({ success: true, organization: data });
@@ -3463,7 +3211,7 @@ api.get('/admin/organizations/:id/review', verifyAdminServer, async (req, res) =
   const { data, error } = await query.order('created_at', { ascending: false });
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   // Fetch stickers for this org to enrich approved records with QR/Sticker details
@@ -3517,7 +3265,7 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
       .order('created_at', { ascending: false });
 
     if (profErr) {
-      return res.status(500).json({ success: false, error: profErr.message });
+      return res.status(500).json({ success: false, error: 'Worker update failed / Kemas kini pekerja gagal' });
     }
 
     const profileList = profiles || [];
@@ -3590,7 +3338,7 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
 
     return res.json({ success: true, workers });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -3615,6 +3363,10 @@ api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, 
   if (record.review_status !== 'pending') {
     return res.status(400).json({ success: false, error: `Record already ${record.review_status}` });
   }
+
+  const approvalOrg = await supabase.from('organizations').select('id,status').eq('id', record.organization_id).maybeSingle();
+  if (approvalOrg.error) return res.status(503).json({ success: false, error: 'Organization verification unavailable / Pengesahan organisasi tidak tersedia' });
+  if (!approvalOrg.data || approvalOrg.data.status !== 'active') return res.status(409).json({ success: false, error: 'Organization is not active; approval blocked / Organisasi tidak aktif; kelulusan disekat' });
 
   // Task 7: Server-side validation of worker and contact consent
   if (record.consent_confirmed !== true || record.contact_consent_confirmed !== true) {
@@ -3707,10 +3459,10 @@ api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, 
     });
 
     if (rpcErr || !rpcResult) {
-      console.error('[Atomic Approval RPC Failed]:', rpcErr);
+      console.error('[Atomic Approval RPC Failed]:');
       return res.status(500).json({
         success: false,
-        error: rpcErr?.message || 'Database error during atomic approval'
+        code:'WORKER_APPROVAL_FAILED',error:'Worker approval was not saved / Kelulusan pekerja tidak disimpan'
       });
     }
 
@@ -3722,8 +3474,8 @@ api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, 
       stickerUrl: rpcResult.sticker_url
     });
   } catch (err: any) {
-    console.error('[Atomic Approval Exception]:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    console.error('[Atomic Approval Exception]:');
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });
 
@@ -3745,16 +3497,15 @@ api.post('/admin/field-collections/:id/reject', verifyAdminServer, async (req, r
     .single();
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   return res.json({ success: true, message: 'Record rejected', record: updatedRecord });
 });
 
-// 9. Generate quotation for organization
-api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, res) => {
+// 9. Get detailed authoritative organization billing overview and sticker inventory breakdown
+api.get('/admin/organizations/:id/billing-overview', verifyAdminServer, async (req, res) => {
   const orgId = req.params.id;
-  const { notes = '', customWorkerCount, worker_count, sticker_cost, monthly_service_cost, total_amount } = req.body;
   const supabase = getSupabaseServer();
   if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
 
@@ -3766,6 +3517,105 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
 
   if (orgErr || !org) {
     return res.status(404).json({ success: false, error: 'Organization not found' });
+  }
+
+  // Active enrolled workers
+  const { count: activeWorkerCount } = await supabase
+    .from('profiles')
+    .select('*', { count: 'exact', head: true })
+    .eq('organization_id', orgId)
+    .is('deleted_at', null);
+
+  // Field collections status
+  const { data: fieldCollections } = await supabase
+    .from('field_collections')
+    .select('id, review_status')
+    .eq('organization_id', orgId);
+
+  const pendingReviews = (fieldCollections || []).filter(fc => fc.review_status === 'pending').length;
+  const approvedReviews = (fieldCollections || []).filter(fc => fc.review_status === 'approved').length;
+  const rejectedReviews = (fieldCollections || []).filter(fc => fc.review_status === 'rejected').length;
+
+  // Comprehensive sticker inventory breakdown
+  const { data: allStickers } = await supabase
+    .from('stickers')
+    .select('id, pin, status, print_status, invoiced_in_quotation_id')
+    .eq('organization_id', orgId);
+
+  const stickerList = allStickers || [];
+  const totalStickers = stickerList.length;
+  const activatedStickers = stickerList.filter(s => s.status === 'activated').length;
+  const unclaimedStickers = stickerList.filter(s => s.status === 'unclaimed').length;
+  const disabledStickers = stickerList.filter(s => s.status === 'disabled').length;
+  const printedStickers = stickerList.filter(s => s.print_status === 'printed').length;
+  const unprintedStickers = stickerList.filter(s => s.print_status !== 'printed').length;
+  const previouslyBilledStickers = stickerList.filter(s => !!s.invoiced_in_quotation_id).length;
+  const billableUninvoicedStickers = stickerList.filter(s => s.status === 'activated' && !s.invoiced_in_quotation_id).length;
+
+  // Recent quotations
+  const { data: quotations } = await supabase
+    .from('quotations')
+    .select('*')
+    .eq('organization_id', orgId)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  return res.json({
+    success: true,
+    organization: org,
+    workers: {
+      activeCount: activeWorkerCount || 0,
+      pendingReviews,
+      approvedReviews,
+      rejectedReviews,
+      totalFieldSubmissions: (fieldCollections || []).length
+    },
+    stickers: {
+      total: totalStickers,
+      activated: activatedStickers,
+      unclaimed: unclaimedStickers,
+      disabled: disabledStickers,
+      printed: printedStickers,
+      unprinted: unprintedStickers,
+      previouslyBilled: previouslyBilledStickers,
+      billableUninvoiced: billableUninvoicedStickers
+    },
+    rates: {
+      workerMonthlyRate: Number(org.billing_rate_per_worker || 3.99),
+      stickerUnitPrice: Number(org.sticker_unit_price || 5.00)
+    },
+    quotations: quotations || []
+  });
+});
+
+// 10. Generate or revise quotation for organization with exact integer cents arithmetic
+api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const { notes = '', customWorkerCount, worker_count, sticker_cost, monthly_service_cost, total_amount, revising_quotation_id } = req.body;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
+
+  const { data: org, error: orgErr } = await supabase
+    .from('organizations')
+    .select('*')
+    .eq('id', orgId)
+    .single();
+
+  if (orgErr || !org) {
+    return res.status(404).json({ success: false, error: 'Organization not found' });
+  }
+
+  // If revising an existing quotation, release any stickers previously reserved by it
+  if (revising_quotation_id && typeof revising_quotation_id === 'string') {
+    await supabase
+      .from('stickers')
+      .update({ invoiced_in_quotation_id: null })
+      .eq('invoiced_in_quotation_id', revising_quotation_id);
+
+    await supabase
+      .from('quotations')
+      .update({ status: 'cancelled', notes: 'Superseded by revision / Digantikan oleh sebut harga semakan' })
+      .eq('id', revising_quotation_id);
   }
 
   // 1. Full active roster count (for monthly_service_cost)
@@ -3781,7 +3631,7 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
     ? Number(customWorkerCount)
     : (activeProfileCount || 0);
 
-  // 2. Query never-yet-invoiced stickers for this organization (for one-time sticker_cost)
+  // 2. Query never-yet-invoiced active stickers for this organization (for one-time sticker_cost)
   const { data: uninvoicedStickers } = await supabase
     .from('stickers')
     .select('id')
@@ -3795,19 +3645,17 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
   const stickerUnitPrice = Number(org.sticker_unit_price || 5.00);
   const billingRatePerWorker = Number(org.billing_rate_per_worker || 3.99);
 
-  // sticker_cost reflects only newly added/never-invoiced stickers to prevent double-charging
-  const calculatedStickerCost = sticker_cost !== undefined 
-    ? Number(sticker_cost) 
-    : Number((newStickerCount * stickerUnitPrice).toFixed(2));
+  // Compute using integer cents engine
+  const calculation = calculateB2BQuotation({
+    workerCount: fullRosterCount,
+    stickerCount: newStickerCount,
+    workerRate: billingRatePerWorker,
+    stickerUnitPrice: stickerUnitPrice
+  });
 
-  // monthly_service_cost reflects full active roster count
-  const calculatedMonthlyCost = monthly_service_cost !== undefined 
-    ? Number(monthly_service_cost) 
-    : Number((fullRosterCount * billingRatePerWorker).toFixed(2));
-
-  const calculatedTotal = total_amount !== undefined 
-    ? Number(total_amount) 
-    : Number((calculatedStickerCost + calculatedMonthlyCost).toFixed(2));
+  const calculatedStickerCost = sticker_cost !== undefined ? Number(sticker_cost) : calculation.stickerCost;
+  const calculatedMonthlyCost = monthly_service_cost !== undefined ? Number(monthly_service_cost) : calculation.monthlyServiceCost;
+  const calculatedTotal = total_amount !== undefined ? Number(total_amount) : centsToRm(rmToCents(calculatedStickerCost) + rmToCents(calculatedMonthlyCost));
 
   const { data: quotation, error: qErr } = await supabase
     .from('quotations')
@@ -3818,16 +3666,16 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
       monthly_service_cost: calculatedMonthlyCost,
       total_amount: calculatedTotal,
       status: 'pending',
-      notes: notes ? notes.trim() : null
+      notes: notes ? String(notes).trim() : null
     }])
     .select('*')
     .single();
 
   if (qErr) {
-    return res.status(500).json({ success: false, error: qErr.message });
+    return res.status(500).json({ success: false, error: 'Quotation was not saved / Sebut harga tidak disimpan' });
   }
 
-  // Tag newly invoiced stickers with this quotation ID so they are excluded from future sticker_cost calculations
+  // Tag newly invoiced stickers with this quotation ID to prevent duplicate charges
   if (newStickersToInvoice.length > 0) {
     const stickerIdsToMark = newStickersToInvoice.map(s => s.id);
     await supabase
@@ -3836,10 +3684,10 @@ api.post('/admin/organizations/:id/quotations', verifyAdminServer, async (req, r
       .in('id', stickerIdsToMark);
   }
 
-  return res.json({ success: true, quotation });
+  return res.json({ success: true, quotation, eligibleStickersBilled: newStickerCount });
 });
 
-// 10. List quotations for an organization
+// 11. List quotations for an organization
 api.get('/admin/organizations/:id/quotations', verifyAdminServer, async (req, res) => {
   const orgId = req.params.id;
   const supabase = getSupabaseServer();
@@ -3852,16 +3700,16 @@ api.get('/admin/organizations/:id/quotations', verifyAdminServer, async (req, re
     .order('created_at', { ascending: false });
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   return res.json({ success: true, quotations: data || [] });
 });
 
-// 11. Update quotation status
+// 12. Update quotation status & release reserved stickers on cancellation or record payment evidence
 api.put('/admin/quotations/:id/status', verifyAdminServer, async (req, res) => {
   const quotationId = req.params.id;
-  const { status } = req.body;
+  const { status, payment_method, payment_reference, payment_notes } = req.body;
 
   if (!['pending', 'sent', 'paid', 'overdue', 'cancelled'].includes(status)) {
     return res.status(400).json({ success: false, error: 'Invalid quotation status' });
@@ -3870,15 +3718,35 @@ api.put('/admin/quotations/:id/status', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
   if (!supabase) return res.status(500).json({ error: 'Supabase unavailable' });
 
+  // When a quotation is cancelled, immediately release any stickers reserved by it
+  if (status === 'cancelled') {
+    await supabase
+      .from('stickers')
+      .update({ invoiced_in_quotation_id: null })
+      .eq('invoiced_in_quotation_id', quotationId);
+  }
+
+  const updatePayload: Record<string, any> = { status };
+  if (status === 'paid') {
+    updatePayload.updated_at = new Date().toISOString();
+    if (payment_reference || payment_method) {
+      updatePayload.notes = [
+        payment_method ? `Method: ${payment_method}` : null,
+        payment_reference ? `Ref: ${payment_reference}` : null,
+        payment_notes ? `Notes: ${payment_notes}` : null
+      ].filter(Boolean).join(' | ');
+    }
+  }
+
   const { data, error } = await supabase
     .from('quotations')
-    .update({ status })
+    .update(updatePayload)
     .eq('id', quotationId)
     .select('*')
     .single();
 
   if (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 
   return res.json({ success: true, quotation: data });
@@ -3949,7 +3817,7 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
         }
       }
     } catch (err) {
-      console.error('Error resolving sticker URL:', err);
+      console.error('Error resolving sticker URL:');
     }
   }
 
@@ -3961,5 +3829,12 @@ api.get('/s/:identifier', handleQrResolver);
 
 // Mount API router strictly under /api (never at root, to prevent intercepting SPA routes)
 app.use('/api', api);
+
+// Express must not fall back to HTML stack traces for malformed requests.
+app.use((error: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status=error?.type==='entity.too.large'?413:error?.type==='entity.parse.failed' || error instanceof SyntaxError?400:500;
+  return res.status(status).json({success:false,code:status===500?'INTERNAL_ERROR':'INVALID_REQUEST',
+    error:status===500?'Operation unavailable. Please retry / Operasi tidak tersedia. Sila cuba semula.':'Invalid request / Permintaan tidak sah'});
+});
 
 export default app;

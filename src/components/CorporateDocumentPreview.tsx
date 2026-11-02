@@ -23,7 +23,9 @@ export function CorporateDocumentPreview({ snapshot, controls = true }: { snapsh
       <p className="text-xs text-slate-400">A4 · 100% scale · browser headers/footers off · {snapshot.status === 'issued' ? 'unsigned' : 'draft only'}</p>
     </div>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
-    <iframe ref={frame} title="Corporate document A4 preview" sandbox="allow-scripts allow-modals" srcDoc={html}
-      className="w-full h-[780px] rounded-xl border border-slate-300 bg-white" />
+    <div className="w-full overflow-x-auto rounded-xl bg-slate-900/40 p-2 border border-white/5">
+      <iframe ref={frame} title="Corporate document A4 preview" sandbox="allow-scripts allow-modals allow-same-origin" srcDoc={html}
+        className="w-[840px] min-w-[840px] h-[840px] rounded-xl border border-slate-300 bg-white shadow-lg mx-auto block" />
+    </div>
   </div>;
 }

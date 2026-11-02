@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   ShieldAlert, 
@@ -60,10 +60,14 @@ import {
   Briefcase,
   RotateCcw,
   UserX,
-  Printer
+  Printer,
+  Crown
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { db, getSupabase } from './lib/db';
+import { AdminPagination } from './components/AdminPagination';
+import { watchAdminSession } from './lib/adminSession';
+import { subscriptionGraceRemaining } from '../shared/subscriptionPolicy';
 import ChipPaymentStatus, { startChipCheckout, startChipStickerCheckout } from './components/ChipPaymentStatus';
 import { getT, Language } from './lib/translations';
 import { User, Profile, VisibleFieldsConfig, EmergencyContact, Scan, Sticker, Order, Subscription, AdminOverviewStats, Organization, Quotation, FieldCollectionRecord } from './types';
@@ -76,6 +80,7 @@ const AdminOrganizationsView = React.lazy(() => import('./components/AdminOrgani
 const AdminReviewQueueView = React.lazy(() => import('./components/AdminReviewQueueView').then(m => ({ default: m.AdminReviewQueueView })));
 const AdminStickerLookupView = React.lazy(() => import('./components/AdminStickerLookupView').then(m => ({ default: m.AdminStickerLookupView })));
 const AdminB2CPrintQueueView = React.lazy(() => import('./components/AdminB2CPrintQueueView').then(m => ({ default: m.AdminB2CPrintQueueView })));
+const MasterControlView = React.lazy(() => import('./components/MasterControlView').then(m => ({ default: m.MasterControlView })));
 const FaqSection = React.lazy(() => import('./components/FaqSection').then(m => ({ default: m.FaqSection })));
 import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
 
@@ -132,7 +137,7 @@ const HYPERSPEED_OPTIONS = {
 const getInitialPage = (): 
   'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
   'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-  'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect' => {
+  'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'admin-master' | 'field-collect' => {
   if (typeof window === 'undefined') return 'home';
   const path = window.location.pathname;
   if (path.startsWith('/p/')) return 'emergency';
@@ -143,6 +148,7 @@ const getInitialPage = ():
   if (path.includes('/reset-password') || window.location.hash.includes('type=recovery')) return 'reset-password';
   if (path.includes('/activate') || new URLSearchParams(window.location.search).has('pin')) return 'activate';
   if (path.includes('/shop')) return 'shop';
+  if (path.includes('/admin/master')) return 'admin-master';
   if (path.includes('/admin')) return 'admin-dashboard';
   return 'home';
 };
@@ -156,8 +162,14 @@ export default function App() {
   const [page, setPage] = useState<
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'field-collect'
+    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'admin-master' | 'field-collect'
   >(getInitialPage);
+
+  // Executive Master Admin State
+  const [isMasterAdmin, setIsMasterAdmin] = useState<boolean>(false);
+  const privilegeRevision = useRef(0);
+  const accountRevision = useRef(0);
+  const accountLoadRequired = useRef(false);
 
   // B2B Organizations & Worksite Field Collection States
   const [adminOrganizations, setAdminOrganizations] = useState<Organization[]>([]);
@@ -214,10 +226,6 @@ export default function App() {
   const [shopAddress, setShopAddress] = useState<string>('');
   const [isPurchasing, setIsPurchasing] = useState<boolean>(false);
   const [purchasedStickers, setPurchasedStickers] = useState<{ pin: string }[]>([]);
-
-  // PIECE 4 State (Opt-in GPS Location)
-  const [gpsPromptVisible, setGpsPromptVisible] = useState<boolean>(false);
-  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   // PIECE 5 State (Subscriptions)
   const [subscription, setSubscription] = useState<Subscription | null>(null);
@@ -298,8 +306,12 @@ export default function App() {
 
   // ADMIN PANEL STATES
   const [adminStats, setAdminStats] = useState<AdminOverviewStats | null>(null);
+  const [adminUserOffset,setAdminUserOffset] = useState(0);
+  const [adminUserTotal,setAdminUserTotal] = useState(0);
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [adminUserSearch, setAdminUserSearch] = useState<string>('');
+  const [adminQuickFind,setAdminQuickFind] = useState('');
+  const adminRequestIds = useRef(new Map<string,string>());
   const [selectedAdminUserModal, setSelectedAdminUserModal] = useState<any | null>(null);
   const [adminUserToDelete, setAdminUserToDelete] = useState<any | null>(null);
   const [adminDeletePermanent, setAdminDeletePermanent] = useState<boolean>(false);
@@ -324,9 +336,19 @@ export default function App() {
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeStickers, setActiveStickers] = useState<Sticker[]>([]);
   const [viewingStickers, setViewingStickers] = useState<Sticker[]>([]);
-  const [configStatus, setConfigStatus] = useState<{ supabaseConfigured: boolean; resendConfigured: boolean } | null>(null);
+  const [configStatus, setConfigStatus] = useState<{ supabaseConfigured: boolean } | null>(null);
 
   const t = getT(lang);
+
+  const clearAccountState = () => {
+    accountRevision.current++;accountLoadRequired.current=true;adminRequestIds.current.clear();
+    setUser(null);setIsMasterAdmin(false);setProfile(null);setUserProfiles([]);setSelectedProfileId('');
+    setContacts([]);setScans([]);setSubscription(null);setActiveStickers([]);setEditContacts([]);setQrCodeDataUrl('');
+    setEditBloodType('Unknown');setEditAllergies('');setEditConditions('');setEditMedications('');setEditOrganDonor(false);setEditDoctorContact('');
+    setEditMedInsuranceProvider('');setEditMedInsurancePolicy('');setEditMedInsuranceHotline('');
+    setEditVehInsuranceProvider('');setEditVehInsurancePolicy('');setEditVehInsuranceHotline('');
+    setAdminUsers([]);setAdminOrders([]);setAdminSubscriptions([]);setAdminOrganizations([]);
+  };
 
   // Parse path or queries for deep links on startup
   useEffect(() => {
@@ -374,6 +396,9 @@ export default function App() {
       if (currentUser) {
         setUser(currentUser);
         await loadUserData(currentUser.id);
+        if (currentUser.is_admin) {
+          await checkAdminAccessServer(currentUser.id);
+        }
       }
 
       if (window.location.pathname.startsWith('/field-collect')) {
@@ -402,8 +427,12 @@ export default function App() {
       } else if (window.location.pathname.includes('/admin')) {
         if (currentUser) {
           const verifiedAdmin = await checkAdminAccessServer(currentUser.id);
-          if (verifiedAdmin) {
-            if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
+          if (verifiedAdmin.isAdmin) {
+            if (window.location.pathname.includes('/admin/master')) {
+              if (verifiedAdmin.isMasterAdmin) setPage('admin-master');
+              else setPage('admin-dashboard');
+            }
+            else if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
             else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
             else if (window.location.pathname.includes('/admin/b2c-print')) setPage('admin-b2c-print');
             else if (window.location.pathname.includes('/admin/sticker-lookup')) setPage('admin-sticker-lookup');
@@ -445,6 +474,8 @@ export default function App() {
         const orgId = parts[2] || '';
         setFieldCollectOrgId(orgId);
         setPage('field-collect');
+      } else if (window.location.pathname.includes('/admin/master')) {
+        setPage('admin-master');
       } else if (window.location.pathname.includes('/admin/b2c-print')) {
         setPage('admin-b2c-print');
       } else if (window.location.pathname.includes('/admin/sticker-lookup')) {
@@ -459,6 +490,16 @@ export default function App() {
         } else {
           setPage('admin-organizations');
         }
+      } else if (window.location.pathname.includes('/admin/users')) {
+        setPage('admin-users');
+      } else if (window.location.pathname.includes('/admin/stickers')) {
+        setPage('admin-stickers');
+      } else if (window.location.pathname.includes('/admin/orders')) {
+        setPage('admin-orders');
+      } else if (window.location.pathname.includes('/admin/subscriptions')) {
+        setPage('admin-subscriptions');
+      } else if (window.location.pathname.includes('/admin')) {
+        setPage('admin-dashboard');
       } else if (window.location.pathname.includes('/privacy')) {
         setPage('privacy');
       } else if (window.location.pathname.includes('/terms')) {
@@ -479,21 +520,21 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     handleUrlRouting();
 
-    // Listen for Supabase password recovery events
+    // Listen for Supabase auth state events
     const supabase = getSupabase();
-    let authSub: any = null;
-    if (supabase) {
-      const { data } = supabase.auth.onAuthStateChange(async (event: string) => {
-        if (event === 'PASSWORD_RECOVERY') {
-          setPage('reset-password');
-        }
-      });
-      authSub = data.subscription;
-    }
-
+    const stopAuth = supabase ? watchAdminSession(supabase.auth, {
+      invalidate: () => { privilegeRevision.current++; setIsMasterAdmin(false); },
+      loadUser: () => db.getSessionUser(),
+      verify: current => checkAdminAccessServer(current.id, false),
+      apply: (current, access) => { setUser(current); setIsMasterAdmin(access.isAdmin && access.isMasterAdmin);
+        if(current && accountLoadRequired.current) {accountLoadRequired.current=false;void loadUserData(current.id);} },
+      recovery: () => setPage('reset-password'),
+      accountChanged: clearAccountState
+    }) : undefined;
     return () => {
+      privilegeRevision.current++;
       window.removeEventListener('popstate', handlePopState);
-      if (authSub) authSub.unsubscribe();
+      stopAuth?.();
     };
   }, []);
 
@@ -515,16 +556,26 @@ export default function App() {
   }, [page]);
 
   // Server-side Admin Verification Check
-  const checkAdminAccessServer = async (userId: string): Promise<boolean> => {
+  const checkAdminAccessServer = async (userId: string, apply = true): Promise<{ isAdmin: boolean; isMasterAdmin: boolean }> => {
+    const revision = ++privilegeRevision.current;
     try {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/check-access', {
         headers: { ...authHeaders },
         cache: 'no-store'
       });
-      return res.ok;
+      if (res.ok) {
+        const data = await res.json();
+        const isMaster = data.isAdmin === true && data.isMasterAdmin === true;
+        if (revision !== privilegeRevision.current) return { isAdmin:false, isMasterAdmin:false };
+        if (apply) setIsMasterAdmin(isMaster);
+        return { isAdmin: data.isAdmin === true, isMasterAdmin: isMaster };
+      }
+      if (apply && revision === privilegeRevision.current) setIsMasterAdmin(false);
+      return { isAdmin: false, isMasterAdmin: false };
     } catch (err) {
-      return false;
+      if (apply && revision === privilegeRevision.current) setIsMasterAdmin(false);
+      return { isAdmin: false, isMasterAdmin: false };
     }
   };
 
@@ -536,8 +587,10 @@ export default function App() {
 
   // Pre-load user profile information, family profiles, scans, and subscription
   const loadUserData = async (userId: string, targetProfileIdToSelect?: string) => {
+    const revision=accountRevision.current;
     try {
       const allProfiles = await db.getProfilesByUserId(userId);
+      if(revision!==accountRevision.current) return;
       setUserProfiles(allProfiles);
 
       const activeId = targetProfileIdToSelect || selectedProfileId;
@@ -584,6 +637,7 @@ export default function App() {
         setEditDoctorContact(userProfile.doctor_contact || '');
 
         const userContacts = await db.getContactsByProfileId(userProfile.id);
+        if(revision!==accountRevision.current) return;
         setContacts(userContacts);
 
         const filled = [
@@ -603,14 +657,17 @@ export default function App() {
             light: '#ffffff'
           }
         });
+        if(revision!==accountRevision.current) return;
         setQrCodeDataUrl(qrUrl);
 
         // Load scan history logs
         const userScans = await db.getScansByProfileId(userProfile.id);
+        if(revision!==accountRevision.current) return;
         setScans(userScans);
 
         // Load active physical stickers
         const userStickers = await db.getStickersByProfileId(userProfile.id);
+        if(revision!==accountRevision.current) return;
         setActiveStickers(userStickers);
       } else {
         setProfile(null);
@@ -626,6 +683,7 @@ export default function App() {
           cache: 'no-store'
         });
         const subData = await subRes.json();
+        if(revision!==accountRevision.current) return;
         if (subData.success && subData.subscription) {
           setSubscription(subData.subscription);
         }
@@ -657,18 +715,19 @@ export default function App() {
     }
   };
 
-  const loadAdminUsers = async (searchQuery: string = '') => {
+  const loadAdminUsers = async (searchQuery: string = '', offset = 0) => {
     if (!user) return;
     setIsAdminLoading(true);
     try {
       const authHeaders = await db.getAuthHeaders();
-      const res = await fetch(`/api/admin/users?search=${encodeURIComponent(searchQuery)}`, {
+      const res = await fetch(`/api/admin/users?search=${encodeURIComponent(searchQuery)}&limit=50&offset=${offset}`, {
         headers: { ...authHeaders },
         cache: 'no-store'
       });
       if (res.ok) {
         const data = await res.json();
         setAdminUsers(data.users || []);
+        setAdminUserOffset(offset);setAdminUserTotal(data.total || 0);
       }
     } catch (err) {
       console.error('Admin users load error:', err);
@@ -820,6 +879,9 @@ export default function App() {
 
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     if (!user) return;
+    const key=`order:${orderId}:${newStatus}`;
+    const requestId=adminRequestIds.current.get(key) || crypto.randomUUID();
+    adminRequestIds.current.set(key,requestId);
     try {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/orders/${orderId}/status`, {
@@ -828,11 +890,12 @@ export default function App() {
           'Content-Type': 'application/json',
           ...authHeaders
         },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, requestId })
       });
       const data = await res.json();
       if (data.success) {
-        setAdminOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus as any } : o));
+        adminRequestIds.current.delete(key);
+        setAdminOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...data.order } : o));
         showToast(lang === 'bm' ? 'Status pesanan berjaya dikemas kini!' : 'Order status updated successfully!', 'success');
       } else {
         showToast(data.error || t.toastErrorGeneric, 'error');
@@ -846,6 +909,9 @@ export default function App() {
 
   const handleUpdateSubStatus = async (targetUserId: string, newStatus: string) => {
     if (!user) return;
+    const key=`subscription:${targetUserId}:${newStatus}`;
+    const requestId=adminRequestIds.current.get(key) || crypto.randomUUID();
+    adminRequestIds.current.set(key,requestId);
     try {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/subscriptions/${targetUserId}/status`, {
@@ -854,14 +920,15 @@ export default function App() {
           'Content-Type': 'application/json',
           ...authHeaders
         },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({ status: newStatus, requestId })
       });
       const data = await res.json();
       if (data.success) {
-        setAdminSubscriptions(prev => prev.map(s => s.user_id === targetUserId ? { ...s, status: newStatus as any } : s));
+        adminRequestIds.current.delete(key);
+        setAdminSubscriptions(prev => prev.map(s => s.user_id === targetUserId ? { ...s, ...data.subscription } : s));
         // If updating the currently logged-in user's subscription, update local state immediately
         if (targetUserId === user.id) {
-          setSubscription(prev => prev ? { ...prev, status: newStatus as any } : { status: newStatus as any, current_period_end: new Date().toISOString(), phone_verified: false });
+          setSubscription(data.subscription);
         }
         showToast(lang === 'bm' ? 'Status langganan dikemas kini!' : 'Subscription status updated successfully!', 'success');
       } else {
@@ -885,10 +952,7 @@ export default function App() {
   };
 
   const getPastDueDaysRemaining = (): number => {
-    if (!subscription || subscription.status !== 'past_due') return 14;
-    const since = subscription.past_due_since ? new Date(subscription.past_due_since).getTime() : Date.now();
-    const elapsedDays = Math.floor((Date.now() - since) / (1000 * 60 * 60 * 24));
-    return Math.max(0, 14 - elapsedDays);
+    return subscriptionGraceRemaining(subscription);
   };
 
   const handleToggleAdminFlag = async (targetUserId: string, currentFlag: boolean) => {
@@ -1034,7 +1098,6 @@ export default function App() {
     setViewingUser(null);
     setViewingContacts([]);
     setViewingStickers([]);
-    setGpsPromptVisible(false);
     setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Dimuatkan...' : 'Loading...' });
     
     try {
@@ -1083,11 +1146,8 @@ export default function App() {
 
       if (targetProfile.is_hidden || (targetProfile as any).is_private || targetProfile.is_active === false) return;
 
-      // Prompt opt-in GPS Location sharing
-      setGpsPromptVisible(true);
-
-      // Dispatch initial scan log (without GPS first)
-      await dispatchScanLog(targetProfile.id, null, false);
+      // Dispatch minimal non-location scan log
+      await dispatchScanLog(targetProfile.id);
     } catch (err) {
       console.error('Error loading public emergency profile:', err);
       setScanStatus({ sending: false, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Maklumat profil dimuatkan.' : 'Profile data loaded.' });
@@ -1095,11 +1155,7 @@ export default function App() {
   };
 
   // Dispatch scan log to backend server route
-  const dispatchScanLog = async (
-    profileId: string, 
-    coords: { lat: number; lng: number } | null, 
-    locationShared: boolean
-  ) => {
+  const dispatchScanLog = async (profileId: string) => {
     try {
       const res = await fetch('/api/scan', {
         method: 'POST',
@@ -1108,9 +1164,6 @@ export default function App() {
         body: JSON.stringify({
           profileId: profileId,
           profile_id: profileId,
-          latitude: coords?.lat,
-          longitude: coords?.lng,
-          locationShared: locationShared,
           userAgent: navigator.userAgent
         })
       });
@@ -1123,40 +1176,11 @@ export default function App() {
           sent: true,
           success: true,
           cooldown: !!data.cooldownActive,
-          message: data.cooldownActive 
-            ? (lang === 'bm' ? 'Imbasan dirakam. (Tempoh bertenang 30 minit aktif)' : 'Scan recorded. (30-minute cooldown active)') 
-            : (lang === 'bm' ? 'Imbasan profil dirakam & maklumat perubatan dimuatkan.' : 'Profile scan recorded & medical details loaded.')
+          message: lang === 'bm' ? 'Imbasan profil dirakam & maklumat perubatan dimuatkan.' : 'Profile scan recorded & medical details loaded.'
         });
       }
     } catch (err) {
       console.error('Scan dispatch error:', err);
-    }
-  };
-
-  // Handle Location Allow / Skip (PIECE 4)
-  const handleAllowGps = () => {
-    setGpsPromptVisible(false);
-    if (navigator.geolocation && viewingProfile) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setUserCoords(coords);
-          dispatchScanLog(viewingProfile.id, coords, true);
-          showToast(t.locationSharedThanks, 'success');
-        },
-        (err) => {
-          console.warn('Geolocation error:', err);
-          dispatchScanLog(viewingProfile.id, null, false);
-        },
-        { enableHighAccuracy: true, timeout: 8000 }
-      );
-    }
-  };
-
-  const handleSkipGps = () => {
-    setGpsPromptVisible(false);
-    if (viewingProfile) {
-      dispatchScanLog(viewingProfile.id, null, false);
     }
   };
 
@@ -1511,8 +1535,8 @@ export default function App() {
       showToast(t.toastLoginSuccess, 'success');
 
       // Check admin status server-side
-      const isAdminUser = await checkAdminAccessServer(loggedInUser.id);
-      if (isAdminUser) {
+      const adminAccess = await checkAdminAccessServer(loggedInUser.id);
+      if (adminAccess.isAdmin) {
         setPage('admin-dashboard');
         await loadAdminOverview(loggedInUser.id);
       } else {
@@ -1571,12 +1595,12 @@ export default function App() {
 
   // Sign out helper
   const handleSignOut = async () => {
-    await db.logout();
-    setUser(null);
-    setProfile(null);
-    setContacts([]);
-    setScans([]);
-    setSubscription(null);
+    try { await db.logout(); }
+    catch {
+      showToast(lang==='bm'?'Log keluar tidak dapat disahkan. Sila cuba semula.':'Logout could not be confirmed. Please retry.','error');
+      return;
+    }
+    clearAccountState();
     setLoginEmail('');
     setLoginPassword('');
     showToast(t.toastLogoutSuccess, 'success');
@@ -1892,7 +1916,7 @@ export default function App() {
     <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-[#070A12] text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
       
       {/* 1. Background Hyperspeed WebGL Effect */}
-      {page !== 'emergency' && page !== 'field-collect' && (
+      {page === 'home' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
           <React.Suspense fallback={<div className="w-full h-full bg-[#070A12]" />}>
             <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
@@ -1985,12 +2009,29 @@ export default function App() {
                     <button 
                       onClick={async () => {
                         setPage('admin-dashboard');
+                        window.history.pushState({}, '', '/admin/dashboard');
+                        await checkAdminAccessServer(user.id);
                         await loadAdminOverview(user.id);
                       }}
-                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page.startsWith('admin') ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
+                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
                     >
                       <Shield size={14} />
                       <span>{t.adminPanel}</span>
+                    </button>
+                  )}
+
+                  {/* MASTER CONTROL LINK (Exclusive to Founder / Master Admin) */}
+                  {isMasterAdmin && (
+                    <button
+                      onClick={() => {
+                        setPage('admin-master');
+                        window.history.pushState({}, '', '/admin/master');
+                      }}
+                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
+                      title={lang === 'bm' ? 'Pusat Kawalan Utama (Pengasas)' : 'Master Control Center (Founder)'}
+                    >
+                      <Crown size={14} className="text-amber-400" />
+                      <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
                     </button>
                   )}
 
@@ -2091,12 +2132,28 @@ export default function App() {
                     <button 
                       onClick={async () => {
                         setPage('admin-dashboard');
+                        window.history.pushState({}, '', '/admin/dashboard');
                         setMobileMenuOpen(false);
+                        await checkAdminAccessServer(user.id);
                         await loadAdminOverview(user.id);
                       }}
                       className="block w-full text-left py-2 text-amber-400 font-black text-sm flex items-center gap-2"
                     >
                       <Shield size={16} /> {t.adminPanel}
+                    </button>
+                  )}
+
+                  {isMasterAdmin && (
+                    <button
+                      onClick={() => {
+                        setPage('admin-master');
+                        window.history.pushState({}, '', '/admin/master');
+                        setMobileMenuOpen(false);
+                      }}
+                      className="block w-full text-left py-2 text-amber-300 font-black text-sm flex items-center gap-2 bg-amber-500/15 px-3 rounded-xl border border-amber-500/30 mb-1"
+                    >
+                      <Crown size={16} className="text-amber-400" />
+                      <span>{lang === 'bm' ? 'Kawalan Utama (Pengasas)' : 'Master Control (Founder)'}</span>
                     </button>
                   )}
 
@@ -2279,14 +2336,14 @@ export default function App() {
 
                       <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
                         <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/30">
-                          <MapPin size={20} />
+                          <ShieldCheck size={20} />
                         </div>
                         <div>
                           <h4 className="font-bold text-white text-sm">
-                            {lang === 'bm' ? 'Notifikasi Lokasi GPS' : 'GPS Location Alerts'}
+                            {lang === 'bm' ? 'Akses Pantas Tanpa Aplikasi' : 'Instant App-Free Access'}
                           </h4>
                           <p className="text-white/60">
-                            {lang === 'bm' ? 'Notifikasi e-mel automatik dihantar apabila QR anda diimbas.' : 'Automated email alerts dispatched whenever your QR is scanned.'}
+                            {lang === 'bm' ? 'Penyelamat mengimbas terus menggunakan kamera telefon pintar biasa.' : 'Responders scan directly using any standard smartphone camera.'}
                           </p>
                         </div>
                       </div>
@@ -2451,7 +2508,7 @@ export default function App() {
                           {lang === 'bm' ? 'Langganan Perlindungan Jaga' : 'Jaga Active Protection'}
                         </h3>
                         <p className="text-xs text-white/60 mt-1">
-                          {lang === 'bm' ? 'Akses penuh ke sistem amaran kecemasan, notifikasi e-mel GPS, dan profil perubatan 24/7.' : 'Full access to emergency alert dispatch, GPS email notifications, and 24/7 medical profile.'}
+                          {lang === 'bm' ? 'Akses penuh ke profil perubatan kecemasan digital 24/7 dan panggilan waris pantas.' : 'Full access to 24/7 digital emergency medical profile and instant contact dialing.'}
                         </p>
                       </div>
 
@@ -2467,11 +2524,11 @@ export default function App() {
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Notifikasi e-mel amaran imbasan automatik' : 'Automated emergency scan email alerts'}</span>
+                          <span>{lang === 'bm' ? 'Akses pantas maklumat perubatan kritikal tanpa aplikasi' : 'Instant app-free access to critical medical data'}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Perkongsian lokasi GPS opt-in untuk responder' : 'Opt-in GPS coordinates dispatch'}</span>
+                          <span>{lang === 'bm' ? 'Panggilan terus satu sentuhan kepada waris terdekat' : 'One-touch direct dialing to emergency contacts'}</span>
                         </li>
                         <li className="flex items-center gap-2">
                           <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
@@ -2503,6 +2560,11 @@ export default function App() {
           {page.startsWith('admin') && user?.is_admin && (
             <div className="space-y-8 py-4">
               
+              <form role="search" aria-label={lang==='bm'?'Cari pelanggan pentadbiran':'Administrative customer search'} className="flex flex-wrap items-center gap-3" onSubmit={e=>{e.preventDefault();setAdminUserSearch(adminQuickFind);setPage('admin-users');void loadAdminUsers(adminQuickFind);}}>
+                <label htmlFor="admin-quick-find" className="text-xs font-semibold text-white/70">{lang==='bm'?'Cari pelanggan':'Find a customer'}</label>
+                <input id="admin-quick-find" value={adminQuickFind} onChange={e=>setAdminQuickFind(e.target.value)} placeholder={lang==='bm'?'Nama, e-mel atau telefon':'Name, email or phone'} className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/5 px-4 py-2 text-sm"/>
+                <button type="submit" disabled={isAdminLoading} className="rounded-xl border border-amber-500/40 px-4 py-2 text-xs font-bold text-amber-300 disabled:opacity-40">{lang==='bm'?'Cari':'Search'}</button>
+              </form>
               {/* Admin Header & Nav Tabs */}
               {/* Top Navigation & Status Bar */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
@@ -2610,6 +2672,24 @@ export default function App() {
                 >
                   <Printer size={16} /> {t.tabB2CPrint}
                 </button>
+
+                {/* Exclusive Master Admin Control Tab */}
+                {isMasterAdmin && (
+                  <button
+                    onClick={() => {
+                      setPage('admin-master');
+                      window.history.pushState({}, '', '/admin/master');
+                    }}
+                    className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 border ${
+                      page === 'admin-master'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg font-black'
+                        : 'bg-gradient-to-r from-amber-500/20 to-amber-600/20 text-amber-300 border-amber-500/40 hover:from-amber-500/30 hover:to-amber-600/30'
+                    }`}
+                  >
+                    <Crown size={16} className="text-amber-400" />
+                    <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
+                  </button>
+                )}
               </div>
 
               {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
@@ -2722,7 +2802,8 @@ export default function App() {
                         className="w-full bg-white/10 border border-white/20 rounded-2xl pl-11 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
                       />
                     </div>
-                    <span className="text-xs text-white/50">{adminUsers.length} {lang === 'bm' ? 'Pengguna Dijumpai' : 'Users Found'}</span>
+                    <span className="text-xs text-white/50">{adminUserTotal} {lang === 'bm' ? 'Pengguna Dijumpai' : 'Users Found'}</span>
+                    <AdminPagination offset={adminUserOffset} total={adminUserTotal} busy={isAdminLoading} language={lang} label={lang==='bm'?'Halaman pelanggan':'Customer pages'} onChange={offset=>loadAdminUsers(adminUserSearch,offset)}/>
                   </div>
 
                   <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
@@ -3490,6 +3571,24 @@ export default function App() {
                     showToast={showToast}
                   />
                 </React.Suspense>
+              )}
+
+              {/* ADMIN PAGE 10: MASTER CONTROL (EXECUTIVE FOUNDER TIER) */}
+              {page === 'admin-master' && (
+                isMasterAdmin ? (
+                  <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>{lang === 'bm' ? 'Memuatkan Pusat Kawalan Utama...' : 'Loading Master Control Center...'}</div>}>
+                    <MasterControlView
+                      lang={lang}
+                      userId={user?.id || ''}
+                      showToast={showToast}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <div className="p-12 text-center text-white/60 space-y-3">
+                    <div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto"></div>
+                    <p className="text-sm font-medium">{lang === 'bm' ? 'Mengesahkan kelayakan Pusat Kawalan Utama...' : 'Verifying Master Control credentials...'}</p>
+                  </div>
+                )
               )}
 
             </div>
@@ -6051,29 +6150,6 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  {/* OPT-IN GPS LOCATION PROMPT BANNER (PIECE 4) */}
-                  {gpsPromptVisible && (
-                    <div className="bg-emerald-500/20 border-2 border-emerald-500/40 backdrop-blur-xl p-5 rounded-3xl space-y-3 shadow-2xl text-center">
-                      <div className="flex items-center justify-center gap-2 text-emerald-300 font-bold text-sm">
-                        <MapPin size={20} className="animate-bounce text-emerald-400" />
-                        <span>{t.gpsPrompt}</span>
-                      </div>
-                      <div className="flex justify-center gap-3 pt-1">
-                        <button 
-                          onClick={handleAllowGps}
-                          className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-6 py-2.5 rounded-full shadow-lg transition"
-                        >
-                          {t.shareLocationBtn}
-                        </button>
-                        <button 
-                          onClick={handleSkipGps}
-                          className="liquid-glass hover:bg-white/10 text-white/80 text-xs px-5 py-2.5 rounded-full transition"
-                        >
-                          {lang === 'bm' ? 'Langkau (Skip)' : 'Skip'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
 
                   {/* Emergency Visual Banner */}
                   <div className="bg-[#FF2A2A] neon-red-glow text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
