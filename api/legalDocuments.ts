@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { buildLegalDocument, getLegalTemplate, legalTemplates, validateLegalValues } from '../shared/legalTemplates.js';
 import { CorporateSettings, DocumentSnapshot, missingCorporateFields, normalizeCorporateSettings, validCorporateSettings } from '../shared/corporateDocuments.js';
 import { renderCorporateDocument } from '../src/lib/corporateLetterhead.js';
@@ -22,6 +23,25 @@ export function registerLegalDocumentRoutes(router: express.Router, admin: expre
   }
   async function store(db: any, snapshot: DocumentSnapshot, documentReference: string, actor: string, id: string = crypto.randomUUID()) {
     const frozen = { ...snapshot, renderedHtml: renderCorporateDocument(snapshot) };
+    // Business documents use the same registry as the simple creator. Template-review
+    // events remain library metadata and must never inflate business-document counters.
+    if (snapshot.document.legal && !['template_review','template_approval'].includes(snapshot.workflow?.type || '')) {
+      const organizationId = snapshot.document.legal.organizationId;
+      if (!uuid(organizationId)) throw new Error('Select a verified organization before retaining a legal business document.');
+      const sourceId = snapshot.workflow?.sourceId;
+      let revision = 0;
+      if (sourceId) {
+        const head = await db.from('corporate_documents').select('revision').eq('id',sourceId).maybeSingle();
+        if (head.error || !head.data) throw new Error('Legacy draft requires explicit identity reconciliation before issuance.');
+        revision = head.data.revision;
+      }
+      const command = await db.rpc('jaga_document_command', { p_actor:actor,p_request:id,
+        p_action:sourceId ? 'finalize' : 'create',p_id:sourceId || id,p_expected:revision,
+        p_input:{organizationId,customerId:null,snapshotId:id,totalSen:0,snapshot:frozen,
+          clientHash:crypto.createHash('sha256').update(JSON.stringify(snapshot.document)).digest('hex')} });
+      if (command.error) throw new Error('Document transaction rejected; no completion confirmed. Check current version and registry installation.');
+      return {id:sourceId || id,snapshot:frozen,revision:command.data.revision};
+    }
     const { error } = await db.from('corporate_document_snapshots').insert({ id, reference: documentReference, kind: snapshot.document.kind, snapshot: frozen, created_by: actor });
     if (error) throw new Error('Document write failed; no completion is confirmed. Verify workflow storage and migration.');
     return { id, snapshot: frozen };
@@ -106,7 +126,8 @@ export function registerLegalDocumentRoutes(router: express.Router, admin: expre
       const template = getLegalTemplate(binding.templateId);
       if (binding.templateVersion !== template.version) return res.status(409).json({ success: false, error: 'Master version changed. Regenerate for review.' });
       const rebuilt = buildLegalDocument(template.id, binding.values, source.settings, true, binding.organizationId);
-      if (JSON.stringify(rebuilt) !== JSON.stringify(source.document)) return res.status(409).json({ success: false, error: 'Draft differs from reviewed master wording. Regenerate from the approved version.' });
+      // PostgreSQL JSONB normalizes object key order. Compare content, not serialization order.
+      if (!isDeepStrictEqual(JSON.parse(JSON.stringify(rebuilt)), source.document)) return res.status(409).json({ success: false, error: 'Draft differs from reviewed master wording. Regenerate from the approved version.' });
       if (missingCorporateFields(source.settings).length || !validCorporateSettings(source.settings) || source.settings.registrationExpiry < new Date().toISOString().slice(0, 10))
         return res.status(409).json({ success: false, error: 'Complete, approved and current corporate settings are required.' });
       const digest = legalTemplateDigest(template.id);
@@ -119,7 +140,7 @@ export function registerLegalDocumentRoutes(router: express.Router, admin: expre
       const existing = await db.from('corporate_document_snapshots').select('snapshot').eq('id', issueId).maybeSingle();
       if (existing.error) throw new Error('Issue lookup failed');
       if (existing.data?.snapshot?.status === 'issued' && existing.data.snapshot.workflow?.sourceId === req.params.id)
-        return res.json({ success: true, id: issueId, snapshot: existing.data.snapshot, duplicate: true });
+        return res.json({ success: true, id: req.params.id, snapshot: existing.data.snapshot, duplicate: true });
       const issued: DocumentSnapshot = { ...source, status: 'issued', renderedHtml: undefined,
         workflow: { type: 'document_issue', templateId: template.id, templateVersion: template.version, templateDigest: digest,
           actor: (req as any).authUser.id, at: new Date().toISOString(), sourceId: req.params.id, approvalId: approval.id } };
@@ -128,7 +149,7 @@ export function registerLegalDocumentRoutes(router: express.Router, admin: expre
       } catch (writeError) {
         const retry = await db.from('corporate_document_snapshots').select('snapshot').eq('id', issueId).maybeSingle();
         if (!retry.error && retry.data?.snapshot?.status === 'issued' && retry.data.snapshot.workflow?.sourceId === req.params.id)
-          return res.json({ success: true, id: issueId, snapshot: retry.data.snapshot, duplicate: true });
+          return res.json({ success: true, id: req.params.id, snapshot: retry.data.snapshot, duplicate: true });
         throw writeError;
       }
     } catch (e) { res.status(503).json({ success: false, error: (e as Error).message }); }

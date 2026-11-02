@@ -6,7 +6,7 @@ interface Dependencies {
   getDatabase: () => any;
   privileged: () => boolean;
   env: () => Record<string, string | undefined>;
-  allowAttempt: (key: string) => boolean;
+  allowAttempt: (key: string) => boolean | Promise<boolean>;
   service?: (config: ReturnType<typeof chipConfig>) => ChipService;
 }
 const paymentColumns = 'id,environment,user_id,purpose,idempotency_key,chip_purchase_id,chip_checkout_url,currency,amount_cents,status,profile_id,order_id,chip_response,processed_at';
@@ -115,7 +115,7 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
   router.post('/payments/chip/checkout', authenticate, async (req, res) => {
     try {
       const actor = (req as any).user, auth = (req as any).authUser;
-      if (!deps.allowAttempt(`chip:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
+      if (!await deps.allowAttempt(`chip:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
       const { purpose, profileId, pin } = req.body || {};
       if (!['activation', 'renewal', 'subscription'].includes(purpose) ||
           Object.keys(req.body || {}).some(k => !['purpose', 'profileId', 'pin'].includes(k))) {
@@ -193,7 +193,7 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
     try {
       const actor = (req as any).user, auth = (req as any).authUser;
       if (!actor || !auth) throw new PaymentError('UNAUTHORIZED', 'Authentication required.', 401);
-      if (!deps.allowAttempt(`chip-sticker:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
+      if (!await deps.allowAttempt(`chip-sticker:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
 
       const { quantity, shippingAddress, channel = 'website' } = req.body || {};
 
@@ -324,7 +324,7 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
   });
   router.post('/payments/chip/:id/refresh', authenticate, async (req, res) => {
     try {
-      if (!deps.allowAttempt(`chip-refresh:${(req as any).authUser.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many verification attempts. Please try again later.', 429);
+      if (!await deps.allowAttempt(`chip-refresh:${(req as any).authUser.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many verification attempts. Please try again later.', 429);
       if (!UUID.test(req.params.id)) throw new PaymentError('INVALID_PAYMENT', 'Invalid payment ID.', 400);
       const db = database(), row = await findPayment(db, req.params.id);
       if (!row || row.user_id !== (req as any).authUser.id) throw new PaymentError('PAYMENT_NOT_FOUND', 'Payment not found.', 404);

@@ -1,3 +1,4 @@
+import { clearSensitiveAccountCache } from './sensitiveCache';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { User, Profile, EmergencyContact, Scan, Sticker, UserConsentRecord, LocalStorageState } from '../types';
 
@@ -20,7 +21,9 @@ let supabaseInstance: SupabaseClient | null = null;
 export function getSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
   if (!supabaseInstance) {
+    clearSensitiveAccountCache();
     supabaseInstance = createClient(supabaseUrl, supabasePublishableKey);
+    supabaseInstance.auth.onAuthStateChange(() => { clearSensitiveAccountCache(); });
   }
   return supabaseInstance;
 }
@@ -149,16 +152,12 @@ export const db = {
         const { data } = await supabase
           .from('users')
           .select('*')
-          .eq('id', user.id)
-          .single();
+          .or(`auth_user_id.eq.${user.id},id.eq.${user.id}`)
+          .maybeSingle();
         if (data) return data as User;
-        return {
-          id: user.id,
-          full_name: user.user_metadata.full_name || '',
-          phone: user.phone || '',
-          email: user.email || '',
-          created_at: user.created_at
-        };
+        // A failed/missing database identity is not an alternate account identity.
+        // Explicit login can safely resume provisioning through the server API.
+        return null;
       }
       return null;
     } else {
@@ -205,71 +204,21 @@ export const db = {
         }
       });
       if (error) return { user: null, error: error.message };
+      if (data.user && !data.session) return {user:null,error:'Please verify your email, then log in to complete your profile and consent / Sila sahkan e-mel, kemudian log masuk untuk melengkapkan profil dan persetujuan.'};
       if (data.user) {
-        const newUser: User = {
-          id: data.user.id,
-          auth_user_id: data.user.id,
-          full_name: fullName,
-          phone,
-          email,
-          pdpa_consent_at: now,
-          pdpa_consent_version: '1.0',
-          pdpa_consent_lang: consentLang,
-          emergency_contact_consent_at: now,
-          created_at: now
-        };
-        // Save to users table (upsert to handle trigger race conditions cleanly)
-        const { error: insertError } = await supabase
-          .from('users')
-          .upsert(newUser, { onConflict: 'id' });
-        if (insertError) console.error('Error upserting user to DB:', insertError);
-
-        // Record explicit timestamped consents in user_consents table
         try {
-          await supabase.from('user_consents').insert([
-            {
-              user_id: data.user.id,
-              consent_type: 'medical_profile_disclosure',
-              consent_version: '1.0',
-              language: consentLang,
-              consented_at: now
-            },
-            {
-              user_id: data.user.id,
-              consent_type: 'emergency_contacts_permission',
-              consent_version: '1.0',
-              language: consentLang,
-              consented_at: now
-            }
-          ]);
-        } catch (consentErr) {
-          console.error('Error logging user consent record:', consentErr);
+          const response = await fetch('/api/user/complete-registration', {method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session!.access_token},
+            body:JSON.stringify({fullName,phone,language:consentLang})});
+          const provisioned = await response.json();
+          if (!response.ok || !provisioned.success) return {user:null,error:provisioned.error || 'Account setup incomplete. Log in to resume / Persediaan akaun belum lengkap. Log masuk semula.'};
+          const consentResponse = await fetch('/api/user/pdpa-consent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session!.access_token},
+            body:JSON.stringify({lang:consentLang,version:'1.0'})});
+          const consent = await consentResponse.json();
+          if (!consentResponse.ok || !consent.success) return {user:null,error:consent.error || 'Consent was not saved. Log in to retry / Persetujuan tidak disimpan. Log masuk semula.'};
+          return {user:consent.user,error:null};
+        } catch {
+          return {user:null,error:'Account setup could not be confirmed. Log in to resume / Persediaan akaun tidak dapat disahkan. Log masuk semula.'};
         }
-
-        // Ensure profile exists (trigger handles creation, fallback check prevents duplicates)
-        const { data: existingProfiles } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('user_id', data.user.id);
-
-        if (!existingProfiles || existingProfiles.length === 0) {
-          const newProfileId = crypto.randomUUID();
-          const newProfile: Profile = {
-            id: newProfileId,
-            user_id: data.user.id,
-            blood_type: 'Unknown',
-            allergies: '',
-            conditions: '',
-            medications: '',
-            language_preference: consentLang,
-            organ_donor: false,
-            created_at: now,
-            updated_at: now
-          };
-          await supabase.from('profiles').insert([newProfile]);
-        }
-
-        return { user: newUser, error: null };
       }
       return { user: null, error: 'Registration failed.' };
     } else {
@@ -343,22 +292,19 @@ export const db = {
       });
       if (error) return { user: null, error: error.message };
       if (data.user) {
-        const { data: dbUser } = await supabase
+        const { data: dbUser, error:identityError } = await supabase
           .from('users')
           .select('*')
-          .eq('id', data.user.id)
-          .single();
+          .or(`auth_user_id.eq.${data.user.id},id.eq.${data.user.id}`)
+          .maybeSingle();
+        if (identityError) return {user:null,error:'Account identity could not be loaded. Please retry / Identiti akaun tidak dapat dimuatkan. Sila cuba semula.'};
         if (dbUser) return { user: dbUser as User, error: null };
-        return {
-          user: {
-            id: data.user.id,
-            full_name: data.user.user_metadata.full_name || '',
-            phone: data.user.phone || '',
-            email: data.user.email || '',
-            created_at: data.user.created_at
-          },
-          error: null
-        };
+        try {
+          const response=await fetch('/api/user/complete-registration',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},
+            body:JSON.stringify({fullName:data.user.user_metadata?.full_name || '',phone:data.user.phone || '',language:'bm'})});
+          const result=await response.json();
+          return response.ok && result.success ? {user:result.user,error:null} : {user:null,error:result.error || 'Account setup incomplete. Please retry / Persediaan akaun belum lengkap. Sila cuba semula.'};
+        } catch {return {user:null,error:'Account setup unavailable. Please retry / Persediaan akaun tidak tersedia. Sila cuba semula.'};}
       }
       return { user: null, error: 'Login failed.' };
     } else {
@@ -377,7 +323,9 @@ export const db = {
   async logout(): Promise<void> {
     const supabase = getSupabase();
     if (supabase) {
-      await supabase.auth.signOut();
+      clearSensitiveAccountCache();
+      const {error} = await supabase.auth.signOut();
+      if (error) throw new Error('Logout could not be confirmed. Please retry / Log keluar tidak dapat disahkan. Sila cuba semula.');
     } else {
       const local = getLocalStorageData();
       local.currentUser = null;
@@ -551,19 +499,14 @@ export const db = {
         return { success: false, error: data.error || 'Failed to update profile' };
       }
 
-      // Also update local storage cache for offline responsiveness
-      const local = getLocalStorageData();
-      local.profiles[profile.id] = {
-        ...profile,
-        updated_at: new Date().toISOString()
-      };
-      local.contacts[profile.id] = contacts.map((c, i) => ({
-        ...c,
-        id: c.id || `contact-${profile.id}-${i}`,
-        profile_id: profile.id,
-        priority_order: i + 1
-      }));
-      saveLocalStorageData(local);
+      // Only explicit demo mode keeps offline data. Configured accounts have no
+      // persistent copy of medical information after an authenticated server save.
+      if (!isSupabaseConfigured) {
+        const local = getLocalStorageData();
+        local.profiles[profile.id] = { ...profile, updated_at:new Date().toISOString() };
+        local.contacts[profile.id] = contacts;
+        saveLocalStorageData(local);
+      } else clearSensitiveAccountCache();
 
       return { success: true, error: null };
     } catch (fetchErr: any) {

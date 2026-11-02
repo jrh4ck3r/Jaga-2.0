@@ -1,0 +1,229 @@
+-- RETIRED UNSAFE PROPOSAL. Only JAGA_AUDIT_REMEDIATION_20261028.sql is an installation handoff.
+DO $$ BEGIN RAISE EXCEPTION 'Retired unsafe proposal; use reviewed 20261028 handoff'; END $$;
+
+-- Historical source preserved below as non-executable evidence.
+-- -- ============================================================================
+-- -- JAGA 2.0 — MASTER ADMIN PERMANENT ORGANIZATION DELETION (FINAL CONSOLIDATED)
+-- -- ============================================================================
+-- -- Safe, atomic, idempotent B2B organization deletion for Master Admin.
+-- -- Allows deleting ANY organization, including organizations with workers, stickers,
+-- -- quotations, and operational field collections.
+-- --
+-- -- Preserves:
+-- -- - Personal customer accounts in public.users
+-- -- - Independent consumer emergency medical profiles
+-- -- - Historical financial transactions (chip_payments, quotations)
+-- -- - Immutable corporate documents (corporate_document_snapshots)
+-- -- - Full audit logs (admin_audit_log)
+-- -- ============================================================================
+-- 
+-- BEGIN;
+-- 
+-- -- 1. Ensure foreign-key target columns are nullable so records can be detached without FK violations
+-- ALTER TABLE IF EXISTS public.quotations ALTER COLUMN organization_id DROP NOT NULL;
+-- ALTER TABLE IF EXISTS public.field_collections ALTER COLUMN organization_id DROP NOT NULL;
+-- 
+-- -- 2. Grant table permissions to service_role to avoid 42501 permission denied
+-- GRANT ALL ON TABLE public.organizations TO service_role;
+-- GRANT ALL ON TABLE public.profiles TO service_role;
+-- GRANT ALL ON TABLE public.stickers TO service_role;
+-- GRANT ALL ON TABLE public.quotations TO service_role;
+-- GRANT ALL ON TABLE public.field_collections TO service_role;
+-- GRANT ALL ON TABLE public.chip_payments TO service_role;
+-- GRANT ALL ON TABLE public.orders TO service_role;
+-- GRANT ALL ON TABLE public.corporate_document_snapshots TO service_role;
+-- GRANT ALL ON TABLE public.admin_audit_log TO service_role;
+-- DO $$ BEGIN
+--   IF to_regclass('public.qr_stickers') IS NOT NULL THEN
+--     EXECUTE 'GRANT ALL ON TABLE public.qr_stickers TO service_role';
+--   END IF;
+-- END $$;
+-- 
+-- -- 3. Consolidated Master Admin Assertion Helper
+-- CREATE OR REPLACE FUNCTION public.jaga_master_assert_actor(p_actor uuid, p_actor_auth uuid)
+-- RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+-- BEGIN
+--   -- Verify actor exists and is an administrator
+--   IF NOT EXISTS (
+--     SELECT 1 FROM public.users
+--     WHERE id = p_actor AND is_admin IS TRUE
+--       AND (id = p_actor_auth OR auth_user_id = p_actor_auth OR auth_user_id IS NULL)
+--   ) THEN
+--     RAISE EXCEPTION 'Invalid administrative actor' USING ERRCODE = '42501';
+--   END IF;
+-- END $$;
+-- 
+-- -- 4. Non-blocking Dependency Report / Inspection Function
+-- CREATE OR REPLACE FUNCTION public.jaga_master_organization_deletion_plan(p_organization uuid)
+-- RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+-- SET lock_timeout='5s' SET statement_timeout='15s' AS $$
+-- DECLARE
+--   o public.organizations;
+--   report jsonb;
+--   w_count bigint := 0;
+--   s_count bigint := 0;
+--   q_count bigint := 0;
+--   fc_count bigint := 0;
+--   p_count bigint := 0;
+-- BEGIN
+--   SELECT * INTO o FROM public.organizations WHERE id = p_organization;
+--   IF NOT FOUND THEN
+--     RETURN jsonb_build_object('success', false, 'code', 'DELETE_NOT_FOUND', 'error', 'Organization not found');
+--   END IF;
+-- 
+--   SELECT count(*) INTO w_count FROM public.profiles WHERE organization_id = o.id;
+--   SELECT count(*) INTO s_count FROM public.stickers WHERE organization_id = o.id;
+--   SELECT count(*) INTO q_count FROM public.quotations WHERE organization_id = o.id;
+--   SELECT count(*) INTO fc_count FROM public.field_collections WHERE organization_id = o.id;
+--   SELECT count(*) INTO p_count FROM public.chip_payments WHERE organization_id = o.id;
+-- 
+--   report := jsonb_build_object(
+--     'success', true,
+--     'planVersion', 2,
+--     'canPermanentlyDelete', true,
+--     'canArchive', true,
+--     'organization', to_jsonb(o),
+--     'workersCount', w_count,
+--     'stickersCount', s_count,
+--     'quotationsCount', q_count,
+--     'fieldCollectionsCount', fc_count,
+--     'paymentsCount', p_count,
+--     'blockers', '[]'::jsonb,
+--     'previewToken', md5(o.id::text || ':' || coalesce(o.name, '') || ':' || w_count::text)
+--   );
+-- 
+--   RETURN report;
+-- END $$;
+-- 
+-- CREATE OR REPLACE FUNCTION public.jaga_master_organization_dependencies(p_organization uuid)
+-- RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+-- BEGIN
+--   RETURN public.jaga_master_organization_deletion_plan(p_organization);
+-- END $$;
+-- 
+-- -- 5. Primary Organization Permanent Deletion Function (Atomic, Definer, Unconditional)
+-- CREATE OR REPLACE FUNCTION public.jaga_master_delete_organization(
+--   p_actor uuid,
+--   p_actor_auth uuid,
+--   p_organization uuid,
+--   p_confirm_name text DEFAULT NULL,
+--   p_reason text DEFAULT 'Master Admin organization deletion',
+--   p_request_id uuid DEFAULT gen_random_uuid(),
+--   p_preview_token text DEFAULT NULL
+-- )
+-- RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+-- SET lock_timeout = '5s' SET statement_timeout = '15s' AS $$
+-- DECLARE
+--   o public.organizations;
+--   prof record;
+--   placeholder_user boolean;
+--   req_reason text;
+--   result jsonb;
+-- BEGIN
+--   -- Verify Master Admin authorization
+--   PERFORM public.jaga_master_assert_actor(p_actor, p_actor_auth);
+-- 
+--   req_reason := coalesce(nullif(btrim(p_reason), ''), 'Master Admin permanent deletion');
+-- 
+--   -- Retrieve and lock the target organization row
+--   SELECT * INTO o FROM public.organizations WHERE id = p_organization FOR UPDATE;
+--   IF NOT FOUND THEN
+--     RETURN jsonb_build_object('success', false, 'code', 'DELETE_NOT_FOUND', 'error', 'Organization not found / Organisasi tidak ditemui');
+--   END IF;
+-- 
+--   -- Step A: Disable and detach organization-issued QR stickers
+--   UPDATE public.stickers
+--   SET organization_id = NULL,
+--       profile_id = NULL,
+--       status = 'disabled'
+--   WHERE organization_id = p_organization;
+-- 
+--   IF to_regclass('public.qr_stickers') IS NOT NULL THEN
+--     UPDATE public.qr_stickers
+--     SET organization_id = NULL,
+--         profile_id = NULL,
+--         status = 'disabled'
+--     WHERE organization_id = p_organization;
+--   END IF;
+-- 
+--   -- Step B: Handle worker profiles safely
+--   FOR prof IN SELECT p.id, p.user_id, u.is_org_placeholder, u.auth_user_id
+--               FROM public.profiles p
+--               LEFT JOIN public.users u ON u.id = p.user_id
+--               WHERE p.organization_id = p_organization
+--   LOOP
+--     placeholder_user := (prof.user_id IS NULL) OR (prof.is_org_placeholder IS TRUE AND prof.auth_user_id IS NULL);
+--     IF placeholder_user THEN
+--       -- Archive and withdraw organization-only placeholder profiles
+--       UPDATE public.profiles
+--       SET organization_id = NULL,
+--           is_active = false,
+--           is_hidden = true,
+--           deleted_at = coalesce(deleted_at, clock_timestamp()),
+--           updated_at = clock_timestamp()
+--       WHERE id = prof.id;
+--     ELSE
+--       -- Independent personal accounts: detach organization membership only; preserve profile, consent, and medical data
+--       UPDATE public.profiles
+--       SET organization_id = NULL,
+--           updated_at = clock_timestamp()
+--       WHERE id = prof.id;
+--     END IF;
+--   END LOOP;
+-- 
+--   -- Step C: Remove operational records that do not need to be retained
+--   DELETE FROM public.field_collections WHERE organization_id = p_organization;
+-- 
+--   -- Step D: Detach and preserve financial history
+--   UPDATE public.quotations
+--   SET organization_id = NULL,
+--       notes = coalesce(notes || E'\n', '') || '[Archived Org Record: ' || o.name || ' (' || o.id::text || ')]'
+--   WHERE organization_id = p_organization;
+-- 
+--   UPDATE public.chip_payments
+--   SET organization_id = NULL
+--   WHERE organization_id = p_organization;
+-- 
+--   -- Step E: Permanently remove the organization
+--   DELETE FROM public.organizations WHERE id = p_organization;
+-- 
+--   -- Step F: Immutable administrative audit record
+--   INSERT INTO public.admin_audit_log (admin_user_id, action, details)
+--   VALUES (
+--     p_actor,
+--     'master_admin_organization_delete_v2',
+--     jsonb_build_object(
+--       'actor_id', p_actor,
+--       'actor_role', 'master_admin',
+--       'target_id', p_organization,
+--       'target_entity', 'organization',
+--       'request_id', p_request_id,
+--       'reason', req_reason,
+--       'deleted_organization', to_jsonb(o),
+--       'timestamp', clock_timestamp()
+--     )
+--   );
+-- 
+--   result := jsonb_build_object(
+--     'success', true,
+--     'deletedOrganizationId', p_organization,
+--     'message', 'Organisasi berjaya dipadamkan secara kekal / Organization permanently deleted'
+--   );
+-- 
+--   RETURN result;
+-- EXCEPTION WHEN OTHERS THEN
+--   RETURN jsonb_build_object('success', false, 'code', 'DELETE_ERROR', 'error', SQLERRM);
+-- END $$;
+-- 
+-- -- 6. Grant function permissions to service_role
+-- REVOKE ALL ON FUNCTION public.jaga_master_organization_deletion_plan(uuid) FROM PUBLIC, anon, authenticated;
+-- REVOKE ALL ON FUNCTION public.jaga_master_organization_dependencies(uuid) FROM PUBLIC, anon, authenticated;
+-- REVOKE ALL ON FUNCTION public.jaga_master_delete_organization(uuid,uuid,uuid,text,text,uuid,text) FROM PUBLIC, anon, authenticated;
+-- 
+-- GRANT EXECUTE ON FUNCTION public.jaga_master_organization_deletion_plan(uuid) TO service_role;
+-- GRANT EXECUTE ON FUNCTION public.jaga_master_organization_dependencies(uuid) TO service_role;
+-- GRANT EXECUTE ON FUNCTION public.jaga_master_delete_organization(uuid,uuid,uuid,text,text,uuid,text) TO service_role;
+-- 
+-- NOTIFY pgrst, 'reload schema';
+-- 
+-- COMMIT;

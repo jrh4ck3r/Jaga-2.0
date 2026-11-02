@@ -158,6 +158,8 @@ export type ReviewStatus = 'pending' | 'approved' | 'rejected';
 export interface Organization {
   id: string;
   name: string;
+  ssm_number?: string | null;
+  registration_number?: string | null;
   category: OrgCategory;
   contact_person?: string | null;
   contact_email?: string | null;

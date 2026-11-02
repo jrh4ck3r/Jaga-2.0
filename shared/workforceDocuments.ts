@@ -1,4 +1,4 @@
-import type { CorporateDocument, CorporateSettings } from './corporateDocuments';
+import type { CorporateDocument, CorporateSettings, QuotationSignatureSettings } from './corporateDocuments';
 
 export interface WorkforceBillingSnapshot {
   reference: string; organizationReference: string; periodStart: string; periodEnd: string;
@@ -9,6 +9,7 @@ export interface WorkforceFinancialInput {
   commencementDate: string; paymentTerms: string; taxTreatment: string;
   recurringRate?: string; initialWorkers?: number; initialStickers?: number; stickerUnitPrice?: string;
   billingSnapshot?: WorkforceBillingSnapshot;
+  signatureSettings?: QuotationSignatureSettings;
 }
 function required(value: unknown, label: string, max = 1000): asserts value is string {
   if (typeof value !== 'string' || !value.trim() || value.length > max || value.includes('\u0000')) throw new Error(`Required or invalid: ${label}`);
@@ -59,7 +60,8 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
     const recurring = moneyCents(input.recurringRate); const sticker = moneyCents(input.stickerUnitPrice);
     source = { kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
       commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment,
-      initialWorkers: input.initialWorkers, initialStickers: input.initialStickers, recurringRate: input.recurringRate, stickerUnitPrice: input.stickerUnitPrice };
+      initialWorkers: input.initialWorkers, initialStickers: input.initialStickers, recurringRate: input.recurringRate, stickerUnitPrice: input.stickerUnitPrice,
+      ...(input.signatureSettings ? { signatureSettings: input.signatureSettings } : {}) };
     rows = [{ description: `Initial physical QR stickers: one-off at RM ${(sticker / 100).toFixed(2)} per unit`, quantity: input.initialStickers!, amount: input.initialStickers! * sticker / 100 },
       { description: `Initial one-month workforce subscription estimate: RM ${(recurring / 100).toFixed(2)} per active enrolled worker`, quantity: input.initialWorkers!, amount: input.initialWorkers! * recurring / 100 }];
     sections = [{ heading: 'Initial quotation / order confirmation proposal', paragraphs: [
@@ -81,8 +83,27 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
   }
   const centsTotal = rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
   if (centsTotal > 1e11) throw new Error('Financial draft exceeds supported amount');
+
+  let sigs: string[];
+  const sigSettings = input.signatureSettings;
+  if (input.kind === 'quotation') {
+    if (sigSettings?.mode === 'issuer_only') {
+      sigs = [sigSettings.issuerSignatoryName || settings.signatory];
+    } else if (sigSettings?.mode === 'customer_only') {
+      sigs = [sigSettings.clientSignatoryName || 'Authorized organization representative'];
+    } else if (sigSettings?.mode === 'both') {
+      sigs = [sigSettings.issuerSignatoryName || settings.signatory, sigSettings.clientSignatoryName || 'Authorized organization representative'];
+    } else if (sigSettings?.mode === 'no_signature') {
+      sigs = [];
+    } else {
+      sigs = [settings.signatory, 'Authorized organization representative'];
+    }
+  } else {
+    sigs = [settings.signatory, 'Authorized organization representative'];
+  }
+
   return { kind: input.kind, language: 'en', title: input.kind === 'invoice' ? 'Monthly Workforce Invoice' : 'Initial Workforce Quotation',
     reference: input.reference, date: input.date, recipient: input.recipient, version: '1.0.0',
     sections, financialRows: rows, total: centsTotal / 100, paymentStatus: input.kind === 'invoice' ? 'unpaid' : 'not_applicable',
-    signatures: [settings.signatory, 'Authorized organization representative'], workforce: source };
+    signatures: sigs, ...(sigSettings ? { signatureSettings: sigSettings } : {}), workforce: source };
 }

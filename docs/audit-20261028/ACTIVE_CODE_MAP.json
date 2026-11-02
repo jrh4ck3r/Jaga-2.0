@@ -1,0 +1,1357 @@
+{
+  "generated": "2026-10-28",
+  "roots": [
+    "src/main.tsx",
+    "api/index.ts",
+    "server.ts"
+  ],
+  "files": [
+    {
+      "path": "api/chipPayments.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "api/chipService.ts"
+      ]
+    },
+    {
+      "path": "api/chipService.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "api/corporateDocuments.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "shared/jagaCorporateDefaults.ts",
+        "src/lib/corporateLetterhead.ts",
+        "api/legalDocuments.ts",
+        "shared/workforceDocuments.ts",
+        "shared/legalTemplates.ts"
+      ]
+    },
+    {
+      "path": "api/index.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "api/security.ts",
+        "api/corporateDocuments.ts",
+        "api/chipPayments.ts",
+        "shared/subscriptionPolicy.ts",
+        "api/masterAdmin.ts"
+      ]
+    },
+    {
+      "path": "api/legalDocuments.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/legalTemplates.ts",
+        "shared/corporateDocuments.ts",
+        "src/lib/corporateLetterhead.ts"
+      ]
+    },
+    {
+      "path": "api/masterAdmin.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "api/masterAdminControls.ts",
+        "shared/subscriptionPolicy.ts"
+      ]
+    },
+    {
+      "path": "api/masterAdminControls.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "api/security.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/App.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/db.ts",
+        "src/lib/adminSession.ts",
+        "src/components/ChipPaymentStatus.tsx",
+        "src/lib/translations.ts",
+        "src/types.ts",
+        "src/components/PrivacyNotice.tsx",
+        "src/components/TermsOfService.tsx",
+        "src/components/CodeSlots.tsx",
+        "src/components/Hyperspeed.tsx",
+        "src/components/FieldCollectPage.tsx",
+        "src/components/AdminOrganizationsView.tsx",
+        "src/components/AdminReviewQueueView.tsx",
+        "src/components/AdminStickerLookupView.tsx",
+        "src/components/AdminB2CPrintQueueView.tsx",
+        "src/components/MasterControlView.tsx",
+        "src/components/FaqSection.tsx",
+        "src/components/B2CStickerCard.tsx"
+      ]
+    },
+    {
+      "path": "src/components/AdminB2CPrintQueueView.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts",
+        "src/lib/db.ts",
+        "src/components/B2CStickerCard.tsx"
+      ]
+    },
+    {
+      "path": "src/components/AdminDocumentCentre.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "shared/jagaCorporateDefaults.ts",
+        "shared/legalTemplates.ts",
+        "shared/workforceDocuments.ts",
+        "shared/serviceOverviewDocument.ts",
+        "src/lib/db.ts",
+        "src/lib/corporateLetterhead.ts",
+        "src/components/CorporateDocumentPreview.tsx",
+        "src/lib/corporatePdfExport.ts",
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/components/AdminOrganizationsView.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/components/AdminDocumentCentre.tsx",
+        "src/components/CorporateQuotationPreview.tsx",
+        "src/lib/translations.ts",
+        "src/types.ts",
+        "src/lib/db.ts",
+        "src/components/StickerQrModal.tsx"
+      ]
+    },
+    {
+      "path": "src/components/AdminReviewQueueView.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts",
+        "src/types.ts",
+        "src/lib/db.ts",
+        "src/components/StickerQrModal.tsx"
+      ]
+    },
+    {
+      "path": "src/components/AdminStickerLookupView.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts",
+        "src/components/StickerQrModal.tsx",
+        "src/components/B2CStickerCard.tsx",
+        "src/lib/db.ts"
+      ]
+    },
+    {
+      "path": "src/components/B2CStickerCard.tsx",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/components/ChipPaymentStatus.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/db.ts"
+      ]
+    },
+    {
+      "path": "src/components/CodeSlots.tsx",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/components/CorporateDocumentPreview.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "src/lib/corporateLetterhead.ts"
+      ]
+    },
+    {
+      "path": "src/components/CorporateQuotationPreview.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "src/types.ts",
+        "src/lib/db.ts",
+        "src/lib/corporateLetterhead.ts",
+        "src/components/CorporateDocumentPreview.tsx"
+      ]
+    },
+    {
+      "path": "src/components/FaqSection.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts"
+      ]
+    },
+    {
+      "path": "src/components/FieldCollectPage.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts",
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/components/Hyperspeed.tsx",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/components/MasterControlView.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/db.ts",
+        "src/lib/translations.ts"
+      ]
+    },
+    {
+      "path": "src/components/PrivacyNotice.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts"
+      ]
+    },
+    {
+      "path": "src/components/StickerQrModal.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts",
+        "src/components/B2CStickerCard.tsx"
+      ]
+    },
+    {
+      "path": "src/components/TermsOfService.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/lib/translations.ts"
+      ]
+    },
+    {
+      "path": "src/lib/adminSession.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/lib/corporateLetterhead.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/documentPresentation.ts",
+        "shared/corporateDocuments.ts"
+      ]
+    },
+    {
+      "path": "src/lib/corporatePdfExport.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/documentPresentation.ts",
+        "shared/corporateDocuments.ts",
+        "src/lib/corporateLetterhead.ts"
+      ]
+    },
+    {
+      "path": "src/lib/db.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "src/types.ts"
+      ]
+    },
+    {
+      "path": "src/lib/translations.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/main.tsx",
+      "classification": "reachable web source",
+      "imports": [
+        "src/App.tsx"
+      ]
+    },
+    {
+      "path": "src/types.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "classification": "no reference from configured web roots; review before removal",
+      "imports": []
+    },
+    {
+      "path": "shared/corporateDocuments.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/workforceDocuments.ts"
+      ]
+    },
+    {
+      "path": "shared/documentPresentation.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "shared/jagaCorporateDefaults.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts"
+      ]
+    },
+    {
+      "path": "shared/legalMasterContent.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts"
+      ]
+    },
+    {
+      "path": "shared/legalTemplates.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "shared/legalMasterContent.ts"
+      ]
+    },
+    {
+      "path": "shared/serviceOverviewDocument.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts",
+        "shared/jagaCorporateDefaults.ts"
+      ]
+    },
+    {
+      "path": "shared/spsOnboarding.ts",
+      "classification": "no reference from configured web roots; review before removal",
+      "imports": []
+    },
+    {
+      "path": "shared/subscriptionPolicy.ts",
+      "classification": "reachable web source",
+      "imports": []
+    },
+    {
+      "path": "shared/workforceDocuments.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "shared/corporateDocuments.ts"
+      ]
+    },
+    {
+      "path": "server.ts",
+      "classification": "reachable web source",
+      "imports": [
+        "api/index.ts"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "file": "api/chipPayments.ts",
+      "line": 80,
+      "method": "GET",
+      "router": "router",
+      "path": "'/payments/chip/health'",
+      "middleware": [
+        "authenticate"
+      ]
+    },
+    {
+      "file": "api/chipPayments.ts",
+      "line": 115,
+      "method": "POST",
+      "router": "router",
+      "path": "'/payments/chip/checkout'",
+      "middleware": [
+        "authenticate"
+      ]
+    },
+    {
+      "file": "api/chipPayments.ts",
+      "line": 316,
+      "method": "POST",
+      "router": "router",
+      "path": "'/payments/chip/sticker-checkout'",
+      "middleware": [
+        "authenticate"
+      ]
+    },
+    {
+      "file": "api/chipPayments.ts",
+      "line": 317,
+      "method": "GET",
+      "router": "router",
+      "path": "'/payments/chip/:id'",
+      "middleware": [
+        "authenticate"
+      ]
+    },
+    {
+      "file": "api/chipPayments.ts",
+      "line": 325,
+      "method": "POST",
+      "router": "router",
+      "path": "'/payments/chip/:id/refresh'",
+      "middleware": [
+        "authenticate"
+      ]
+    },
+    {
+      "file": "api/chipPayments.ts",
+      "line": 337,
+      "method": "POST",
+      "router": "router",
+      "path": "'/payments/chip/webhook'",
+      "middleware": []
+    },
+    {
+      "file": "api/corporateDocuments.ts",
+      "line": 17,
+      "method": "GET",
+      "router": "router",
+      "path": "'/admin/document-settings'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/corporateDocuments.ts",
+      "line": 25,
+      "method": "PUT",
+      "router": "router",
+      "path": "'/admin/document-settings'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/corporateDocuments.ts",
+      "line": 40,
+      "method": "GET",
+      "router": "router",
+      "path": "'/admin/documents'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/corporateDocuments.ts",
+      "line": 58,
+      "method": "POST",
+      "router": "router",
+      "path": "'/admin/documents'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/corporateDocuments.ts",
+      "line": 112,
+      "method": "GET",
+      "router": "router",
+      "path": "'/admin/documents/:id'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 290,
+      "method": "GET",
+      "router": "api",
+      "path": "'/health'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 293,
+      "method": "GET",
+      "router": "app",
+      "path": "'/health'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 355,
+      "method": "GET",
+      "router": "api",
+      "path": "'/config'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 365,
+      "method": "GET",
+      "router": "api",
+      "path": "'/profile/:id'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 555,
+      "method": "POST",
+      "router": "api",
+      "path": "'/activate-sticker/check-pin'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 625,
+      "method": "POST",
+      "router": "api",
+      "path": "'/user/pdpa-consent'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 693,
+      "method": "POST",
+      "router": "api",
+      "path": "'/activate-sticker'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 883,
+      "method": "POST",
+      "router": "api",
+      "path": "'/activate-with-payment'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1060,
+      "method": "POST",
+      "router": "api",
+      "path": "'/profile/toggle-status'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1099,
+      "method": "PATCH",
+      "router": "api",
+      "path": "'/profile/:id/privacy'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1124,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/profile/:id'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1238,
+      "method": "POST",
+      "router": "api",
+      "path": "'/stickers/:stickerId/deactivate'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1291,
+      "method": "POST",
+      "router": "api",
+      "path": "'/profiles/add-family'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1474,
+      "method": "POST",
+      "router": "api",
+      "path": "'/profile/:profileId/delete'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1475,
+      "method": "DELETE",
+      "router": "api",
+      "path": "'/profile/:profileId'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1478,
+      "method": "POST",
+      "router": "api",
+      "path": "'/account/delete'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1537,
+      "method": "GET",
+      "router": "api",
+      "path": "'/profiles/user/:userId'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1570,
+      "method": "POST",
+      "router": "api",
+      "path": "'/sticker/reactivate'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1613,
+      "method": "POST",
+      "router": "api",
+      "path": "'/shop/checkout'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1731,
+      "method": "GET",
+      "router": "api",
+      "path": "'/subscription/:userId'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1801,
+      "method": "POST",
+      "router": "api",
+      "path": "'/subscription/:userId/reactivate'",
+      "middleware": [
+        "verifyUserServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 1819,
+      "method": "POST",
+      "router": "api",
+      "path": "'/scan'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2128,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/check-access'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2133,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/overview'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2207,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/users'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2258,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/stickers'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2290,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/stickers/generate'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2348,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/admin/stickers/:id/status'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2388,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/sticker-lookup'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2528,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/orders'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2548,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/admin/orders/:id/status'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2581,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/b2c-print-queue'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2691,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/b2c-print-queue/mark-printed'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2738,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/b2c-print-queue/reprint'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2775,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/subscriptions'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2806,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/admin/subscriptions/:userId/status'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2878,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/admin/users/:userId/admin-flag'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 2922,
+      "method": "DELETE",
+      "router": "api",
+      "path": "'/admin/users/:userId'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3072,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/users/:userId/restore'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3154,
+      "method": "GET",
+      "router": "api",
+      "path": "'/organizations/:id/field-info'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3194,
+      "method": "POST",
+      "router": "api",
+      "path": "'/field-collections'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3348,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/organizations'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3384,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/organizations'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3428,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/organizations/:id'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3456,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/organizations/:id/review'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3519,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/organizations/:id/workers'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3612,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/field-collections/:id/approve'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3749,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/field-collections/:id/reject'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3773,
+      "method": "POST",
+      "router": "api",
+      "path": "'/admin/organizations/:id/quotations'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3861,
+      "method": "GET",
+      "router": "api",
+      "path": "'/admin/organizations/:id/quotations'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3880,
+      "method": "PUT",
+      "router": "api",
+      "path": "'/admin/quotations/:id/status'",
+      "middleware": [
+        "verifyAdminServer"
+      ]
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3977,
+      "method": "GET",
+      "router": "app",
+      "path": "'/s/:identifier'",
+      "middleware": []
+    },
+    {
+      "file": "api/index.ts",
+      "line": 3978,
+      "method": "GET",
+      "router": "api",
+      "path": "'/s/:identifier'",
+      "middleware": []
+    },
+    {
+      "file": "api/legalDocuments.ts",
+      "line": 29,
+      "method": "GET",
+      "router": "router",
+      "path": "'/admin/legal/templates'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/legalDocuments.ts",
+      "line": 41,
+      "method": "GET",
+      "router": "router",
+      "path": "'/admin/legal/history'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/legalDocuments.ts",
+      "line": 54,
+      "method": "POST",
+      "router": "router",
+      "path": "'/admin/legal/drafts'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/legalDocuments.ts",
+      "line": 74,
+      "method": "POST",
+      "router": "router",
+      "path": "'/admin/legal/templates/:templateId/review'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/legalDocuments.ts",
+      "line": 97,
+      "method": "POST",
+      "router": "router",
+      "path": "'/admin/legal/documents/:id/issue'",
+      "middleware": [
+        "admin"
+      ]
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 134,
+      "method": "GET",
+      "router": "master",
+      "path": "'/users'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 230,
+      "method": "GET",
+      "router": "master",
+      "path": "'/users/:id/impact'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 294,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/users/:id/admin-role'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 361,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/users/:id/suspend'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 427,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/users/:id/reactivate'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 474,
+      "method": "DELETE",
+      "router": "master",
+      "path": "'/users/:id'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 596,
+      "method": "GET",
+      "router": "master",
+      "path": "'/stickers'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 678,
+      "method": "GET",
+      "router": "master",
+      "path": "'/stickers/:idOrPin/history'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 722,
+      "method": "POST",
+      "router": "master",
+      "path": "'/stickers/provision'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 792,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/stickers/:id/revoke'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 837,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/stickers/:id/unassign'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 887,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/stickers/:id/reassign'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 960,
+      "method": "DELETE",
+      "router": "master",
+      "path": "'/stickers/:id'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1031,
+      "method": "GET",
+      "router": "master",
+      "path": "'/subscriptions'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1196,
+      "method": "POST",
+      "router": "master",
+      "path": "'/subscriptions/:userId/grant'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1197,
+      "method": "POST",
+      "router": "master",
+      "path": "'/subscriptions/:userId/adjust'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1204,
+      "method": "GET",
+      "router": "master",
+      "path": "'/organizations'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1254,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/organizations/:id'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1319,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/organizations/:id/status'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1373,
+      "method": "POST",
+      "router": "master",
+      "path": "`/organizations/:id/${operation}`",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1391,
+      "method": "GET",
+      "router": "master",
+      "path": "'/organizations/:id/dependency-report'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1392,
+      "method": "GET",
+      "router": "master",
+      "path": "'/organizations/:id/impact'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1393,
+      "method": "DELETE",
+      "router": "master",
+      "path": "'/organizations/:id'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1418,
+      "method": "GET",
+      "router": "master",
+      "path": "'/organizations/:id/workers'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1525,
+      "method": "GET",
+      "router": "master",
+      "path": "'/organizations/:id/workers/:workerId/impact'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1578,
+      "method": "PATCH",
+      "router": "master",
+      "path": "'/organizations/:id/workers/:workerId'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1668,
+      "method": "PUT",
+      "router": "master",
+      "path": "'/organizations/:id/workers/:workerId'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1752,
+      "method": "DELETE",
+      "router": "master",
+      "path": "'/organizations/:id/workers/:workerId'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1851,
+      "method": "GET",
+      "router": "master",
+      "path": "'/system/health'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1900,
+      "method": "GET",
+      "router": "master",
+      "path": "'/system/audit-logs'",
+      "middleware": []
+    },
+    {
+      "file": "api/masterAdmin.ts",
+      "line": 1941,
+      "method": "GET",
+      "router": "master",
+      "path": "'/system/admins'",
+      "middleware": []
+    },
+    {
+      "file": "server.ts",
+      "line": 31,
+      "method": "GET",
+      "router": "app",
+      "path": "'*'",
+      "middleware": []
+    }
+  ],
+  "pages": [
+    "activate",
+    "admin-b2c-print",
+    "admin-dashboard",
+    "admin-master",
+    "admin-orders",
+    "admin-organizations",
+    "admin-review",
+    "admin-sticker-lookup",
+    "admin-stickers",
+    "admin-subscriptions",
+    "admin-users",
+    "dashboard",
+    "edit",
+    "emergency",
+    "field-collect",
+    "forgot-password",
+    "home",
+    "login",
+    "privacy",
+    "register",
+    "reset-password",
+    "shop",
+    "terms"
+  ],
+  "tables": [
+    "admin_audit_log",
+    "chip_payments",
+    "chip_webhook_events",
+    "corporate_document_settings",
+    "corporate_document_snapshots",
+    "emergency_contacts",
+    "field_collections",
+    "orders",
+    "organizations",
+    "profiles",
+    "quotations",
+    "retired_sticker_identifiers",
+    "scans",
+    "sticker_lookup_audit",
+    "stickers",
+    "subscriptions",
+    "user_consents",
+    "users"
+  ],
+  "rpcs": [
+    "activate_sticker",
+    "approve_field_collection",
+    "deactivate_sticker",
+    "jaga_chip_payment_capabilities",
+    "jaga_chip_reconcile_order_payment",
+    "jaga_chip_reconcile_payment",
+    "jaga_master_security_capabilities"
+  ],
+  "runtimePackageReferences": [
+    "@hugeicons/core-free-icons",
+    "@hugeicons/react",
+    "@supabase/supabase-js",
+    "crypto",
+    "dotenv",
+    "express",
+    "fs",
+    "html2canvas",
+    "jspdf",
+    "lucide-react",
+    "motion",
+    "node:crypto",
+    "path",
+    "postprocessing",
+    "qrcode",
+    "react",
+    "react-dom",
+    "resend",
+    "three",
+    "vite"
+  ]
+}
