@@ -8,6 +8,7 @@ import { registerChipPayments } from './chipPayments.js';
 import { securityAttempt, enforceSecurityAttempt } from './abuseControl.js';
 import { clientAddress, boundedWindowLimiter, internalArtifactPath } from './requestSafety.js';
 import { validateProfileSave } from './profilePersistence.js';
+import { createRequestAuthorization, extractBearerToken } from './requestAuthorization.js';
 import { smsAvailability, escapeEmailHtml, type NotificationState } from './notificationPolicy.js';
 import { subscriptionEffectiveStatus } from '../shared/subscriptionPolicy.js';
 import { isMasterAdminIdentity, isDesignatedFounderRecord, registerMasterAdminRoutes } from './masterAdmin.js';
@@ -81,11 +82,11 @@ function isValidApiKey(token: string): boolean {
   return false;
 }
 
-const supabaseServerKey = isValidApiKey(rawSecretKey) ? rawSecretKey : rawPublishableKey;
+const supabaseServerKey = isValidApiKey(rawSecretKey) ? rawSecretKey : '';
 const isSupabaseConfigured = !!(supabaseUrl && supabaseServerKey && !supabaseUrl.includes('placeholder'));
 
 if (rawSecretKey && !isValidApiKey(rawSecretKey)) {
-  console.warn('[Supabase Warning] Secret Key in .env is malformed. Safely falling back to Publishable/Anon Key.');
+  console.warn('[Supabase Warning] Server secret key is malformed. Server database access disabled (fail-closed).');
 }
 
 
@@ -157,82 +158,9 @@ function generateStickerPin(): string {
 // Router for all API routes (allows matching both /api/path and /path on Vercel)
 const api = express.Router();
 
-// ============================================================================
-// SECURITY HARDENING: TOKEN-BASED AUTH & FAIL-CLOSED HELPERS
-// ============================================================================
-
-function extractBearerToken(req: express.Request): string | null {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader || typeof authHeader !== 'string') return null;
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  return match ? match[1].trim() : null;
-}
-
-async function getAuthenticatedUser(req: express.Request): Promise<{ authUser: any; dbUser: any } | null> {
-  const token = extractBearerToken(req);
-  if (!token) return null;
-
-  const supabase = getSupabaseServer();
-  if (!supabase) return null;
-
-  try {
-    const { data: authData, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !authData?.user) return null;
-
-    const authUser = authData.user;
-    const { data: dbUser, error: dbError } = await supabase
-      .from('users')
-      .select('*')
-      .or(`auth_user_id.eq.${authUser.id},id.eq.${authUser.id}`)
-      .maybeSingle();
-
-    if (dbError || !dbUser) return null;
-
-    return { authUser, dbUser };
-  } catch (err) {
-    return null;
-  }
-}
-
-// User-level authentication middleware (Step 4)
-async function verifyUserServer(req: express.Request, res: express.Response, next: express.NextFunction) {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const authResult = await getAuthenticatedUser(req);
-  if (!authResult) {
-    return res.status(401).json({ success: false, error: 'Unauthorized: Sila log masuk semula / Please log in again.' });
-  }
-
-  (req as any).user = authResult.dbUser;
-  (req as any).authUser = authResult.authUser;
-  return next();
-}
-
-// Admin-level authentication middleware (Step 3: Fail-Closed 404, No Header Spoofing)
-async function verifyAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const authResult = await getAuthenticatedUser(req);
-  if (!authResult || authResult.dbUser.is_admin !== true) {
-    return res.status(404).json({ success: false, error: 'Not Found' });
-  }
-
-  (req as any).user = authResult.dbUser;
-  (req as any).authUser = authResult.authUser;
-  return next();
-}
-
-// Master-Admin-level authentication middleware (Fail-Closed 404, Strict Founder Identity)
-async function verifyMasterAdminServer(req: express.Request, res: express.Response, next: express.NextFunction) {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const authResult = await getAuthenticatedUser(req);
-  if (!authResult || authResult.dbUser.is_admin !== true || !isMasterAdminIdentity(authResult.authUser, authResult.dbUser)) {
-    return res.status(404).json({ success: false, error: 'Not Found' });
-  }
-
-  (req as any).user = authResult.dbUser;
-  (req as any).authUser = authResult.authUser;
-  (req as any).isMasterAdmin = true;
-  return next();
-}
+const { verifyUserServer, verifyAdminServer, verifyMasterAdminServer } = createRequestAuthorization(
+  getSupabaseServer, isMasterAdminIdentity
+);
 
 // Register modular administration routes
 registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
@@ -1702,7 +1630,7 @@ api.post('/subscription/:userId/reactivate', verifyUserServer, async (req, res) 
 // Medical card and emergency profile viewing are NEVER blocked by SMS availability or dispatch errors.
 api.post('/scan', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const { profileId, latitude, longitude, locationShared } = req.body;
+  const { profileId, latitude, longitude, locationShared, stickerId, timestamp, signature } = req.body;
   if ((latitude != null && (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude) > 90)) ||
       (longitude != null && (typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude) > 180)) ||
       (locationShared !== undefined && typeof locationShared !== 'boolean')) {
@@ -1740,6 +1668,29 @@ api.post('/scan', async (req, res) => {
   }
 
   if (!profileData) return res.status(503).json({ success: false, error: 'Scan service unavailable' });
+
+  // Cryptographic Scan Origin Provenance (Task H / jaga_verify_scan_provenance):
+  // When a scan originates from physical QR resolution (/s/:identifier), provenance is verified.
+  // Rescuers directly viewing /p/:profileId are NEVER blocked if provenance is absent or unverified.
+  let provenanceVerified = false;
+  if (stickerId && timestamp && signature && supabase) {
+    try {
+      const tsNum = typeof timestamp === 'number' ? timestamp : parseInt(String(timestamp), 10);
+      if (Number.isFinite(tsNum) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(stickerId)) && /^[0-9a-f]{64}$/i.test(String(signature))) {
+        const { data: provData, error: provErr } = await supabase.rpc('jaga_verify_scan_provenance', {
+          p_sticker_id: String(stickerId),
+          p_profile_id: String(profileId),
+          p_timestamp: tsNum,
+          p_signature: String(signature).toLowerCase()
+        });
+        if (!provErr && provData === true) {
+          provenanceVerified = true;
+        }
+      }
+    } catch {
+      // Non-blocking: Provenance verification failure must never block emergency response
+    }
+  }
 
   if (!checkScanRateLimit(clientIp)) return res.status(429).json({ success: false, recorded: false, alertSent: false, code: 'SCAN_RATE_LIMITED', error: 'Please try later / Sila cuba kemudian' });
   const scanRecordId = crypto.randomUUID();
@@ -1912,6 +1863,7 @@ api.post('/scan', async (req, res) => {
   return res.json({
     success: true,
     recorded: true,
+    provenanceVerified,
     alertSent: smsSent,
     emailSent: false,
     smsSent: smsSent,
@@ -2702,53 +2654,15 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
       const profileIds = (userProfiles || []).map(p => p.id);
 
       if (isPermanent) {
-        // PERMANENT PURGE:
-        // 1. Disable attached stickers and unlink them
-        if (profileIds.length > 0) {
-          await supabase
-            .from('stickers')
-            .update({ status: 'disabled', profile_id: null })
-            .in('profile_id', profileIds);
-        }
-
-        // 2. Delete public.users row (cascades to profiles, subscriptions, orders, consents)
-        const { error: delErr } = await supabase
-          .from('users')
-          .delete()
-          .eq('id', targetUserId);
-
-        if (delErr) throw delErr;
-
-        // 3. Remove Supabase Auth user if exists
-        const authUserId = targetUser.auth_user_id || targetUserId;
-        try {
-          await supabase.auth.admin.deleteUser(authUserId);
-        } catch (authDelErr: any) {
-          console.warn('[Admin Delete User] Auth deletion requires review');
-        }
-
-        // 4. Record in admin_audit_log
-        await supabase.from('admin_audit_log').insert([{
-          admin_user_id: actingAdmin.id,
-          action: 'admin_delete_user_permanent',
-          target_user_id: targetUserId,
-          details: {
-            user_email: targetUser.email,
-            user_phone: targetUser.phone,
-            permanent: true,
-            reason
-          },
-          created_at: nowIso
-        }]);
-
-        return res.json({
-          success: true,
-          permanent: true,
-          message: 'User account and all associated records permanently purged.'
+        return res.status(503).json({
+          success: false,
+          code: 'PERMANENT_DELETION_DISABLED',
+          error: 'Pemadaman kekal pengguna dikunci sehingga skema pangkalan data baharu sedia. Sila gunakan penggantungan atau pemadaman sementara (soft-delete). / Permanent user deletion is safely disabled pending the security-first database rebuild. Use account suspension or soft-deletion instead.'
         });
-      } else {
-        // SOFT-DELETION (Deactivation):
-        // 1. Soft delete all profiles under user
+      }
+
+      // SOFT-DELETION (Deactivation):
+      // 1. Soft delete all profiles under user
         await supabase
           .from('profiles')
           .update({ deleted_at: nowIso, updated_at: nowIso })
@@ -2787,17 +2701,24 @@ api.delete('/admin/users/:userId', verifyAdminServer, async (req, res) => {
           permanent: false,
           message: 'User account has been soft-deleted and disabled.'
         });
-      }
     } catch (err: any) {
       console.error('Error deleting user by admin:');
       return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
     }
   }
 
+  if (isPermanent) {
+    return res.status(503).json({
+      success: false,
+      code: 'PERMANENT_DELETION_DISABLED',
+      error: 'Permanent user deletion is safely disabled pending the security-first database rebuild.'
+    });
+  }
+
   return res.json({
     success: true,
-    permanent: isPermanent,
-    message: isPermanent ? 'User permanently purged (Demo Mode)' : 'User soft-deleted (Demo Mode)'
+    permanent: false,
+    message: 'User soft-deleted (Demo Mode)'
   });
 });
 
@@ -3811,6 +3732,33 @@ async function handleQrResolver(req: express.Request, res: express.Response) {
         }
 
         if (sticker.status === 'activated' && sticker.profile_id) {
+          // Verify sticker is not permanently retired in tombstone ledger
+          const { data: retired } = await supabase
+            .from('retired_sticker_identifiers')
+            .select('pin')
+            .or(`pin.eq.${sticker.pin},original_sticker_id.eq.${sticker.id}`)
+            .limit(1)
+            .maybeSingle();
+          if (retired) {
+            if (req.accepts('json') && !req.accepts('html')) {
+              return res.status(410).json({
+                success: false,
+                status: 'retired',
+                message: 'This sticker has been permanently retired',
+                message_bm: 'Pelekat ini telah dibatalkan secara kekal.'
+              });
+            }
+            return res.status(410).send('<!DOCTYPE html><html><body style="background:#060911;color:#fff;font-family:sans-serif;text-align:center;padding:60px"><h1>This sticker has been permanently retired</h1><p>Pelekat ini telah dibatalkan secara kekal.</p></body></html>');
+          }
+
+          const secret = process.env.SCAN_SIGNING_SECRET;
+          if (secret) {
+            const ts = Math.floor(Date.now() / 1000);
+            const msg = `${sticker.id}:${sticker.profile_id}:${ts}`;
+            const secretBuf = /^[0-9a-f]{64}$/i.test(secret) ? Buffer.from(secret, 'hex') : Buffer.from(secret, 'utf8');
+            const sig = crypto.createHmac('sha256', secretBuf).update(msg).digest('hex');
+            return res.redirect(`/p/${sticker.profile_id}?sid=${encodeURIComponent(sticker.id)}&ts=${ts}&sig=${sig}`);
+          }
           return res.redirect(`/p/${sticker.profile_id}`);
         } else {
           return res.redirect(`/activate?pin=${encodeURIComponent(sticker.pin)}&unactivated=true`);

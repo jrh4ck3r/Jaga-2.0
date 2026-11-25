@@ -496,64 +496,10 @@ export function registerMasterAdminRoutes(
       if (isDesignatedFounderRecord(protectedTarget)) return res.status(403).json({ success:false, error:'Cannot delete the founder' });
 
       if (permanent) {
-        if (confirmText !== 'DELETE') {
-          return res.status(400).json({
-            success: false,
-            error: 'Sila taip DELETE untuk mengesahkan pemadaman kekal / Type DELETE to confirm permanent purge.'
-          });
-        }
-
-        // Fetch user records before deletion to record in audit details
-        const { data: userRecord } = await supabase.from('users').select('*').eq('id', targetUserId).maybeSingle();
-        if (!userRecord) {
-          return res.status(404).json({ success: false, error: 'User not found' });
-        }
-
-        // Retire all user's sticker PINs so they are NEVER re-minted
-        const { data: userProfs } = await supabase.from('profiles').select('id').eq('user_id', targetUserId);
-        const pIds = (userProfs || []).map((p: any) => p.id);
-        if (pIds.length > 0) {
-          const { data: userStickers } = await supabase.from('stickers').select('id, pin').in('profile_id', pIds);
-          if (userStickers && userStickers.length > 0) {
-            const retirePayload = userStickers.map((s: any) => ({
-              original_sticker_id: s.id,
-              pin: s.pin,
-              category: 'purged_user_sticker',
-              reason: `Retired upon permanent purge of user ${userRecord.email}`,
-              retired_at: new Date().toISOString()
-            }));
-            try {
-              await supabase.from('retired_sticker_identifiers').insert(retirePayload);
-            } catch {}
-          }
-        }
-
-        // Delete from public.users (Foreign keys cascade to profiles, orders, etc.)
-        const { error: delErr } = await supabase.from('users').delete().eq('id', targetUserId);
-        if (delErr) throw delErr;
-
-        // Try deleting from auth.users via admin API
-        try {
-          await supabase.auth.admin.deleteUser(targetUserId);
-        } catch (authDelErr: any) {
-          console.warn('[MasterAdmin] Auth user deletion requires review');
-        }
-
-        await logMasterAudit(supabase, {
-          actorUserId: actingAdmin.id,
-          actorEmail: actingAdmin.email,
-          action: 'master_admin_delete_user_permanent',
-          targetEntity: 'user',
-          targetId: targetUserId,
-          previousValues: { email: userRecord.email, fullName: userRecord.full_name },
-          newValues: { purged: true },
-          reason: String(reason)
-        });
-
-        return res.json({
-          success: true,
-          permanent: true,
-          message: 'Akaun pengguna dan data berkaitan telah dihapuskan secara kekal (Permanently purged).'
+        return res.status(503).json({
+          success: false,
+          error: 'Pemadaman kekal dinyahdayakan sementara sehingga enjin transaksional pangkalan data dipasang. Sila gunakan pemadaman lembut (soft delete). / Permanent purge is temporarily disabled until the transactional database engine is installed. Please use soft delete.',
+          code: 'PERMANENT_DELETION_DISABLED'
         });
       } else {
         // Soft delete: marks deleted_at on profiles, cancels subscription, disables stickers
@@ -957,67 +903,13 @@ export function registerMasterAdminRoutes(
     }
   });
 
-  // Permanently delete sticker and retire PIN
-  master.delete('/stickers/:id', async (req, res) => {
-    const supabase = getSupabaseServer();
-    if (!supabase) return res.status(503).json({ error: 'Database service unavailable' });
-
-    try {
-      const stickerId = req.params.id;
-      const { confirmText, reason } = req.body;
-      const actingAdmin = (req as any).user;
-
-      if (!reason || !String(reason).trim()) {
-        return res.status(400).json({ success: false, error: 'Sebab pemadaman pelekat diperlukan / Reason is required.' });
-      }
-
-      const { data: sticker, error: fetchErr } = await supabase.from('stickers').select('*').eq('id', stickerId).maybeSingle();
-      if (fetchErr || !sticker) {
-        return res.status(404).json({ success: false, error: 'Sticker not found' });
-      }
-
-      if (sticker.status === 'activated') {
-        if (confirmText !== sticker.pin && confirmText !== 'DELETE') {
-          return res.status(400).json({
-            success: false,
-            error: `Pelekat aktif! Sila taip ${sticker.pin} atau DELETE untuk mengesahkan / Active sticker! Type ${sticker.pin} to confirm.`
-          });
-        }
-      }
-
-      // 1. Permanently retire the PIN so it can never be re-minted
-      try {
-        await supabase.from('retired_sticker_identifiers').insert([{
-          original_sticker_id: sticker.id,
-          pin: sticker.pin,
-          category: 'master_deleted_sticker',
-          reason: String(reason),
-          retired_at: new Date().toISOString()
-        }]);
-      } catch {}
-
-      // 2. Delete row from stickers
-      const { error: delErr } = await supabase.from('stickers').delete().eq('id', stickerId);
-      if (delErr) throw delErr;
-
-      await logMasterAudit(supabase, {
-        actorUserId: actingAdmin.id,
-        actorEmail: actingAdmin.email,
-        action: 'master_admin_delete_sticker',
-        targetEntity: 'sticker',
-        targetId: stickerId,
-        previousValues: { pin: sticker.pin, status: sticker.status },
-        newValues: { deleted: true, pin_retired: true },
-        reason: String(reason)
-      });
-
-      return res.json({
-        success: true,
-        message: `Pelekat ${sticker.pin} telah dipadam dan PIN telah dilupuskan secara kekal.`
-      });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
-    }
+  // Permanently delete sticker and retire PIN - DISABLED (fail-closed) until transactional DB engine installed
+  master.delete('/stickers/:id', async (_req, res) => {
+    return res.status(503).json({
+      success: false,
+      error: 'Pemadaman kekal pelekat dinyahdayakan demi keselamatan integriti fizikal. Sila batalkan (revoke) atau nyahpaut (unassign) pelekat tersebut. / Permanent sticker deletion is disabled to preserve physical sticker integrity. Please revoke or unassign the sticker instead.',
+      code: 'PERMANENT_STICKER_DELETION_DISABLED'
+    });
   });
 
   // --------------------------------------------------------------------------

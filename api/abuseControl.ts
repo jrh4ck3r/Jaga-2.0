@@ -14,7 +14,10 @@ export async function securityAttempt(database:any,key:string,scope:Scope):Promi
 export async function enforceSecurityAttempt(database:any,key:string,scope:Scope,res:Response):Promise<boolean> {
   const result=await securityAttempt(database,key,scope);
   if (result.available&&result.allowed) return true;
+  if (result.available) {
+    res.setHeader('Retry-After', '60');
+  }
   res.status(result.available?429:503).json({success:false,code:result.available?'RATE_LIMITED':'ABUSE_CONTROL_UNAVAILABLE',
-    error:result.available?'Too many attempts. Please try later / Terlalu banyak cubaan. Sila cuba kemudian':'Service temporarily unavailable / Perkhidmatan tidak tersedia buat sementara waktu'});
+    error:result.available?'Too many attempts. Please try later / Terlalu banyak percubaan. Sila cuba kemudian (Too many PIN checks)':'Service temporarily unavailable / Perkhidmatan tidak tersedia buat sementara waktu'});
   return false;
 }
