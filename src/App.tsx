@@ -1,3 +1,4 @@
+import { parseAdminIntent, parseRouteIntent } from './lib/routeIntent';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -134,23 +135,16 @@ const HYPERSPEED_OPTIONS = {
   }
 };
 
-const getInitialPage = (): 
-  'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
-  'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-  'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'admin-master' | 'field-collect' => {
+const getInitialPage = () => {
   if (typeof window === 'undefined') return 'home';
-  const path = window.location.pathname;
-  if (path.startsWith('/p/')) return 'emergency';
-  if (path.startsWith('/field-collect')) return 'field-collect';
-  if (path.includes('/privacy')) return 'privacy';
-  if (path.includes('/terms')) return 'terms';
-  if (path.includes('/forgot-password')) return 'forgot-password';
-  if (path.includes('/reset-password') || window.location.hash.includes('type=recovery')) return 'reset-password';
-  if (path.includes('/activate') || new URLSearchParams(window.location.search).has('pin')) return 'activate';
-  if (path.includes('/shop')) return 'shop';
-  if (path.includes('/admin/master')) return 'admin-master';
-  if (path.includes('/admin')) return 'admin-dashboard';
-  return 'home';
+  const intent = parseRouteIntent(new URL(window.location.href), 'initial');
+  switch (intent.kind) {
+    case 'admin': return intent.page === 'admin-master' ? 'admin-master' : 'admin-dashboard';
+    case 'physical':
+    case 'root':
+    case 'unknown': return 'home';
+    default: return intent.kind;
+  }
 };
 
 export default function App() {
@@ -364,20 +358,12 @@ export default function App() {
         console.error('Failed to load server configuration:', err);
       }
 
-      // Check URL search parameters or window pathname
-      const urlParams = new URLSearchParams(window.location.search);
-      const pinParam = urlParams.get('pin');
-      const pathSegments = window.location.pathname.split('/');
-      const pIndex = pathSegments.indexOf('p');
-      let profileId = '';
+      const startupUrl = new URL(window.location.href);
+      const pinParam = startupUrl.searchParams.get('pin');
+      const startupIntent = parseRouteIntent(startupUrl);
 
-      if (pIndex !== -1 && pathSegments[pIndex + 1]) {
-        profileId = pathSegments[pIndex + 1].split('?')[0].replace(/\/$/, '');
-      } else {
-        profileId = urlParams.get('p') || '';
-      }
-
-      if (profileId) {
+      if (startupIntent.kind === 'emergency') {
+        const { profileId } = startupIntent;
         // Public Emergency Response Page: Immediately prioritize emergency card rendering!
         setViewingProfileId(profileId);
         setPage('emergency');
@@ -401,119 +387,66 @@ export default function App() {
         }
       }
 
-      if (window.location.pathname.startsWith('/field-collect')) {
-        const parts = window.location.pathname.split('/');
-        const orgId = parts[2] || '';
-        setFieldCollectOrgId(orgId);
-        setPage('field-collect');
-      } else if (window.location.pathname.includes('/privacy')) {
-        setPage('privacy');
-      } else if (window.location.pathname.includes('/terms')) {
-        setPage('terms');
-      } else if (window.location.pathname.includes('/forgot-password')) {
-        setPage('forgot-password');
-      } else if (window.location.pathname.includes('/reset-password') || window.location.hash.includes('type=recovery')) {
-        setPage('reset-password');
-      } else if (window.location.pathname.includes('/activate') || pinParam) {
-        if (pinParam) setPinInput(pinParam);
-        const unactivatedQuery = new URLSearchParams(window.location.search).get('unactivated');
-        if (unactivatedQuery === 'true') {
-          setIsUnactivatedScan(true);
-        }
-        setPage('activate');
-      } else if (window.location.pathname.includes('/shop')) {
-
-        setPage('shop');
-      } else if (window.location.pathname.includes('/admin')) {
-        if (currentUser) {
-          const verifiedAdmin = await checkAdminAccessServer(currentUser.id);
-          if (verifiedAdmin.isAdmin) {
-            if (window.location.pathname.includes('/admin/master')) {
-              if (verifiedAdmin.isMasterAdmin) setPage('admin-master');
-              else setPage('admin-dashboard');
-            }
-            else if (window.location.pathname.includes('/admin/users')) setPage('admin-users');
-            else if (window.location.pathname.includes('/admin/stickers')) setPage('admin-stickers');
-            else if (window.location.pathname.includes('/admin/b2c-print')) setPage('admin-b2c-print');
-            else if (window.location.pathname.includes('/admin/sticker-lookup')) setPage('admin-sticker-lookup');
-            else if (window.location.pathname.includes('/admin/orders')) setPage('admin-orders');
-            else if (window.location.pathname.includes('/admin/subscriptions')) setPage('admin-subscriptions');
-            else if (window.location.pathname.includes('/admin/organizations')) {
-              if (window.location.pathname.includes('/review')) {
-                const parts = window.location.pathname.split('/');
-                const orgIdx = parts.indexOf('organizations');
-                const revOrgId = parts[orgIdx + 1] || '';
-                setAdminReviewOrgId(revOrgId);
-                setPage('admin-review');
-              } else {
-                setPage('admin-organizations');
-                await loadAdminOrganizations(currentUser.id);
-              }
-            } else setPage('admin-dashboard');
-
+      const intent = parseRouteIntent(new URL(window.location.href), 'after-session', pinParam);
+      switch (intent.kind) {
+        case 'field-collect':
+          setFieldCollectOrgId(intent.orgId);
+          setPage('field-collect');
+          break;
+        case 'activate':
+          if (intent.pin) setPinInput(intent.pin);
+          if (intent.unactivated) setIsUnactivatedScan(true);
+          setPage('activate');
+          break;
+        case 'privacy':
+        case 'terms':
+        case 'forgot-password':
+        case 'reset-password':
+        case 'shop':
+          setPage(intent.kind);
+          break;
+        case 'admin': {
+          const verifiedAdmin = currentUser && await checkAdminAccessServer(currentUser.id);
+          if (currentUser && verifiedAdmin && verifiedAdmin.isAdmin) {
+            // The URL can change while the access check is in flight.
+            const admin = parseAdminIntent(window.location.pathname);
+            if (admin.page === 'admin-review') setAdminReviewOrgId(admin.orgId);
+            setPage(admin.page === 'admin-master' && !verifiedAdmin.isMasterAdmin ? 'admin-dashboard' : admin.page);
+            if (admin.page === 'admin-organizations') await loadAdminOrganizations(currentUser.id);
             await loadAdminOverview(currentUser.id);
           } else {
             setPage('home');
           }
-        } else {
-          setPage('home');
+          break;
         }
-      } else {
-        if (currentUser) {
-          setPage('dashboard');
-        } else {
-          setPage('home');
-        }
+        default:
+          setPage(currentUser ? 'dashboard' : 'home');
       }
       setIsLoading(false);
     };
 
     const handlePopState = () => {
-      if (window.location.pathname.startsWith('/field-collect')) {
-        const parts = window.location.pathname.split('/');
-        const orgId = parts[2] || '';
-        setFieldCollectOrgId(orgId);
-        setPage('field-collect');
-      } else if (window.location.pathname.includes('/admin/master')) {
-        setPage('admin-master');
-      } else if (window.location.pathname.includes('/admin/b2c-print')) {
-        setPage('admin-b2c-print');
-      } else if (window.location.pathname.includes('/admin/sticker-lookup')) {
-        setPage('admin-sticker-lookup');
-      } else if (window.location.pathname.includes('/admin/organizations')) {
-        if (window.location.pathname.includes('/review')) {
-          const parts = window.location.pathname.split('/');
-          const orgIdx = parts.indexOf('organizations');
-          const revOrgId = parts[orgIdx + 1] || '';
-          setAdminReviewOrgId(revOrgId);
-          setPage('admin-review');
-        } else {
-          setPage('admin-organizations');
-        }
-      } else if (window.location.pathname.includes('/admin/users')) {
-        setPage('admin-users');
-      } else if (window.location.pathname.includes('/admin/stickers')) {
-        setPage('admin-stickers');
-      } else if (window.location.pathname.includes('/admin/orders')) {
-        setPage('admin-orders');
-      } else if (window.location.pathname.includes('/admin/subscriptions')) {
-        setPage('admin-subscriptions');
-      } else if (window.location.pathname.includes('/admin')) {
-        setPage('admin-dashboard');
-      } else if (window.location.pathname.includes('/privacy')) {
-        setPage('privacy');
-      } else if (window.location.pathname.includes('/terms')) {
-        setPage('terms');
-      } else if (window.location.pathname.includes('/forgot-password')) {
-        setPage('forgot-password');
-      } else if (window.location.pathname.includes('/reset-password')) {
-        setPage('reset-password');
-      } else if (window.location.pathname.includes('/shop')) {
-        setPage('shop');
-      } else if (window.location.pathname.includes('/activate')) {
-        setPage('activate');
-      } else if (window.location.pathname === '/' || window.location.pathname === '') {
-        setPage(user ? 'dashboard' : 'home');
+      const intent = parseRouteIntent(new URL(window.location.href), 'history');
+      switch (intent.kind) {
+        case 'field-collect':
+          setFieldCollectOrgId(intent.orgId);
+          setPage('field-collect');
+          break;
+        case 'admin':
+          if (intent.page === 'admin-review') setAdminReviewOrgId(intent.orgId);
+          setPage(intent.page);
+          break;
+        case 'privacy':
+        case 'terms':
+        case 'forgot-password':
+        case 'reset-password':
+        case 'shop':
+        case 'activate':
+          setPage(intent.kind);
+          break;
+        case 'root':
+          setPage(user ? 'dashboard' : 'home');
+          break;
       }
     };
 
@@ -1157,6 +1090,11 @@ export default function App() {
   // Dispatch scan log to backend server route
   const dispatchScanLog = async (profileId: string) => {
     try {
+      const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+      const sid = urlParams.get('sid') || undefined;
+      const ts = urlParams.get('ts') ? parseInt(urlParams.get('ts')!, 10) : undefined;
+      const sig = urlParams.get('sig') || undefined;
+
       const res = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
@@ -1164,6 +1102,9 @@ export default function App() {
         body: JSON.stringify({
           profileId: profileId,
           profile_id: profileId,
+          stickerId: sid,
+          timestamp: ts,
+          signature: sig,
           userAgent: navigator.userAgent
         })
       });

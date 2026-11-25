@@ -5,8 +5,22 @@ const express = require('express');
 const { fixture } = require('./test_s1_security.cjs');
 const { chromium } = require(process.argv[2] || 'playwright');
 async function run() {
-  const f=fixture();
+  const founderEmail='founder@example.invalid';
+  const f=fixture({JAGA_MASTER_ADMIN_USER_ID:'a',JAGA_MASTER_ADMIN_EMAIL:founderEmail});
+  let authEmail='synthetic@example.invalid';
+  const getUser=f.client.auth.getUser;
+  f.client.auth.getUser=async token=>{
+    const result=await getUser(token);
+    const user=result.data.user;
+    if(user?.id==='a') user.email=authEmail;
+    return result;
+  };
   f.state.users[0].pdpa_consent_at = '2026-01-01';
+  const origRpc = f.client.rpc;
+  f.client.rpc = async (name, args) => {
+    if (name === 'jaga_allow_security_attempt') return { data: true, error: null };
+    return origRpc(name, args);
+  };
   f.app.use(express.static(path.resolve(__dirname,'../dist')));
   f.app.get('*',(_,res)=>res.sendFile(path.resolve(__dirname,'../dist/index.html')));
   const server=f.app.listen(0,'127.0.0.1'); await new Promise(r=>server.once('listening',r));
@@ -31,6 +45,7 @@ async function run() {
       } else if(url.pathname.includes('/rest/')) {
         const table=url.pathname.split('/').pop();
         data=f.state[table]||[];
+        if(table==='users') data=data.filter(u=>u.id==='a');
         if(req.headers().accept?.includes('object')) data=data[0]||null;
       }
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
@@ -41,6 +56,42 @@ async function run() {
     pass('mobile authorized emergency medical information rendered');
     assert(await page.getByRole('link').filter({hasText:'Synthetic contact'}).count()>0);
     pass('synthetic emergency contact action rendered');
+    await page.goto(base+'/s/JGA-TEST');
+    await page.waitForURL('**/p/p');
+    await page.getByText('SYNTHETIC_MEDICAL',{exact:true}).waitFor();
+    pass('physical sticker follows server resolver into the emergency card');
+    await page.goto(base+'/?p=p');
+    await page.getByText('SYNTHETIC_MEDICAL',{exact:true}).waitFor();
+    pass('legacy query emergency link opens directly');
+    await page.goto(base+'/#type=recovery');
+    await page.locator('input[type=password]').first().waitFor();
+    pass('recovery fragment opens password reset on startup');
+    await page.goto(base+'/privacy');
+    await page.locator('h1').first().waitFor();
+    const privacyHeading=await page.locator('h1').first().textContent();
+    await page.evaluate(()=>{
+      history.pushState({},'','/terms');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await page.waitForFunction(heading=>document.querySelector('h1')?.textContent!==heading,privacyHeading);
+    const termsHeading=await page.locator('h1').first().textContent();
+    await page.goBack();
+    await page.waitForFunction(heading=>document.querySelector('h1')?.textContent===heading,privacyHeading);
+    await page.goForward();
+    await page.waitForFunction(heading=>document.querySelector('h1')?.textContent===heading,termsHeading);
+    pass('browser Back and Forward restore distinct legal pages');
+    let adminDenial;
+    await page.route('**/api/admin/check-access',async route=>{
+      adminDenial=route.request();
+      await route.fulfill({status:404,contentType:'application/json',body:'{"success":false}'});
+    });
+    await page.goto(base+'/admin/organizations/org/review');
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(button=>/Log Masuk|Log In/.test(button.textContent)));
+    assert(!adminDenial);
+    await page.unroute('**/api/admin/check-access');
+    pass('anonymous nested Admin direct entry returns to the public page');
+    await page.goto(base+'/p/p');
+    await page.getByText('SYNTHETIC_MEDICAL',{exact:true}).waitFor();
     for(const flags of [{is_hidden:true},{is_active:false},{deleted_at:'2026-01-01'}]) {
       Object.assign(f.state.profiles[0],{is_hidden:false,is_active:true,deleted_at:null},flags);
       await page.reload();await page.waitForLoadState('domcontentloaded'); await page.waitForTimeout(800);
@@ -103,6 +154,36 @@ async function run() {
       payment={...payment,test:false,fulfilled:true};await refresh.click();
       await panel.getByText(/Langganan anda telah dikemas kini|Your subscription has been updated/).waitFor();
       pass('success shown only after server fulfilment');
+
+      f.state.users[0].is_admin=true;
+      await page.setViewportSize({width:1280,height:900});
+      const reviewPath='/api/admin/organizations/org/review';
+      const reviewRequest=page.waitForRequest(request=>new URL(request.url()).pathname===reviewPath);
+      await page.goto(base+'/admin/organizations/org/review');
+      assert.match((await reviewRequest).headers().authorization,/^Bearer /);
+      pass('authenticated ordinary Admin opens nested organization review');
+
+      const masterButton=page.getByRole('button',{name:/^(Kawalan Utama|Master Control)$/});
+      const masterRequests=[];
+      page.on('request',request=>{
+        if(new URL(request.url()).pathname.startsWith('/api/admin/master/')) masterRequests.push(request);
+      });
+      const access=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/admin/check-access'&&response.ok());
+      await page.goto(base+'/admin/master');
+      const ordinary=await (await access).json();
+      assert.equal(ordinary.isAdmin,true);
+      assert.equal(ordinary.isMasterAdmin,false);
+      await page.getByText(/Profil Medikal Aktif|Active Medical Profiles/).first().waitFor();
+      assert.equal(await masterButton.count(),0);
+      assert.equal(masterRequests.length,0);
+      pass('ordinary Admin direct Master URL falls back to Admin overview');
+
+      authEmail=founderEmail;
+      const founderRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/admin/master/users');
+      await page.reload();
+      assert.match((await founderRequest).headers().authorization,/^Bearer /);
+      await masterButton.first().waitFor();
+      pass('matching synthetic founder opens the Master interface on direct reload');
     } else console.log('NOT VERIFIED login navigation selector unavailable');
     await page.setViewportSize({width:390,height:844});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));

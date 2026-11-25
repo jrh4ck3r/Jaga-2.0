@@ -73,16 +73,16 @@ function fixture(env = {}) {
       return require(name);
     } };
   vm.runInNewContext(code,context,{filename:'synthetic-api.cjs'});
-  return { app:context.module.exports.default,state,writes,reads,fail:()=>{failWrite=true;} };
+  return { app:context.module.exports.default,state,writes,reads,fail:()=>{failWrite=true;},client };
 }
 async function run() {
   const f=fixture(); const server=f.app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
-  async function request(method,url,body,token) {
-    const res=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},
+  async function request(method,url,body,token,scheme='Bearer') {
+    const res=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`${scheme} ${token}`}:{})},
       body:body===undefined?undefined:JSON.stringify(body)});
-    return {status:res.status,body:await res.json()};
+    return {status:res.status,body:await res.json(),cacheControl:res.headers.get('cache-control')};
   }
   try {
     check((await request('POST','/api/subscription/a/reactivate')).status===401,'anonymous renewal denied');
@@ -132,7 +132,28 @@ async function run() {
     check((await request('POST','/api/account/delete',{confirmation:'DELETE'},'a')).status===500,'account deletion write failure reported');
     check((await request('GET','/api/admin/check-access',undefined,'a')).status===404,'ordinary owner cannot use admin API');
     check((await request('GET','/api/admin/check-access',undefined,'admin')).body.isAdmin===true,'verified admin API remains accessible');
+    check((await request('GET','/api/admin/check-access',undefined,'admin','bEaReR')).status===200,'bearer scheme is case insensitive');
+    check((await request('GET','/api/admin/check-access',undefined,'admin','Basic')).status===404,'alternative authorization scheme is denied');
+    const founderPath='/api/admin/master/organizations';
+    const noFounder=await request('GET',founderPath,undefined,'admin');
+    check(noFounder.status===404&&noFounder.cacheControl.includes('no-store'),'ordinary Admin receives non-cacheable Master denial');
+    f.client.auth.getUser=async()=>{throw Error('synthetic auth outage');};
+    const unavailable=await request('GET','/api/profiles/user/a',undefined,'a');
+    check(unavailable.status===401&&unavailable.cacheControl.includes('no-store'),'auth outage fails closed for user route');
   } finally { await new Promise(resolve=>server.close(resolve)); }
+  const founder=fixture({JAGA_MASTER_ADMIN_USER_ID:'admin',JAGA_MASTER_ADMIN_EMAIL:'founder@example.invalid'});
+  founder.client.auth.getUser=async token=>({data:{user:{id:token,email:'FOUNDER@example.invalid'}}});
+  const founderServer=founder.app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>founderServer.once('listening',resolve));
+  try {
+    const masterUrl=`http://127.0.0.1:${founderServer.address().port}/api/admin/master/organizations`;
+    const masterRequest=token=>fetch(masterUrl,{headers:{Authorization:`Bearer ${token}`}});
+    check((await masterRequest('admin')).status===200,'matching founder identity can reach Master organization route');
+    founder.state.users[1].is_admin=true;
+    check((await masterRequest('b')).status===404,'founder email without matching Auth ID cannot use Master route');
+    founder.state.users[2].is_admin='true';
+    check((await masterRequest('admin')).status===404,'truthy string Admin flag does not authorize founder access');
+  } finally { await new Promise(resolve=>founderServer.close(resolve)); }
   const securityCode=buildSync({entryPoints:[path.join(root,'api/security.ts')],platform:'node',format:'cjs',write:false}).outputFiles[0].text;
   const scope={module:{exports:{}},URL}; vm.runInNewContext(securityCode,scope);
   const allowed=scope.module.exports.simulatedPaymentsAllowed;

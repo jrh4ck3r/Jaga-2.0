@@ -29,7 +29,7 @@ async function run() {
   check(folded.split('\r\n').every(line => Buffer.byteLength(line, 'utf8') <= 75) && folded.replace(/\r\n /g, '') === unicode, 'UTF-8 folding preserves names without splitting code points');
 
   const config = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-  check(config.rewrites.some(r => r.source === '/s/(.*)' && r.destination === '/api'), 'existing emergency sticker rewrite preserved');
+  check(config.rewrites.some(r => r.source === '/s/(.*)' && (r.destination === '/api/index.ts' || r.destination === '/api')), 'existing emergency sticker rewrite preserved');
   for (const route of ['/company-profile', '/founder']) {
     check(config.rewrites.some(r => r.source === route && r.destination === `${route}/index.html`), `${route} has an explicit static rewrite`);
   }
