@@ -10,7 +10,13 @@ export function isChipCheckoutUrl(value: unknown): value is string {
       ['gate.chip-in.asia', 'payments.chip-in.asia'].includes(url.hostname);
   } catch { return false; }
 }
-export async function startChipCheckout(input: { purpose: 'activation' | 'renewal' | 'subscription'; profileId?: string; pin?: string }) {
+export async function startChipCheckout(input: {
+  purpose: 'activation' | 'renewal' | 'subscription';
+  plan?: '6_month' | '1_year';
+  profileId?: string;
+  pin?: string;
+  shippingAddress?: string;
+}) {
   const response = await fetch('/api/payments/chip/checkout', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...await db.getAuthHeaders() },
     body: JSON.stringify(input)
@@ -84,7 +90,9 @@ export default function ChipPaymentStatus({ paymentId, userId, lang, onComplete 
     : payment?.fulfilled ? (
         payment?.purpose === 'sticker'
           ? (bm ? 'Pembayaran disahkan. Pesanan pelekat anda telah disahkan untuk penghantaran.' : 'Payment verified. Your sticker order has been confirmed for delivery.')
-          : (bm ? 'Pembayaran disahkan. Langganan anda telah dikemas kini.' : 'Payment verified. Your subscription has been updated.')
+      : (payment?.purpose === 'subscription'
+          ? (bm ? 'Pembayaran disahkan. Pelan anda aktif dan 1 pelekat fizikal percuma anda telah dijadualkan untuk cetakan & penghantaran.' : 'Payment verified. Your plan is active and your 1 free pre-activated sticker is queued for printing & delivery.')
+          : (bm ? 'Pembayaran disahkan. Langganan anda telah dikemas kini.' : 'Payment verified. Your subscription has been updated.'))
       )
     : payment?.test && payment.status === 'paid' ? (
         payment?.purpose === 'sticker'

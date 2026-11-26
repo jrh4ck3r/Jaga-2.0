@@ -2002,9 +2002,6 @@ export function MasterControlView({ lang, userId, showToast }: MasterControlView
                   <Info size={16} className="text-blue-400" />
                 </div>
                 <div className="text-sm font-bold text-white">
-                  {t.masterSystemEmailResend} {systemHealth.services?.resendEmailEnabled ? t.masterEnabled : t.masterDisabled}
-                </div>
-                <div className="text-white/40 text-[10px]">
                   {t.masterSystemSmsGateway} {systemHealth.services?.smsGatewayConfigured ? t.masterEnabled : t.masterPending}
                 </div>
               </div>

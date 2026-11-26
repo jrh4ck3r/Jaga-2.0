@@ -139,9 +139,6 @@ const getSupabaseServer = () => {
   });
 };
 
-// In-memory demo store for subscriptions to maintain state in demo/mock fallback mode
-const demoSubscriptionsMap = new Map<string, { user_id: string; status: string; current_period_end: string; past_due_since?: string | null; updated_at?: string }>();
-
 // Bounded local guard supplements the database's cross-instance scan reservation.
 const checkScanRateLimit = boundedWindowLimiter(30, 60_000);
 
@@ -489,7 +486,7 @@ api.post('/activate-sticker/check-pin', async (req, res) => {
     }
   }
 
-  return res.json({ success: true, valid: true, pin: cleanedPin, stickerId: 'demo-sticker-id' });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // Recovery provisioning verifies Auth directly because a public user may not exist yet.
@@ -530,8 +527,7 @@ api.post('/user/pdpa-consent', verifyUserServer, async (req, res) => {
     }
   }
 
-  // Demo fallback
-  return res.json({ success: true, pdpa_consent_at: now });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // PIECE 1 - Server-Side PIN Activation Route for Physical Stickers
@@ -587,8 +583,8 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
         return res.status(402).json({
           success: false,
           requirePayment: true,
-          error: 'An active subscription (RM 3.99/month) is required to activate this sticker.',
-          error_bm: 'Langganan aktif (RM 3.99/bulan) diperlukan untuk mengaktifkan pelekat ini.'
+          error: 'An active Jaga plan (6-Month RM 80 or 1-Year RM 100) is required to activate this sticker.',
+          error_bm: 'Pelan Jaga aktif (6 Bulan RM 80 atau 1 Tahun RM 100) diperlukan untuk mengaktifkan pelekat ini.'
         });
       }
 
@@ -705,23 +701,7 @@ api.post('/activate-sticker', verifyUserServer, async (req, res) => {
     }
   }
 
-  // Demo fallback check
-  const demoSub = demoSubscriptionsMap.get(userId);
-  if (!demoSub || demoSub.status !== 'active') {
-    return res.status(402).json({
-      success: false,
-      requirePayment: true,
-      error: 'An active subscription (RM 3.99/month) is required to activate this sticker.',
-      error_bm: 'Langganan aktif (RM 3.99/bulan) diperlukan untuk mengaktifkan pelekat ini.'
-    });
-  }
-
-  return res.json({
-    success: true,
-    stickerId: 'demo-sticker-id',
-    profileId: 'demo-profile-789',
-    message: '[Demo Mode] Pelekat QR diaktifkan!'
-  });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // Dedicated First-Time Activation Endpoint with Payment Processing (RETIRED)
@@ -883,22 +863,7 @@ api.post('/activate-with-payment', verifyUserServer, async (req, res) => {
     }
   }
 
-  // Demo fallback
-  const demoSub = {
-    user_id: userId,
-    status: 'active',
-    current_period_end: nextPeriodEnd,
-    past_due_since: null
-  };
-  demoSubscriptionsMap.set(userId, demoSub);
-
-  return res.json({
-    success: true,
-    stickerId: 'demo-sticker-id',
-    profileId: 'demo-profile-789',
-    subscription: demoSub,
-    message: '[Demo Mode] Pembayaran RM 3.99 berjaya! Pelekat diaktifkan.'
-  });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // API Route: Toggle Profile QR Active Status (Deactivate / Reactivate)
@@ -1009,11 +974,7 @@ api.put('/profile/:id', verifyUserServer, async (req, res) => {
       console.error('Error fetching subscription for profile edit check:');
     }
   } else {
-    const demoSub = demoSubscriptionsMap.get(userId);
-    if (demoSub) {
-      subStatus = demoSub.status;
-      pastDueSince = demoSub.past_due_since || null;
-    }
+    return res.status(503).json({ success: false, error: 'Database service unavailable' });
   }
 
   // Gate 2: Block profile editing if subscription is cancelled
@@ -1097,108 +1058,14 @@ api.post('/stickers/:stickerId/deactivate', verifyUserServer, async (req, res) =
   return res.json({ success: true, stickerId, status: 'disabled', message: 'Sticker deactivated (Demo Mode)' });
 });
 
-// FEATURE 4: Add Family Member Profile & Update Subscription Billing Total
-api.post('/profiles/add-family', verifyUserServer, async (req, res) => {
+// Individual-only B2C accounts: family multi-profile creation is retired
+api.post('/profiles/add-family', verifyUserServer, async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const actingUser = (req as any).user;
-  const userId = actingUser.id;
-  const { profile_label, blood_type, allergies, conditions, medications, organ_donor, doctor_contact, contacts } = req.body;
-
-  if (!profile_label) {
-    return res.status(400).json({ success: false, error: 'Profile Label is required' });
-  }
-
-  const supabase = getSupabaseServer();
-  if (supabase) {
-    try {
-      // 1. Insert new family profile
-      const { data: newProfile, error: profErr } = await supabase
-        .from('profiles')
-        .insert([{
-          user_id: userId,
-          profile_label: profile_label.trim(),
-          blood_type: blood_type || 'Unknown',
-          allergies: allergies || '',
-          conditions: conditions || '',
-          medications: medications || '',
-          organ_donor: !!organ_donor,
-          doctor_contact: doctor_contact || '',
-          is_hidden: false,
-          visible_fields: {
-            blood_type: true,
-            allergies: true,
-            conditions: true,
-            medications: true,
-            organ_donor: true,
-            contacts: true,
-            medical_insurance: false,
-            vehicle_insurance: false
-          }
-        }])
-        .select('*')
-        .single();
-
-      if (profErr || !newProfile) throw profErr;
-
-      // 2. Insert emergency contacts if provided
-      if (contacts && Array.isArray(contacts) && contacts.length > 0) {
-        const contactRows = contacts
-          .filter(c => c.name && c.phone)
-          .map((c, idx) => ({
-            profile_id: newProfile.id,
-            name: c.name.trim(),
-            phone: c.phone.trim(),
-            relationship: c.relationship || '',
-            priority_order: idx + 1
-          }));
-
-        if (contactRows.length > 0) {
-          await supabase.from('emergency_contacts').insert(contactRows);
-        }
-      }
-
-      // 3. Recalculate active non-deleted profile count for user
-      const { count: profileCount } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .is('deleted_at', null);
-
-      const activeCount = profileCount || 1;
-      const monthlyAmount = activeCount * 3.99;
-
-      // 4. Update subscriptions table with new profile_count and monthly_amount
-      await supabase
-        .from('subscriptions')
-        .update({
-          profile_count: activeCount,
-          monthly_amount: monthlyAmount,
-          updated_at: new Date().toISOString()
-        })
-        .eq('user_id', userId);
-
-      return res.json({
-        success: true,
-        profile: newProfile,
-        profile_count: activeCount,
-        monthly_amount: monthlyAmount,
-        subscription: {
-          profile_count: activeCount,
-          monthly_amount: monthlyAmount
-        },
-        message: 'Family profile created successfully.'
-      });
-    } catch (err: any) {
-      console.error('Error adding family profile:');
-      return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
-    }
-  }
-
-  return res.json({
-    success: true,
-    profile: { id: 'demo-family-' + Date.now(), user_id: userId, profile_label },
-    profile_count: 2,
-    monthly_amount: 7.98
+  return res.status(410).json({
+    success: false,
+    code: 'FAMILY_FEATURE_RETIRED',
+    error: 'Family profiles are no longer supported. Each Jaga Personal account manages one individual emergency profile.',
+    error_bm: 'Profil keluarga tidak lagi disokong. Setiap akaun Jaga Personal menguruskan satu profil kecemasan individu sahaja.'
   });
 });
 
@@ -1584,27 +1451,7 @@ api.get('/subscription/:userId', verifyUserServer, async (req, res) => {
   }
 
   // Check demo store first before falling back
-  const cachedDemo = demoSubscriptionsMap.get(userId);
-  if (cachedDemo) {
-    if (cachedDemo.status === 'past_due') {
-      const pastDueSince = cachedDemo.past_due_since ? new Date(cachedDemo.past_due_since).getTime() : null;
-      const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
-      if (pastDueSince && (Date.now() - pastDueSince >= fourteenDaysMs)) {
-        cachedDemo.status = 'cancelled';
-        cachedDemo.updated_at = new Date().toISOString();
-        demoSubscriptionsMap.set(userId, cachedDemo);
-      } else if (!pastDueSince) {
-        cachedDemo.past_due_since = new Date().toISOString();
-        demoSubscriptionsMap.set(userId, cachedDemo);
-      }
-    }
-    return res.json({ success: true, subscription: cachedDemo });
-  }
-
-  return res.json({
-    success: true,
-    subscription: null
-  });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 // Reactivate Subscription Route
@@ -1736,12 +1583,6 @@ api.post('/scan', async (req, res) => {
         }
       } catch (subErr) {
         console.error('Error querying subscription for scan alert:', subErr);
-      }
-    } else {
-      const demoSub = demoSubscriptionsMap.get(profileData.user_id);
-      if (demoSub) {
-        victimSubStatus = demoSub.status;
-        victimPastDueSince = demoSub.past_due_since || null;
       }
     }
 
@@ -2270,6 +2111,28 @@ api.post('/admin/sticker-lookup', verifyAdminServer, async (req, res) => {
 });
 
 
+// Authenticated customer's own sticker & free-plan orders with print/delivery status
+api.get('/orders/my', verifyUserServer, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const actingUser = (req as any).user;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(503).json({ success: false, error: 'Database service unavailable' });
+
+  try {
+    const { data: orders, error } = await supabase
+      .from('orders')
+      .select('id, quantity, unit_price, total_price, status, shipping_address, channel, created_at, updated_at, stickers(id, pin, status, print_status, printed_at, batch_id)')
+      .eq('user_id', actingUser.id)
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (error) throw error;
+    return res.json({ success: true, orders: orders || [] });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to load orders.' });
+  }
+});
+
 api.get('/admin/orders', verifyAdminServer, async (req, res) => {
   const supabase = getSupabaseServer();
 
@@ -2527,18 +2390,7 @@ api.get('/admin/subscriptions', verifyAdminServer, async (req, res) => {
     }
   }
 
-  // Demo mode fallback: return all demo subscriptions in memory
-  const demoList = Array.from(demoSubscriptionsMap.values()).map(s => ({
-    id: 'sub-' + s.user_id,
-    user_id: s.user_id,
-    status: s.status,
-    current_period_end: s.current_period_end,
-    phone_verified: true,
-    created_at: new Date().toISOString(),
-    users: { full_name: 'Demo Rider', email: 'rider@jagamy.com', phone: '012-3456789' }
-  }));
-
-  return res.json({ success: true, subscriptions: demoList });
+  return res.status(503).json({ success: false, error: 'Database service unavailable' });
 });
 
 api.put('/admin/subscriptions/:userId/status', verifyAdminServer, async (req, res) => {

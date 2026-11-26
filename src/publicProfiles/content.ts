@@ -41,8 +41,28 @@ export const whatsappUrl = `https://wa.me/${business.phone.replace(/\D/g, '')}?t
 export const enquiryUrl = `mailto:${business.email}?subject=${encodeURIComponent('JAGA business demonstration enquiry')}`;
 
 export const solutions = [
-  { number: '01', title: 'Emergency QR identification', text: 'A QR link opens the emergency information made available by the profile owner, without requiring the person scanning to install an app.' },
-  { number: '02', title: 'Worker emergency profiles', text: 'Structured worker profiles bring authorized medical information and emergency contacts into a practical workforce safety workflow.' },
-  { number: '03', title: 'B2B administration', text: 'Organization and worker management, consent collection, review and QR assignment tools support workforce administration.' },
-  { number: '04', title: 'Personal identification', text: 'JAGA Personal connects individual emergency profiles with digital QR identification and compatible physical QR stickers.' },
+  { number: '01', title: '24/7 App-Free Emergency QR', text: 'Any smartphone camera opens the authorized emergency profile in Bahasa Melayu or English — displaying blood type, allergies, medical conditions, medications, and organ donor status with zero app install required.' },
+  { number: '02', title: 'One-Tap Emergency Contacts', text: 'Prioritized emergency contacts and designated site safety officers are presented with instant tap-to-call buttons so bystanders and responders can reach family or supervisors immediately.' },
+  { number: '03', title: 'JAGA Personal (B2C Plans)', text: 'Individual protection with 6-Month (RM 80 incl. RM 20 registration) and 1-Year (RM 100 first year, zero registration fee) plans — each including 1 free pre-activated physical QR sticker delivered to your address, plus additional stickers from RM 5.00.' },
+  { number: '04', title: 'JAGA Workforce (B2B Suite)', text: 'End-to-end employer safety administration: field worker intake links, admin review and approval queues, bulk A4 printable helmet/ID sticker sheets, corporate quotations, and multi-site worker registries.' },
+  { number: '05', title: 'PDPA Consent & Privacy Controls', text: 'Explicit authenticated PDPA consent, granular per-field visibility toggles, instant profile hide/unhide, and self-service sticker deactivation or account management.' },
+  { number: '06', title: 'Physical Sticker Shop & PIN Claim', text: 'Cryptographically unique JGA-XXXX sticker PINs with brute-force rate limiting, B2C batch print queues, and seamless claiming for offline retail or additional RM 5.00 stickers.' },
+];
+
+export const b2cFeatures = [
+  '6-Month Plan (RM 80) & 1-Year Plan (RM 100 first year; RM 120/yr renewal)',
+  '1 free pre-activated physical QR sticker delivered with every plan',
+  'Additional reflective weatherproof stickers from RM 5.00 each in the Shop',
+  'Bilingual (BM / EN) 24/7 public emergency medical & contact profile',
+  'Granular field visibility controls, scan logging & self-service deactivation',
+  'Offline retail sticker claiming via rate-limited JGA-XXXX PIN verification',
+];
+
+export const b2bFeatures = [
+  'Dedicated organization workspaces with role-scoped access control',
+  'Mobile field-data collection & admin review/approval queue',
+  'Bulk worker QR generation & A4 printable workforce sticker sheets',
+  'Site Safety Officer & organization emergency tap-to-call routing',
+  'Corporate Document Centre for commercial quotations & safety records',
+  'Organization-specific pricing & multi-site workforce readiness tracking',
 ];

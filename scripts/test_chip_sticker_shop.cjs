@@ -379,13 +379,13 @@ async function runTests() {
     const subRes = await request('POST', '/payments/chip/checkout', {
       purpose: 'renewal', profileId: ids.profile
     });
-    check(subRes.status === 200, 'Subscription checkout created with 399 sen');
+    check(subRes.status === 200, 'Subscription renewal checkout created with 12000 sen');
     const subPaymentId = subRes.body.payment.id;
 
     // Refresh subscription
     await request('POST', `/payments/chip/${subPaymentId}/refresh`);
     check(f.control.reconciles === 1, 'Subscription calls jaga_chip_reconcile_payment');
-    check(f.control.lastReconcileArgs.p_amount_cents === 399, 'Subscription enforces exactly 399 sen');
+    check(f.control.lastReconcileArgs.p_amount_cents === 12000, 'Subscription renewal enforces 12000 sen');
 
     // Create 2 stickers checkout
     const stickRes = await request('POST', '/payments/chip/sticker-checkout', {

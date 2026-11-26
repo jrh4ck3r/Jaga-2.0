@@ -272,6 +272,8 @@ export function AdminDocumentCentre({
 
   // Responsive mobile mode: 'editor' | 'preview'
   const [mobileMode, setMobileMode] = useState<'editor' | 'preview'>('editor');
+  const [editorStep, setEditorStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [showAllSteps, setShowAllSteps] = useState(false);
 
   // Authoritative organization billing overview
   const [orgOverview, setOrgOverview] = useState<any | null>(null);
@@ -1194,9 +1196,8 @@ export function AdminDocumentCentre({
   return (
     <div className="space-y-6">
       {detailId && <DocumentRecordDetails id={detailId} language={language} onClose={()=>setDetailId('')} onChanged={loadData}/>}
-      {isBusy && !documentsLoaded && <p role="status">{language==='bm'?'Memuatkan rekod tersimpan…':'Loading saved records…'}</p>}
-      {legacyCount>0 && <p role="status" className="text-amber-300">{legacyCount} legacy snapshots require explicit identity reconciliation. <a href="#" onClick={async e=>{e.preventDefault();try{const r=await fetch('/api/admin/documents/reconciliation',{headers:await db.getAuthHeaders()});const d=await r.json();if(!r.ok)throw new Error(d.error);setNoticeMsg(d.snapshots.map((s:any)=>`${s.id}: ${s.reference}`).join(' | '));}catch(e:any){setErrorMsg(e.message);}}}>Read-only inventory</a></p>}
-      <div className="flex items-center gap-3 text-xs text-slate-300"><span>{filterOrg ? 'Organization scope' : 'Global scope'} · {documentTotal} matching documents · Page {documentPage}</span><button disabled={documentPage<=1} onClick={()=>setDocumentPage(p=>p-1)}>Previous</button><button disabled={documentPage*50>=documentTotal} onClick={()=>setDocumentPage(p=>p+1)}>Next</button></div>
+      {isBusy && !documentsLoaded && <p role="status" className="text-xs text-slate-400">{language==='bm'?'Memuatkan rekod tersimpan…':'Loading saved records…'}</p>}
+      {legacyCount>0 && <p role="status" className="text-amber-300 text-xs">{legacyCount} legacy snapshots require explicit identity reconciliation. <a href="#" onClick={async e=>{e.preventDefault();try{const r=await fetch('/api/admin/documents/reconciliation',{headers:await db.getAuthHeaders()});const d=await r.json();if(!r.ok)throw new Error(d.error);setNoticeMsg(d.snapshots.map((s:any)=>`${s.id}: ${s.reference}`).join(' | '));}catch(e:any){setErrorMsg(e.message);}}}>Read-only inventory</a></p>}
       {/* Top Header */}
       <div className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-6 sm:flex-row sm:items-center sm:justify-between shadow-2xl">
         <div className="flex items-center gap-4">
@@ -1512,7 +1513,48 @@ export function AdminDocumentCentre({
             {/* Left Panel: Editor (7 cols) */}
             <div className={`space-y-6 lg:col-span-7 ${mobileMode === 'preview' ? 'hidden lg:block' : 'block'}`}>
               <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl space-y-6">
+                {/* Guided Stepper Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { step: 1 as const, label: ui('1. Template') },
+                      { step: 2 as const, label: ui('2. Client') },
+                      { step: 3 as const, label: ui('3. Items & Terms') },
+                      { step: 4 as const, label: ui('4. Clauses') },
+                      { step: 5 as const, label: ui('5. Sign & Export') },
+                    ].map(item => {
+                      const active = !showAllSteps && editorStep === item.step;
+                      return (
+                        <button
+                          key={item.step}
+                          type="button"
+                          onClick={() => {
+                            setShowAllSteps(false);
+                            setEditorStep(item.step);
+                            if (item.step === 5) handlePreview();
+                          }}
+                          className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
+                            active
+                              ? 'bg-red-600 text-white shadow shadow-red-600/30'
+                              : 'bg-slate-950/70 text-slate-300 hover:bg-slate-800 hover:text-white border border-white/10'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSteps(v => !v)}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-white underline shrink-0"
+                  >
+                    {showAllSteps ? ui('Guided Mode (1 Step)') : ui('Show All Steps')}
+                  </button>
+                </div>
+
                 {/* Step 1: Document Family */}
+                {(showAllSteps || editorStep === 1) && (
                 <div className="space-y-4">
                   <div className="border-b border-white/10 pb-3">
                     <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 1</span>
@@ -1563,9 +1605,11 @@ export function AdminDocumentCentre({
                     <p className="text-slate-400">{activeFamily.description}</p>
                   </div>
                 </div>
+                )}
 
                 {/* Step 2: Client Company & Authoritative Database Overview */}
-                <div className="border-t border-white/10 pt-5 space-y-4">
+                {(showAllSteps || editorStep === 2) && (
+                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 2</span>
                   <h3 className="text-base font-bold text-white">{ui('Client Company / Organization')}</h3>
 
@@ -1697,9 +1741,11 @@ export function AdminDocumentCentre({
                     <span>Verified organization identity and authorized signing authority.</span>
                   </label>
                 </div>
+                )}
 
                 {/* Step 3: Commercial Terms, Dates & Dynamic Line Items */}
-                <div className="border-t border-white/10 pt-5 space-y-4">
+                {(showAllSteps || editorStep === 3) && (
+                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 3</span>
                   <h3 className="text-base font-bold text-white">{ui('Line Items & Commercial Terms')}</h3>
 
@@ -1916,9 +1962,11 @@ export function AdminDocumentCentre({
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Step 4: Clauses Customizer */}
-                <div className="border-t border-white/10 pt-5 space-y-4">
+                {(showAllSteps || editorStep === 4) && (
+                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 4</span>
@@ -1979,9 +2027,11 @@ export function AdminDocumentCentre({
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Step 5: Signatures & Action Toolbar */}
-                <div className="border-t border-white/10 pt-5 space-y-4">
+                {(showAllSteps || editorStep === 5) && (
+                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 5</span>
                   <h3 className="text-base font-bold text-white">{ui('Signatures & Actions')}</h3>
 
@@ -2204,6 +2254,57 @@ export function AdminDocumentCentre({
                     </button>
                   </div>
                 </div>
+                )}
+
+                {/* Guided Wizard Navigation + Persistent Quick Actions */}
+                {!showAllSteps && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={editorStep === 1}
+                        onClick={() => setEditorStep(s => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4 | 5) : s))}
+                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 disabled:opacity-40 transition"
+                      >
+                        ← {ui('Back')}
+                      </button>
+                      {editorStep < 5 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = (editorStep + 1) as 1 | 2 | 3 | 4 | 5;
+                            setEditorStep(next);
+                            if (next === 5) handlePreview();
+                          }}
+                          className="rounded-xl bg-red-600 hover:bg-red-500 px-4 py-2 text-xs font-bold text-white transition shadow"
+                        >
+                          {ui('Next Step')} →
+                        </button>
+                      )}
+                    </div>
+                    {editorStep < 5 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handlePreview}
+                          className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10 transition flex items-center gap-1.5"
+                        >
+                          <Eye size={14} />
+                          <span>{ui('Preview')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadPdf}
+                          disabled={isBusy}
+                          className="rounded-xl border border-red-500/40 bg-red-950/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-900/40 transition flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Download size={14} />
+                          <span>{ui('Export PDF')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2307,12 +2408,31 @@ export function AdminDocumentCentre({
           </div>
 
           <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white">Saved Documents & Version History</h3>
                 <p className="text-xs text-slate-400">
-                  Showing {filteredDocuments.length} of {documentTotal} business documents. Historical versions are permanent.
+                  Showing {filteredDocuments.length} of {documentTotal} business documents ({filterOrg ? 'Organization scope' : 'Global scope'}). Historical versions are permanent.
                 </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="font-mono text-[11px] text-slate-400">Page {documentPage}</span>
+                <button
+                  type="button"
+                  disabled={documentPage <= 1}
+                  onClick={() => setDocumentPage(p => p - 1)}
+                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={documentPage * 50 >= documentTotal}
+                  onClick={() => setDocumentPage(p => p + 1)}
+                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-40"
+                >
+                  Next
+                </button>
               </div>
             </div>
 

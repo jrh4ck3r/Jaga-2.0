@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Router, RequestHandler, Request, Response } from 'express';
-import { ChipService, chipConfig, chipHealth, parseAndNormalizeRsaPublicKey, CHIP_BASE, MONTHLY_SEN, STICKER_UNIT_SEN, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
+import { ChipService, chipConfig, chipHealth, parseAndNormalizeRsaPublicKey, CHIP_BASE, VALID_PLAN_AMOUNTS_SEN, STICKER_UNIT_SEN, resolveB2CPlan, type B2CPlanId, PaymentError, UUID, safeCheckoutUrl, validatePurchase, verifySignature, type Purchase } from './chipService.js';
 
 interface Dependencies {
   getDatabase: () => any;
@@ -63,7 +63,7 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
       if (result.data?.success !== true) throw new PaymentError('PAYMENT_FULFILMENT_PENDING', 'Payment verification is awaiting completion. Please refresh; do not pay again.');
       return findPayment(db, row.id);
     }
-    if (Number(row.amount_cents) !== MONTHLY_SEN) {
+    if (!VALID_PLAN_AMOUNTS_SEN.includes(Number(row.amount_cents) as any)) {
       throw new PaymentError('PAYMENT_MISMATCH', 'Payment verification failed.', 409);
     }
     // Entire state machine/entitlement update runs under a DB transaction and row locks.
@@ -116,9 +116,10 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
     try {
       const actor = (req as any).user, auth = (req as any).authUser;
       if (!await deps.allowAttempt(`chip:${auth.id}`)) throw new PaymentError('RATE_LIMITED', 'Too many payment attempts. Please try again later.', 429);
-      const { purpose, profileId, pin } = req.body || {};
+      const { purpose, profileId, pin, plan = '1_year', shippingAddress } = req.body || {};
       if (!['activation', 'renewal', 'subscription'].includes(purpose) ||
-          Object.keys(req.body || {}).some(k => !['purpose', 'profileId', 'pin'].includes(k))) {
+          !['6_month', '1_year'].includes(plan) ||
+          Object.keys(req.body || {}).some(k => !['purpose', 'profileId', 'pin', 'plan', 'shippingAddress'].includes(k))) {
         throw new PaymentError('INVALID_CHECKOUT', 'Invalid payment request.', 400);
       }
       if (!actor.pdpa_consent_at) throw new PaymentError('PDPA_CONSENT_REQUIRED', 'Explicit PDPA consent is required before payment.', 400);
@@ -135,6 +136,15 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
       if (purpose !== 'renewal' && subscription?.status === 'active' && Date.parse(subscription.current_period_end) > Date.now()) {
         throw new PaymentError('ALREADY_SUBSCRIBED', 'Your subscription is active. Link the sticker without another subscription payment.', 409);
       }
+      const isRenewal = purpose === 'renewal' || Boolean(subscription);
+      const resolvedPlan = resolveB2CPlan(plan as B2CPlanId, isRenewal);
+      let cleanShippingAddress: string | null = null;
+      if (purpose === 'subscription') {
+        if (typeof shippingAddress !== 'string' || shippingAddress.trim().length < 5 || shippingAddress.trim().length > 500) {
+          throw new PaymentError('SHIPPING_ADDRESS_REQUIRED', 'A valid delivery address is required to ship your 1 free physical sticker.', 400);
+        }
+        cleanShippingAddress = shippingAddress.trim();
+      }
       let stickerId: string | null = null;
       if (purpose === 'activation') {
         const normalized = typeof pin === 'string' ? pin.trim().toUpperCase() : '';
@@ -144,22 +154,24 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
         if (!sticker || sticker.status !== 'unclaimed' || sticker.organization_id) throw new PaymentError('INVALID_STICKER', 'Sticker is unavailable for personal activation.', 409);
         stickerId = sticker.id;
       } else if (pin !== undefined) throw new PaymentError('INVALID_CHECKOUT', 'PIN is only accepted for activation.', 400);
-      // Preserve existing public-profile eligibility: no new digital-only onboarding policy.
-      if (purpose === 'subscription') {
-        const linked = databaseResult(await db.from('stickers').select('id').eq('profile_id', profile.id)
-          .is('organization_id', null).in('status', ['activated', 'disabled']).limit(1).maybeSingle());
-        if (!linked) throw new PaymentError('ACTIVATION_REQUIRED', 'Use sticker activation to start your first subscription.', 409);
-      }
       if (!auth.email) throw new PaymentError('EMAIL_REQUIRED', 'An authenticated email address is required.', 400);
-      const key = crypto.createHash('sha256').update(`monthly:${auth.id}:${subscription?.current_period_end || 'first'}`).digest('hex');
+      const key = crypto.createHash('sha256').update(`plan:${resolvedPlan.planId}:${resolvedPlan.amountSen}:${auth.id}:${subscription?.current_period_end || 'first'}`).digest('hex');
       let row = databaseResult(await db.from('chip_payments').select(paymentColumns)
         .eq('environment', provider.config.mode).eq('idempotency_key', key).maybeSingle());
       if (!row) {
         const id = crypto.randomUUID();
         const inserted = await db.from('chip_payments').insert({
           id, environment: provider.config.mode, user_id: auth.id, purpose, idempotency_key: key,
-          amount_cents: MONTHLY_SEN, currency: 'MYR', status: 'pending', profile_id: profile.id,
-          chip_response: { version: 1, customer_id: actor.id, sticker_id: stickerId, creation: 'started' }
+          amount_cents: resolvedPlan.amountSen, currency: 'MYR', status: 'pending', profile_id: profile.id,
+          chip_response: {
+            version: 2,
+            customer_id: actor.id,
+            sticker_id: stickerId,
+            plan: resolvedPlan.planId,
+            duration_days: resolvedPlan.durationDays,
+            ...(cleanShippingAddress ? { shipping_address: cleanShippingAddress } : {}),
+            creation: 'started'
+          }
         }).select(paymentColumns).single();
         if (inserted.error?.code === '23505') {
           row = databaseResult(await db.from('chip_payments').select(paymentColumns)
@@ -169,9 +181,13 @@ export function registerChipPayments(router: Router, authenticate: RequestHandle
           // Only the insert winner can call POST /purchases/. No automatic POST retry:
           try {
             const baseUrl = (deps.env().APP_URL || 'https://www.jagamy.com').replace(/\/$/, '');
-            const purchase = await provider.create({ paymentId: id, email: auth.email,
-              returnUrl: `${baseUrl}/?payment=${id}` });
-            validatePurchase(purchase, { reference: id, amount: MONTHLY_SEN }, provider.config);
+            const purchase = await provider.create({
+              paymentId: id,
+              email: auth.email,
+              returnUrl: `${baseUrl}/?payment=${id}`,
+              products: [{ name: resolvedPlan.productName, price: resolvedPlan.amountSen, quantity: '1' }]
+            });
+            validatePurchase(purchase, { reference: id, amount: resolvedPlan.amountSen }, provider.config);
             if (!safeCheckoutUrl(purchase.checkout_url)) throw new PaymentError('INVALID_CHECKOUT_URL', 'Provider returned an invalid checkout address.');
             row = databaseResult(await db.from('chip_payments').update({
               chip_purchase_id: purchase.id, chip_checkout_url: purchase.checkout_url, chip_status: purchase.status

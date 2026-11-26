@@ -1,7 +1,33 @@
 import crypto from 'node:crypto';
 
-export const MONTHLY_SEN = 399;
+export const MONTHLY_SEN = 399; // Legacy constant retained for backward-compatible test/ledger references
+export const PLAN_6_MONTH_SEN = 8000; // RM 80.00 (RM 10/mo x 6 + RM 20 registration fee)
+export const PLAN_1_YEAR_FIRST_SEN = 10000; // RM 100.00 (RM 10/mo x 12 - RM 20 first-year discount, RM 0 reg fee)
+export const PLAN_1_YEAR_RENEWAL_SEN = 12000; // RM 120.00 (RM 10/mo x 12 renewal)
+export const VALID_PLAN_AMOUNTS_SEN = [PLAN_6_MONTH_SEN, PLAN_1_YEAR_FIRST_SEN, PLAN_1_YEAR_RENEWAL_SEN, MONTHLY_SEN] as const;
 export const STICKER_UNIT_SEN = 500;
+
+export type B2CPlanId = '6_month' | '1_year';
+
+export function resolveB2CPlan(planId: B2CPlanId = '1_year', isRenewal = false) {
+  if (planId === '6_month') {
+    return {
+      planId: '6_month' as const,
+      amountSen: PLAN_6_MONTH_SEN,
+      durationDays: 180,
+      productName: 'Jaga Personal — 6-Month Plan (incl. RM 20 reg & 1 Free Sticker)',
+    };
+  }
+  const amountSen = isRenewal ? PLAN_1_YEAR_RENEWAL_SEN : PLAN_1_YEAR_FIRST_SEN;
+  return {
+    planId: '1_year' as const,
+    amountSen,
+    durationDays: 365,
+    productName: isRenewal
+      ? 'Jaga Personal — 1-Year Renewal Plan'
+      : 'Jaga Personal — 1-Year Plan (RM 20 Off, Free Reg & 1 Free Sticker)',
+  };
+}
 export const CHIP_BASE = 'https://gate.chip-in.asia/api/v1/';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class PaymentError extends Error {
@@ -117,7 +143,7 @@ export class ChipService {
   }): Promise<Purchase> {
     const products = input.products && input.products.length > 0
       ? input.products
-      : [{ name: 'Jaga Personal — 30 days', price: MONTHLY_SEN, quantity: '1' }];
+      : [{ name: 'Jaga Personal — 1-Year Plan', price: PLAN_1_YEAR_FIRST_SEN, quantity: '1' }];
 
     return this.request('purchases/', {
       brand_id: this.config.brandId, reference: input.paymentId,

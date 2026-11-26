@@ -67,8 +67,9 @@ function fixture(options={}) {
   const provider={
     config:lib.chipConfig(configured),
     async create(input){control.creates++;if(control.failCreate)throw Error('mock timeout');
+      const total = Array.isArray(input.products) && input.products[0]?.price ? Number(input.products[0].price) : 10000;
       const p={id:crypto.randomUUID(),reference:input.paymentId,brand_id:ids.brand,is_test:env.CHIP_MODE==='test',
-        status:'created',purchase:{total:399,currency:'MYR'},checkout_url:'https://gate.chip-in.asia/test-checkout'};
+        status:'created',purchase:{total,currency:'MYR'},checkout_url:'https://gate.chip-in.asia/test-checkout'};
       control.provider.set(p.id,p);return structuredClone(p);
     },
     async get(id){return structuredClone(control.provider.get(id));}
@@ -101,7 +102,7 @@ async function run(){
   });
   await service.create({paymentId:ids.user,email:'synthetic@example.invalid',returnUrl:'https://jagamy.com/'});
   const body=JSON.parse(submitted.init.body);
-  check(body.purchase.products[0].price===399&&body.purchase.currency==='MYR','provider receives exactly 399 sen MYR');
+  check(body.purchase.products[0].price===10000&&body.purchase.currency==='MYR','provider receives exactly 10000 sen MYR');
   check(!('is_test'in body)&&!('success_callback'in body),'read-only mode omitted; registered webhook key only');
   check(submitted.init.signal&&submitted.init.redirect==='error','HTTP timeout and redirect denial configured');
   const f=fixture();const server=f.app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -128,12 +129,12 @@ async function run(){
     const attempts=await Promise.all([request('POST','/checkout',input),request('POST','/checkout',input)]);
     check(attempts.every(r=>r.status===200)&&f.control.creates===1,'concurrent checkout creates one provider purchase');
     const row=f.state.chip_payments[0],purchase=f.control.provider.get(row.chip_purchase_id);
-    check(row.amount_cents===399&&row.status==='pending'&&f.control.grants===0,'pending payment grants no access');
+    check(row.amount_cents===10000&&row.status==='pending'&&f.control.grants===0,'pending payment grants no access');
     check((await request('GET',`/${row.id}`,null,'other')).status===404,'foreign payment status denied');
     const paid={...purchase,status:'paid',event_type:'purchase.paid'};
     check(await webhook(paid,true)===401&&f.state.chip_webhook_events.length===0,'forged signature writes nothing');
     check(await webhook({...paid,purchase:{total:1,currency:'MYR'}})===409,'wrong amount rejected');
-    check(await webhook({...paid,purchase:{total:399,currency:'USD'}})===409,'wrong currency rejected');
+    check(await webhook({...paid,purchase:{total:10000,currency:'USD'}})===409,'wrong currency rejected');
     check(await webhook({...paid,id:ids.other})===409,'wrong purchase ID rejected');
     check(await webhook({...paid,is_test:true})===409,'wrong environment rejected');
     check(await webhook({...paid,brand_id:ids.other})===409,'wrong brand rejected');

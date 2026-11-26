@@ -81,8 +81,10 @@ SMS and email notifications are supplementary, not guaranteed emergency delivery
 
 Current business prices:
 
-- Physical B2C sticker: RM5 per unit, excluding any separately disclosed applicable charges.
-- Personal subscription: RM3.99 per month.
+- Personal subscription (individual accounts only, no family multi-profile):
+  - **6-Month Plan:** RM 80 upfront (RM 10/month × 6 + RM 20 registration fee). Includes 1 free pre-activated physical QR sticker delivered to customer's shipping address.
+  - **1-Year Plan:** RM 100 first year (RM 10/month × 12 − RM 20 first-year discount, RM 0 registration fee; renews at RM 120/year). Includes 1 free pre-activated physical QR sticker delivered to customer's shipping address.
+- Additional physical B2C sticker: RM 5 per unit, excluding any separately disclosed applicable charges (requires manual PIN activation).
 - B2B: organization-specific quotations.
 
 Core distinctions:

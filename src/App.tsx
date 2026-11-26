@@ -254,15 +254,12 @@ export default function App() {
   const [deactivatingStickerId, setDeactivatingStickerId] = useState<string | null>(null);
   const [isDeactivatingSticker, setIsDeactivatingSticker] = useState<boolean>(false);
 
-  // Add Family Member Modal State
-  const [showAddFamilyModal, setShowAddFamilyModal] = useState<boolean>(false);
-  const [newFamilyLabel, setNewFamilyLabel] = useState<string>('');
-  const [newFamilyBloodType, setNewFamilyBloodType] = useState<Profile['blood_type']>('Unknown');
-  const [newFamilyAllergies, setNewFamilyAllergies] = useState<string>('');
-  const [newFamilyConditions, setNewFamilyConditions] = useState<string>('');
-  const [newFamilyMedications, setNewFamilyMedications] = useState<string>('');
-  const [newFamilyOrganDonor, setNewFamilyOrganDonor] = useState<boolean>(false);
-  const [isAddingFamily, setIsAddingFamily] = useState<boolean>(false);
+  // B2C Plan Selection & Free Sticker Delivery Address
+  const [selectedB2CPlan, setSelectedB2CPlan] = useState<'6_month' | '1_year'>('1_year');
+  const [planShippingAddress, setPlanShippingAddress] = useState<string>('');
+  const [isSubscribingPlan, setIsSubscribingPlan] = useState<boolean>(false);
+  const [myOrders, setMyOrders] = useState<any[]>([]);
+  const [adminOrderStatusFilter, setAdminOrderStatusFilter] = useState<string>('all');
 
   // Profile / Account Deletion Modal State
   const [deletingProfileId, setDeletingProfileId] = useState<string | null>(null);
@@ -608,20 +605,24 @@ export default function App() {
         setActiveStickers([]);
       }
 
-      // Load Subscription
+      // Load Subscription & Customer Orders
       try {
         const authHeaders = await db.getAuthHeaders();
-        const subRes = await fetch(`/api/subscription/${userId}`, {
-          headers: { ...authHeaders },
-          cache: 'no-store'
-        });
-        const subData = await subRes.json();
+        const [subRes, ordersRes] = await Promise.all([
+          fetch(`/api/subscription/${userId}`, { headers: { ...authHeaders }, cache: 'no-store' }),
+          fetch('/api/orders/my', { headers: { ...authHeaders }, cache: 'no-store' })
+        ]);
+        const subData = subRes.ok && (subRes.headers.get('content-type') || '').includes('application/json') ? await subRes.json() : null;
+        const ordersData = ordersRes.ok && (ordersRes.headers.get('content-type') || '').includes('application/json') ? await ordersRes.json() : null;
         if(revision!==accountRevision.current) return;
-        if (subData.success && subData.subscription) {
+        if (subData?.success && subData.subscription) {
           setSubscription(subData.subscription);
         }
+        if (ordersData?.success && Array.isArray(ordersData.orders)) {
+          setMyOrders(ordersData.orders);
+        }
       } catch (subErr) {
-        console.error('Subscription load error:', subErr);
+        console.error('Subscription/orders load error:', subErr);
       }
     } catch (err) {
       console.error('Error loading user profile:', err);
@@ -876,11 +877,108 @@ export default function App() {
     if (!user) return;
     setIsReactivatingSub(true);
     try {
-      await startChipCheckout({ purpose: 'renewal', profileId: profile?.id });
+      await startChipCheckout({ purpose: 'renewal', plan: selectedB2CPlan, profileId: profile?.id });
     } catch (err) {
       showToast((err as Error).message || t.toastErrorGeneric, 'error');
     } finally {
       setIsReactivatingSub(false);
+    }
+  };
+
+  const handleDownloadLockscreenCard = () => {
+    if (!qrCodeDataUrl || !profile) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#070A12';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const grad = ctx.createRadialGradient(540, 420, 60, 540, 420, 620);
+    grad.addColorStop(0, 'rgba(255,42,42,0.28)');
+    grad.addColorStop(1, 'rgba(7,10,18,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FF2A2A';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText('IN CASE OF EMERGENCY · SCAN QR', 540, 390);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 72px sans-serif';
+    ctx.fillText('JAGAMY', 540, 315);
+
+    const qrImg = new Image();
+    qrImg.onload = () => {
+      ctx.fillStyle = '#FFFFFF';
+      const boxSize = 560;
+      const boxX = (1080 - boxSize) / 2;
+      const boxY = 470;
+      ctx.fillRect(boxX, boxY, boxSize, boxSize);
+      ctx.drawImage(qrImg, boxX + 28, boxY + 28, boxSize - 56, boxSize - 56);
+
+      ctx.fillStyle = '#34D399';
+      ctx.font = 'bold 42px monospace';
+      ctx.fillText(activeStickers[0]?.pin || 'DIGITAL QR', 540, 1110);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 40px sans-serif';
+      ctx.fillText(user?.full_name || 'Jaga Member', 540, 1210);
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(`Blood Type: ${profile.blood_type || 'Unknown'}`, 540, 1280);
+
+      const primaryContact = contacts[0];
+      if (primaryContact) {
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '28px sans-serif';
+        ctx.fillText(`Emergency Contact: ${primaryContact.name} (${primaryContact.phone})`, 540, 1355);
+      }
+
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '26px sans-serif';
+      ctx.fillText('App-Free 24/7 Emergency Medical ID · jagamy.com', 540, 1780);
+
+      const link = document.createElement('a');
+      link.download = `jaga-emergency-lockscreen-${activeStickers[0]?.pin || 'card'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast(lang === 'bm' ? 'Kad kecemasan skrin kunci dimuat turun!' : 'Emergency lockscreen card downloaded!', 'success');
+    };
+    qrImg.src = qrCodeDataUrl;
+  };
+
+  const handleSubscribeWithFreeSticker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      setPage('register');
+      return;
+    }
+    if (!planShippingAddress || planShippingAddress.trim().length < 5) {
+      showToast(
+        lang === 'bm'
+          ? 'Sila masukkan alamat penghantaran untuk pelekat fizikal percuma anda.'
+          : 'Please enter a delivery address for your 1 free physical sticker.',
+        'error'
+      );
+      return;
+    }
+    setIsSubscribingPlan(true);
+    try {
+      await startChipCheckout({
+        purpose: 'subscription',
+        plan: selectedB2CPlan,
+        profileId: profile?.id,
+        shippingAddress: planShippingAddress.trim(),
+      });
+    } catch (err) {
+      showToast((err as Error).message || t.toastErrorGeneric, 'error');
+    } finally {
+      setIsSubscribingPlan(false);
     }
   };
 
@@ -1372,7 +1470,7 @@ export default function App() {
     setIsActivatingWithPayment(true);
     try {
       const targetProfId = activationTargetProfileId || selectedProfileId || profile?.id || userProfiles[0]?.id;
-      await startChipCheckout({ purpose: 'activation', profileId: targetProfId, pin: pinInput.trim() });
+      await startChipCheckout({ purpose: 'activation', plan: selectedB2CPlan, profileId: targetProfId, pin: pinInput.trim() });
     } catch (err) {
       const error = err as Error & { code?: string };
       showToast(error.message || t.toastErrorGeneric, 'error');
@@ -1750,53 +1848,6 @@ export default function App() {
     }
   };
 
-  // Switch between family member profiles
-  const handleSwitchProfile = async (targetProfileId: string) => {
-    if (!user || targetProfileId === selectedProfileId) return;
-    setIsLoading(true);
-    await loadUserData(user.id, targetProfileId);
-    setIsLoading(false);
-  };
-
-  // Add a new family member profile (Feature 4)
-  const handleAddFamilySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    if (!newFamilyLabel.trim()) {
-      showToast(lang === 'bm' ? 'Sila masukkan label profil ahli keluarga (contoh: Isteri, Anak).' : 'Please enter a profile label (e.g. Spouse, Son).', 'error');
-      return;
-    }
-    setIsAddingFamily(true);
-    try {
-      const res = await db.addFamilyProfile({
-        userId: user.id,
-        profile_label: newFamilyLabel.trim(),
-        blood_type: newFamilyBloodType,
-        allergies: newFamilyAllergies,
-        conditions: newFamilyConditions,
-        medications: newFamilyMedications,
-        organ_donor: newFamilyOrganDonor
-      });
-      if (res.success && res.profile) {
-        showToast(lang === 'bm' ? `Profil keluarga "${res.profile.profile_label}" berjaya ditambah!` : `Family profile "${res.profile.profile_label}" added successfully!`, 'success');
-        setShowAddFamilyModal(false);
-        setNewFamilyLabel('');
-        setNewFamilyBloodType('Unknown');
-        setNewFamilyAllergies('');
-        setNewFamilyConditions('');
-        setNewFamilyMedications('');
-        setNewFamilyOrganDonor(false);
-        await loadUserData(user.id, res.profile.id);
-      } else {
-        showToast(res.error || t.toastErrorGeneric, 'error');
-      }
-    } catch (err: any) {
-      showToast(t.toastErrorGeneric, 'error');
-    } finally {
-      setIsAddingFamily(false);
-    }
-  };
-
   // Delete individual profile (Feature 3)
   const handleConfirmDeleteProfile = async () => {
     if (!user || !deletingProfileId) return;
@@ -1892,56 +1943,64 @@ export default function App() {
         {/* Floating Top Nav Bar */}
         {page !== 'emergency' && page !== 'field-collect' && (
           <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
-            <div className="max-w-7xl mx-auto liquid-glass rounded-full px-6 h-16 flex items-center justify-between shadow-2xl border border-white/15">
+            <div className="max-w-7xl mx-auto liquid-glass rounded-full px-4 sm:px-6 h-16 flex items-center justify-between gap-4 shadow-2xl border border-white/15">
               
               {/* Brand Logo */}
               <button 
                 onClick={() => setPage('home')}
-                className="flex items-center gap-3 group focus:outline-none"
+                className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
               >
                 <img 
                   src="/logo.png" 
                   alt="jagamy Logo" 
-                  className="h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.4)]"
+                  className="h-9 sm:h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.4)]"
                 />
-                <span className="font-display font-extrabold text-xl tracking-tighter text-white">
+                <span className="font-display font-extrabold text-lg sm:text-xl tracking-tighter text-white whitespace-nowrap">
                   JAGA<span className="text-[#FF2A2A]">MY</span>
                 </span>
               </button>
 
               {/* Desktop Nav Actions */}
-              <div className="hidden md:flex items-center gap-4">
+              <div className="hidden lg:flex items-center gap-2.5 min-w-0">
                 
                 <button 
                   onClick={toggleLanguage}
-                  className="liquid-glass-pill px-3.5 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-2 hover:scale-105 transition-all"
+                  className="liquid-glass-pill px-3 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-1.5 hover:scale-105 transition-all shrink-0 whitespace-nowrap"
                   title={t.toggleLanguage}
                 >
-                  <Globe size={14} className="text-[#FF2A2A]" />
+                  <Globe size={14} className="text-[#FF2A2A] shrink-0" />
                   <span>{lang.toUpperCase()}</span>
                 </button>
 
-                <nav className="flex items-center gap-2">
+                <nav className="flex items-center gap-1">
                   <button 
                     onClick={() => setPage('home')}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                   >
                     {t.home}
                   </button>
 
+                  <a
+                    href="/company-profile"
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold text-white/75 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Building2 size={14} className="text-[#FF2A2A] shrink-0" />
+                    <span>{lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}</span>
+                  </a>
+
                   <button 
                     onClick={() => setPage('shop')}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
                   >
-                    <ShoppingBag size={14} />
+                    <ShoppingBag size={14} className="shrink-0" />
                     <span>{t.shop}</span>
                   </button>
 
                   <button 
                     onClick={() => setPage('activate')}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
                   >
-                    <Tag size={14} />
+                    <Tag size={14} className="shrink-0" />
                     <span>{t.activate}</span>
                   </button>
 
@@ -1954,9 +2013,9 @@ export default function App() {
                         await checkAdminAccessServer(user.id);
                         await loadAdminOverview(user.id);
                       }}
-                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
+                      className={`px-3 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
                     >
-                      <Shield size={14} />
+                      <Shield size={14} className="shrink-0" />
                       <span>{t.adminPanel}</span>
                     </button>
                   )}
@@ -1968,10 +2027,10 @@ export default function App() {
                         setPage('admin-master');
                         window.history.pushState({}, '', '/admin/master');
                       }}
-                      className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
+                      className={`px-3 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
                       title={lang === 'bm' ? 'Pusat Kawalan Utama (Pengasas)' : 'Master Control Center (Founder)'}
                     >
-                      <Crown size={14} className="text-amber-400" />
+                      <Crown size={14} className="text-amber-400 shrink-0" />
                       <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
                     </button>
                   )}
@@ -1983,18 +2042,18 @@ export default function App() {
                           setPage('dashboard');
                           if (user) loadUserData(user.id);
                         }}
-                        className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                       >
                         {t.dashboard}
                       </button>
 
-                      <div className="flex items-center gap-3 pl-3 border-l border-white/10">
-                        <span className="text-xs text-white/60 max-w-[120px] truncate">
+                      <div className="flex items-center gap-2 pl-2 border-l border-white/10 shrink-0">
+                        <span className="hidden xl:inline text-xs text-white/60 max-w-[110px] truncate">
                           {user.full_name}
                         </span>
                         <button 
                           onClick={handleSignOut}
-                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#FF2A2A] transition"
+                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#FF2A2A] transition shrink-0"
                           title={t.logout}
                         >
                           <LogOut size={14} />
@@ -2002,16 +2061,16 @@ export default function App() {
                       </div>
                     </>
                   ) : (
-                    <div className="flex items-center gap-2 pl-2">
+                    <div className="flex items-center gap-1.5 pl-1.5 shrink-0">
                       <button 
                         onClick={() => setPage('login')}
-                        className="text-white/80 hover:text-white text-xs font-semibold py-2 px-4 transition"
+                        className="text-white/80 hover:text-white text-xs font-semibold py-1.5 px-3 transition whitespace-nowrap"
                       >
                         {t.login}
                       </button>
                       <button 
                         onClick={() => setPage('register')}
-                        className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-2 px-5 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105"
+                        className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-1.5 px-4 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105 whitespace-nowrap"
                       >
                         {t.register}
                       </button>
@@ -2022,7 +2081,7 @@ export default function App() {
               </div>
 
               {/* Mobile menu toggle */}
-              <div className="flex items-center gap-2 md:hidden">
+              <div className="flex items-center gap-2 lg:hidden shrink-0">
                 <button 
                   onClick={toggleLanguage}
                   className="liquid-glass-pill p-2 rounded-full text-xs text-white/90"
@@ -2048,7 +2107,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="md:hidden mt-2 max-w-7xl mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
+                  className="lg:hidden mt-2 max-w-7xl mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
                 >
                   <button 
                     onClick={() => { setPage('home'); setMobileMenuOpen(false); }}
@@ -2056,6 +2115,13 @@ export default function App() {
                   >
                     {t.home}
                   </button>
+                  <a
+                    href="/company-profile"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-left py-2 text-white/85 hover:text-white font-medium text-sm flex items-center gap-2"
+                  >
+                    <Building2 size={16} className="text-[#FF2A2A]" /> {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
+                  </a>
                   <button 
                     onClick={() => { setPage('shop'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-amber-300 font-bold text-sm flex items-center gap-2"
@@ -2423,7 +2489,7 @@ export default function App() {
                         className="liquid-glass hover:bg-white/10 text-amber-300 font-extrabold text-sm px-6 py-3.5 rounded-full transition border border-amber-500/40 flex items-center gap-2"
                       >
                         <ShoppingBag size={16} />
-                        <span>{lang === 'bm' ? 'Pelekat RM 5.00' : 'Stickers RM 5.00'}</span>
+                        <span>{lang === 'bm' ? 'Pelekat Tambahan RM 5.00' : 'Extra Stickers RM 5.00'}</span>
                       </button>
                     </div>
                   </div>
@@ -2444,107 +2510,121 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* B2C PRICING CARDS */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-                  {/* Card 1: Physical Sticker */}
-                  <div className="liquid-glass rounded-3xl p-8 border border-amber-500/30 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400 transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      {lang === 'bm' ? 'Pelekat Fizikal' : 'Physical Sticker'}
+                {/* B2C PRICING CARDS (2 PLANS ONLY: 6-MONTH & 1-YEAR) */}
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                    {/* Card 1: 6-Month Plan */}
+                    <div className="liquid-glass rounded-3xl p-8 border border-white/15 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400/60 transition-all duration-300">
+                      <div className="absolute top-0 right-0 bg-white/10 text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl border-b border-l border-white/10">
+                        {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                          <Tag size={24} />
+                        </div>
+
+                        <div>
+                          <h3 className="text-xl font-bold text-white">
+                            {lang === 'bm' ? 'Perlindungan Jaga 6 Bulan' : 'Jaga 6-Month Protection'}
+                          </h3>
+                          <p className="text-xs text-white/60 mt-1">
+                            {lang === 'bm' ? 'RM 10/bulan × 6 bulan (RM 60) + Yuran pendaftaran RM 20.' : 'RM 10/month × 6 months (RM 60) + RM 20 registration fee.'}
+                          </p>
+                        </div>
+
+                        <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-4xl font-black text-gradient-amber whitespace-nowrap">RM 80</span>
+                          <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ 6 bulan (termasuk daftar RM 20)' : '/ 6 months (incl. RM 20 reg fee)'}</span>
+                        </div>
+
+                        <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                            <span className="font-bold text-amber-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                            <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & imbasan QR tanpa had' : '24/7 individual emergency profile & unlimited QR scans'}</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                            <span>{lang === 'bm' ? 'Pelekat tambahan bermula RM 5.00 setiap satu' : 'Additional stickers from RM 5.00 each'}</span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          setSelectedB2CPlan('6_month');
+                          setPage(user ? 'dashboard' : 'register');
+                        }}
+                        className="w-full bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-white border border-white/20 hover:border-amber-400 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
+                      >
+                        <ShieldAlert size={16} />
+                        <span>{lang === 'bm' ? 'Pilih Pelan 6 Bulan (RM 80)' : 'Select 6-Month Plan (RM 80)'}</span>
+                      </button>
                     </div>
 
-                    <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-                        <Tag size={24} />
+                    {/* Card 2: 1-Year Plan (Featured) */}
+                    <div className="liquid-glass-strong rounded-3xl p-8 border border-[#FF2A2A] flex flex-col justify-between space-y-6 shadow-2xl shadow-red-950/30 relative overflow-hidden group transition-all duration-300">
+                      <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
+                        {lang === 'bm' ? 'Jimatan Terbaik · Diskaun RM 20' : 'Best Value · RM 20 Off Year 1'}
                       </div>
 
-                      <div>
-                        <h3 className="text-xl font-bold text-white">{t.stickerProductTitle}</h3>
-                        <p className="text-xs text-white/60 mt-1">{t.stickerProductDesc}</p>
+                      <div className="space-y-4">
+                        <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
+                          <ShieldAlert size={24} />
+                        </div>
+
+                        <div>
+                          <h3 className="text-xl font-bold text-white">
+                            {lang === 'bm' ? 'Perlindungan Jaga 1 Tahun' : 'Jaga 1-Year Protection'}
+                          </h3>
+                          <p className="text-xs text-white/60 mt-1">
+                            {lang === 'bm' ? 'RM 10/bulan × 12 bulan (RM 120), diskaun RM 20 tahun pertama & tiada yuran daftar.' : 'RM 10/month × 12 months (RM 120), RM 20 off first year & zero registration fee.'}
+                          </p>
+                        </div>
+
+                        <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-4xl font-black text-white whitespace-nowrap">RM 100</span>
+                          <span className="text-xs text-white/50 line-through">RM 120</span>
+                          <span className="text-xs text-emerald-400 font-bold">{lang === 'bm' ? '/ tahun pertama (tiada yuran daftar)' : '/ first year (no reg fee)'}</span>
+                        </div>
+
+                        <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                            <span className="font-bold text-emerald-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                            <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & panggilan pantas waris' : '24/7 individual emergency profile & instant contact dialing'}</span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                            <span>{lang === 'bm' ? 'Pembaharuan RM 120/tahun · Pelekat tambahan RM 5.00' : 'Renews at RM 120/year · Extra stickers from RM 5.00'}</span>
+                          </li>
+                        </ul>
                       </div>
 
-                      <div className="pt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                        <span className="text-4xl font-black text-gradient-amber whitespace-nowrap">RM 5.00</span>
-                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ keping (Sekali Bayar)' : '/ piece (One-time payment)'}</span>
-                      </div>
-
-                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature1}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature2}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature3}</span>
-                        </li>
-                      </ul>
+                      <button
+                        onClick={() => {
+                          setSelectedB2CPlan('1_year');
+                          setPage(user ? 'dashboard' : 'register');
+                        }}
+                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
+                      >
+                        <QrCode size={16} />
+                        <span>{lang === 'bm' ? 'Pilih Pelan 1 Tahun (RM 100)' : 'Select 1-Year Plan (RM 100)'}</span>
+                      </button>
                     </div>
-
-                    <button
-                      onClick={() => setPage('shop')}
-                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
-                    >
-                      <ShoppingBag size={16} />
-                      <span>{t.orderNowBtn}</span>
-                    </button>
                   </div>
-
-                  {/* Card 2: Digital Protection Subscription */}
-                  <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#FF2A2A] transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      {lang === 'bm' ? 'Pelan Bulanan' : 'Monthly Plan'}
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                        <ShieldAlert size={24} />
-                      </div>
-
-                      <div>
-                        <h3 className="text-xl font-bold text-white">
-                          {lang === 'bm' ? 'Langganan Perlindungan Jaga' : 'Jaga Active Protection'}
-                        </h3>
-                        <p className="text-xs text-white/60 mt-1">
-                          {lang === 'bm' ? 'Akses penuh ke profil perubatan kecemasan digital 24/7 dan panggilan waris pantas.' : 'Full access to 24/7 digital emergency medical profile and instant contact dialing.'}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                        <span className="text-4xl font-black text-white whitespace-nowrap">RM 3.99</span>
-                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
-                      </div>
-
-                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Imbasan QR tanpa had 24/7' : 'Unlimited 24/7 QR scanning'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Akses pantas maklumat perubatan kritikal tanpa aplikasi' : 'Instant app-free access to critical medical data'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Panggilan terus satu sentuhan kepada waris terdekat' : 'One-touch direct dialing to emergency contacts'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Kemaskini profil & waris terdekat pada bila-bila masa' : 'Unlimited medical profile & contact updates'}</span>
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button
-                      onClick={() => setPage(user ? 'dashboard' : 'register')}
-                      className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
-                    >
-                      <QrCode size={16} />
-                      <span>{user ? (lang === 'bm' ? 'Urus Langganan' : 'Manage Subscription') : (lang === 'bm' ? 'Daftar Perlindungan Jaga' : 'Register Protection')}</span>
-                    </button>
-                  </div>
+                  <p className="text-center text-xs text-white/60 max-w-2xl mx-auto">
+                    {lang === 'bm'
+                      ? 'Kedua-dua pelan menyertakan 1 pelekat fizikal percuma yang dipaut dan diaktifkan terus ke akaun anda. Pelekat tambahan bermula RM 5.00 setiap satu di Kedai.'
+                      : 'Both plans include 1 free physical sticker pre-linked and auto-activated to your account. Additional stickers start at RM 5.00 each in the Shop.'}
+                  </p>
                 </div>
               </section>
 
@@ -2798,15 +2878,123 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Operations Command Center: Quick Actions & Alerts */}
+                  <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
+                          {lang === 'bm' ? 'PUSAT OPERASI PANTAS' : 'OPERATIONS COMMAND CENTER'}
+                        </span>
+                        <h3 className="text-base font-bold text-white mt-0.5">
+                          {lang === 'bm' ? 'Tindakan & Aliran Kerja Utama' : 'Quick Actions & Fulfillment Shortcuts'}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-mono text-white/50">
+                        {lang === 'bm' ? 'Kemas kini langsung dari pangkalan data' : 'Live operational telemetry'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPage('admin-b2c-print');
+                          window.history.pushState({}, '', '/admin/b2c-print');
+                        }}
+                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 transition group space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Printer size={18} className="text-amber-400" />
+                          <ArrowRight size={14} className="text-white/40 group-hover:text-amber-300 group-hover:translate-x-0.5 transition" />
+                        </div>
+                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Barisan Cetakan B2C' : 'B2C Print Queue'}</div>
+                        <div className="text-[11px] text-white/60">
+                          {lang === 'bm' ? 'Cetak pelekat pelan & pesanan kedai' : 'Print plan & shop stickers (12/A4)'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setPage('admin-orders');
+                          await loadAdminOrders();
+                        }}
+                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/50 transition group space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <PackageCheck size={18} className="text-emerald-400" />
+                          {adminStats.orders.paid > 0 && (
+                            <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                              {adminStats.orders.paid} {lang === 'bm' ? 'Perlu Hantar' : 'To Ship'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Urus Pesanan & Penghantaran' : 'Orders & Dispatch'}</div>
+                        <div className="text-[11px] text-white/60">
+                          {adminStats.orders.paid} {lang === 'bm' ? 'dibayar' : 'paid'} · {adminStats.orders.shipped} {lang === 'bm' ? 'dihantar' : 'shipped'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setPage('admin-organizations');
+                          window.history.pushState({}, '', '/admin/organizations');
+                          if (user) await loadAdminOrganizations(user.id);
+                        }}
+                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-blue-500/15 border border-white/10 hover:border-blue-400/50 transition group space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Building2 size={18} className="text-blue-400" />
+                          <ArrowRight size={14} className="text-white/40 group-hover:text-blue-300 group-hover:translate-x-0.5 transition" />
+                        </div>
+                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Organisasi B2B & Semakan' : 'B2B Workforce & Review'}</div>
+                        <div className="text-[11px] text-white/60">
+                          {lang === 'bm' ? 'Urus syarikat, pekerja & pelekat A4' : 'Manage companies, workers & A4 sheets'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPage('admin-sticker-lookup');
+                          window.history.pushState({}, '', '/admin/sticker-lookup');
+                        }}
+                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-400/50 transition group space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Search size={18} className="text-[#FF2A2A]" />
+                          <ArrowRight size={14} className="text-white/40 group-hover:text-red-300 group-hover:translate-x-0.5 transition" />
+                        </div>
+                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Carian PIN Pelekat' : 'Sticker PIN Lookup'}</div>
+                        <div className="text-[11px] text-white/60">
+                          {lang === 'bm' ? 'Audit status PIN & pautan profil' : 'Audit PIN status & profile binding'}
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Secondary Summary Breakdown Split */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     
                     {/* Orders Status Breakdown */}
                     <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
-                      <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                        <PackageCheck size={18} className="text-amber-400" />
-                        <span>{lang === 'bm' ? 'Status Pesanan Kedai' : 'Shop Order Status'}</span>
-                      </h3>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                          <PackageCheck size={18} className="text-amber-400" />
+                          <span>{lang === 'bm' ? 'Status Pesanan Kedai' : 'Shop Order Status'}</span>
+                        </h3>
+                        <span className="text-[11px] font-mono text-emerald-400 font-bold">
+                          {adminStats.orders.total > 0 ? Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100) : 0}% {lang === 'bm' ? 'Selesai' : 'Fulfilled'}
+                        </span>
+                      </div>
+
+                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-purple-400 transition-all"
+                          style={{ width: `${adminStats.orders.total > 0 ? Math.min(100, Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100)) : 0}%` }}
+                        />
+                      </div>
 
                       <div className="grid grid-cols-2 gap-4 text-xs">
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
@@ -2830,10 +3018,30 @@ export default function App() {
 
                     {/* Subscriptions Status Breakdown */}
                     <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
-                      <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                        <CreditCard size={18} className="text-emerald-400" />
-                        <span>{lang === 'bm' ? 'Status Langganan Jaga Protection' : 'Jaga Protection Subscription Status'}</span>
-                      </h3>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                          <CreditCard size={18} className="text-emerald-400" />
+                          <span>{lang === 'bm' ? 'Status Langganan Jaga Protection' : 'Jaga Protection Subscription Status'}</span>
+                        </h3>
+                        <span className="text-[11px] font-mono text-emerald-400 font-bold">
+                          {(() => {
+                            const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
+                            return totalSubs > 0 ? `${Math.round((adminStats.subscriptions.active / totalSubs) * 100)}% Active` : '0% Active';
+                          })()}
+                        </span>
+                      </div>
+
+                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-400 transition-all"
+                          style={{
+                            width: `${(() => {
+                              const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
+                              return totalSubs > 0 ? Math.min(100, Math.round((adminStats.subscriptions.active / totalSubs) * 100)) : 0;
+                            })()}%`
+                          }}
+                        />
+                      </div>
 
                       <div className="grid grid-cols-3 gap-4 text-xs">
                         <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
@@ -3471,14 +3679,75 @@ export default function App() {
               )}
 
               {/* ADMIN PAGE 4: ORDERS MANAGEMENT TABLE */}
-              {page === 'admin-orders' && (
+              {page === 'admin-orders' && (() => {
+                const filteredAdminOrders = adminOrders.filter(o => adminOrderStatusFilter === 'all' || o.status === adminOrderStatusFilter);
+                const handleExportOrdersCsv = () => {
+                  const escapeCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                  const header = ['Order ID', 'Status', 'Quantity', 'Total (RM)', 'Channel', 'Customer Name', 'Email', 'Phone', 'Shipping Address', 'Created At'];
+                  const rows = filteredAdminOrders.map(o => [
+                    o.id,
+                    o.status,
+                    o.quantity,
+                    Number(o.total_price).toFixed(2),
+                    o.channel,
+                    o.users?.full_name || '',
+                    o.users?.email || '',
+                    o.users?.phone || '',
+                    (o as any).shipping_address || '',
+                    o.created_at
+                  ].map(escapeCsv).join(','));
+                  const csv = [header.join(','), ...rows].join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `jaga-orders-${adminOrderStatusFilter}-${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                };
+                return (
                 <div className="space-y-6">
+                  <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {[
+                        { id: 'all', label: lang === 'bm' ? 'Semua' : 'All' },
+                        { id: 'paid', label: lang === 'bm' ? 'Dibayar (Perlu Hantar)' : 'Paid (To Ship)' },
+                        { id: 'pending', label: 'Pending' },
+                        { id: 'shipped', label: lang === 'bm' ? 'Dihantar' : 'Shipped' },
+                        { id: 'delivered', label: lang === 'bm' ? 'Diterima' : 'Delivered' },
+                        { id: 'cancelled', label: lang === 'bm' ? 'Dibatalkan' : 'Cancelled' }
+                      ].map(f => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setAdminOrderStatusFilter(f.id)}
+                          className={`px-4 py-2 rounded-2xl text-xs font-bold border transition ${
+                            adminOrderStatusFilter === f.id
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          {f.label} ({f.id === 'all' ? adminOrders.length : adminOrders.filter(o => o.status === f.id).length})
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportOrdersCsv}
+                      disabled={filteredAdminOrders.length === 0}
+                      className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 transition shrink-0"
+                    >
+                      <Download size={15} />
+                      <span>{lang === 'bm' ? 'Eksport CSV Kurier' : 'Export Courier CSV'}</span>
+                    </button>
+                  </div>
+
                   <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs text-white">
                         <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
                           <tr>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Pelanggan' : 'Customer'}</th>
+                            <th className="py-4 px-6">{lang === 'bm' ? 'Pelanggan & Alamat' : 'Customer & Address'}</th>
                             <th className="py-4 px-6">{t.quantityLabel}</th>
                             <th className="py-4 px-6">{lang === 'bm' ? 'Jumlah (RM)' : 'Total (RM)'}</th>
                             <th className="py-4 px-6">{lang === 'bm' ? 'Saluran' : 'Channel'}</th>
@@ -3487,19 +3756,26 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
-                          {adminOrders.length === 0 ? (
+                          {filteredAdminOrders.length === 0 ? (
                             <tr>
                               <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pesanan dijumpai.' : 'No orders found.'}</td>
                             </tr>
                           ) : (
-                            adminOrders.map(o => (
+                            filteredAdminOrders.map(o => (
                               <tr key={o.id} className="hover:bg-white/5 transition">
                                 <td className="py-4 px-6">
                                   <span className="font-bold text-white block">{o.users?.full_name || '-'}</span>
-                                  <span className="text-white/50 text-[11px] font-mono">{o.users?.email || o.user_id}</span>
+                                  <span className="text-white/50 text-[11px] font-mono block">{o.users?.email || o.user_id} {o.users?.phone ? `· ${o.users.phone}` : ''}</span>
+                                  {(o as any).shipping_address && (
+                                    <span className="text-white/40 text-[10px] block max-w-xs truncate" title={(o as any).shipping_address}>
+                                      {(o as any).shipping_address}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-4 px-6 font-bold">{o.quantity} {lang === 'bm' ? 'keping' : 'pcs'}</td>
-                                <td className="py-4 px-6 font-mono font-bold text-amber-400">RM {Number(o.total_price).toFixed(2)}</td>
+                                <td className="py-4 px-6 font-mono font-bold text-amber-400">
+                                  {Number(o.total_price) === 0 ? (lang === 'bm' ? 'PERCUMA (Pelan)' : 'FREE (Plan)') : `RM ${Number(o.total_price).toFixed(2)}`}
+                                </td>
                                 <td className="py-4 px-6 text-white/60 font-mono">{o.channel}</td>
                                 <td className="py-4 px-6">
                                   <select 
@@ -3521,7 +3797,8 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* ADMIN PAGE 5: SUBSCRIPTIONS MANAGEMENT TABLE */}
               {page === 'admin-subscriptions' && (
@@ -3700,68 +3977,6 @@ export default function App() {
                   </div>
 
                   <form onSubmit={handleCheckPinAndProceed} className="space-y-5 text-left">
-                    {/* Feature 4: Multi-Profile Selector ("Which profile is this sticker for?") */}
-                    {user && userProfiles && userProfiles.length > 1 && (
-                      <div className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3 shadow-lg">
-                        <div>
-                          <label className="text-xs font-mono text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                            <Users size={14} />
-                            <span>{t.whichProfileIsThisFor || 'Which profile is this sticker for?'}</span>
-                          </label>
-                          <p className="text-[11px] text-white/60 pt-0.5">
-                            {t.whichProfileSubtitle || 'Select the family member profile to link this emergency sticker to.'}
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                          {userProfiles.map(p => {
-                            const currentTargetId = activationTargetProfileId || selectedProfileId || profile?.id;
-                            const isSelected = p.id === currentTargetId;
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => setActivationTargetProfileId(p.id)}
-                                className={`text-left p-3 rounded-xl border transition flex items-center justify-between cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-md shadow-emerald-500/10'
-                                    : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
-                                }`}
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-xs flex items-center gap-1.5">
-                                    <span>{p.profile_label || 'Me'}</span>
-                                    {p.profile_label === 'Me' && (
-                                      <span className="text-[9px] bg-white/10 px-1 rounded text-white/60 uppercase">Primary</span>
-                                    )}
-                                  </div>
-                                  <div className="text-[10px] text-white/50 font-mono">
-                                    {lang === 'bm' ? 'Darah' : 'Blood'}: {p.blood_type || 'Unknown'}
-                                  </div>
-                                </div>
-                                <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                  isSelected ? 'border-emerald-400 bg-emerald-400 text-slate-950' : 'border-white/30'
-                                }`}>
-                                  {isSelected && <Check size={10} strokeWidth={3} />}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <select
-                          value={activationTargetProfileId || selectedProfileId || profile?.id || ''}
-                          onChange={(e) => setActivationTargetProfileId(e.target.value)}
-                          className="w-full bg-slate-950/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white/80 font-bold focus:outline-none focus:border-emerald-400"
-                        >
-                          {userProfiles.map(p => (
-                            <option key={p.id} value={p.id}>
-                              {p.profile_label || 'Me'} ({p.blood_type})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
 
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -4128,37 +4343,46 @@ export default function App() {
                     <p className="text-xs text-white/70 leading-relaxed">{t.activatePaymentDesc}</p>
                   </div>
 
-                  {/* Plan Price & Coverage Card */}
-                  <div className="bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-transparent border border-amber-500/30 rounded-3xl p-5 space-y-4">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                      <div>
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">
-                          {lang === 'bm' ? 'Pelan Perlindungan Jaga' : 'Jaga Protection Plan'}
-                        </h4>
-                        <p className="text-[11px] text-amber-300">
-                          {lang === 'bm' ? 'Langganan bulanan tanpa kontrak' : 'Monthly subscription, cancel anytime'}
-                        </p>
+                  {/* Plan Selector & Coverage Card */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedB2CPlan('6_month')}
+                      className={`text-left p-4 rounded-2xl border transition ${
+                        selectedB2CPlan === '6_month'
+                          ? 'bg-amber-500/15 border-amber-400 text-white'
+                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
+                        {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
                       </div>
-                      <div className="text-right">
-                        <span className="text-2xl font-black text-white">RM 3.99</span>
-                        <span className="text-[10px] text-white/60 block">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
+                      <div className="text-xl font-black text-white mt-0.5">RM 80</div>
+                      <div className="text-[11px] text-white/60">
+                        {lang === 'bm' ? 'RM 60 + RM 20 yuran daftar' : 'RM 60 + RM 20 reg fee'}
                       </div>
-                    </div>
+                    </button>
 
-                    <ul className="space-y-2 text-xs text-white/90">
-                      <li className="flex items-center gap-2.5">
-                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                        <span>{t.activatePaymentFeature1}</span>
-                      </li>
-                      <li className="flex items-center gap-2.5">
-                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                        <span>{t.activatePaymentFeature2}</span>
-                      </li>
-                      <li className="flex items-center gap-2.5">
-                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                        <span>{t.activatePaymentFeature3}</span>
-                      </li>
-                    </ul>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedB2CPlan('1_year')}
+                      className={`text-left p-4 rounded-2xl border transition relative ${
+                        selectedB2CPlan === '1_year'
+                          ? 'bg-red-500/15 border-[#FF2A2A] text-white'
+                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="absolute top-2 right-2 text-[9px] font-black uppercase bg-[#FF2A2A] text-white px-2 py-0.5 rounded-full">
+                        {lang === 'bm' ? 'Jimat RM 20' : 'RM 20 Off'}
+                      </span>
+                      <div className="text-[10px] font-mono uppercase text-emerald-300 font-bold">
+                        {lang === 'bm' ? 'Pelan 1 Tahun' : '1-Year Plan'}
+                      </div>
+                      <div className="text-xl font-black text-white mt-0.5">RM 100</div>
+                      <div className="text-[11px] text-white/60">
+                        {lang === 'bm' ? 'Tahun 1 (Tiada yuran daftar)' : 'First year (No reg fee)'}
+                      </div>
+                    </button>
                   </div>
 
                   <p className="text-sm text-white/70">
@@ -4178,7 +4402,11 @@ export default function App() {
                       ) : (
                         <>
                           <CheckCircle size={18} />
-                          <span>{t.payAndActivateBtn}</span>
+                          <span>
+                            {selectedB2CPlan === '6_month'
+                              ? (lang === 'bm' ? 'Bayar RM 80 & Aktifkan (6 Bulan)' : 'Pay RM 80 & Activate (6 Months)')
+                              : (lang === 'bm' ? 'Bayar RM 100 & Aktifkan (1 Tahun)' : 'Pay RM 100 & Activate (1 Year)')}
+                          </span>
                         </>
                       )}
                     </button>
@@ -4232,7 +4460,7 @@ export default function App() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-white/50 font-mono">{lang === 'bm' ? 'Langganan:' : 'Subscription:'}</span>
-                      <span className="font-bold text-emerald-400 uppercase">ACTIVE (RM 3.99 / bln)</span>
+                      <span className="font-bold text-emerald-400 uppercase">ACTIVE ({selectedB2CPlan === '6_month' ? '6 MONTHS' : '1 YEAR'})</span>
                     </div>
                     {profile && (
                       <div className="flex justify-between border-t border-white/10 pt-2">
@@ -4941,7 +5169,7 @@ export default function App() {
                       className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-full text-xs shadow-lg transition flex items-center gap-2 hover:scale-105"
                     >
                       <RefreshCw size={14} className={isReactivatingSub ? 'animate-spin' : ''} />
-                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Mengaktifkan...' : 'Activating...') : (lang === 'bm' ? 'Langgan Semula (RM 3.99 / bln)' : 'Reactivate (RM 3.99 / mo)')}</span>
+                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Mengaktifkan...' : 'Activating...') : (lang === 'bm' ? 'Langgan Semula (6 Bulan / 1 Tahun)' : 'Reactivate Plan')}</span>
                     </button>
                   </div>
                 </div>
@@ -4972,11 +5200,11 @@ export default function App() {
                       className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-black px-5 py-2.5 rounded-full text-xs shadow-lg transition flex items-center gap-2 hover:scale-105"
                     >
                       <CreditCard size={14} />
-                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Memproses...' : 'Processing...') : (lang === 'bm' ? 'Bayar Sekarang (RM 3.99)' : 'Pay Now (RM 3.99)')}</span>
+                      <span>{isReactivatingSub ? (lang === 'bm' ? 'Memproses...' : 'Processing...') : (lang === 'bm' ? 'Bayar Sekarang' : 'Pay Now')}</span>
                     </button>
                   </div>
                 </div>
-              ) : (
+              ) : subscription?.status === 'active' ? (
                 <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
                   <div className="space-y-2">
                     <div className="flex items-center gap-3">
@@ -4988,77 +5216,175 @@ export default function App() {
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white">
-                      RM {((Math.max(1, userProfiles.length)) * 3.99).toFixed(2)} / {lang === 'bm' ? 'bulan' : 'month'}
+                      RM 10.00 / {lang === 'bm' ? 'bulan' : 'month'}
                       <span className="text-xs font-normal text-white/60 ml-2">
-                        ({Math.max(1, userProfiles.length)} {lang === 'bm' ? 'profil keluarga' : 'family profiles'})
+                        ({lang === 'bm' ? 'Pelan Individu · 1 Pelekat Percuma Disertakan' : 'Individual Plan · 1 Free Sticker Included'})
                       </span>
                     </h3>
                     <p className="text-xs text-white/60">
-                      {lang === 'bm' ? 'Pengebilan seterusnya:' : 'Next billing:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? '30 Hari' : '30 Days')}
+                      {lang === 'bm' ? 'Sah sehingga:' : 'Valid until:'} {subscription?.current_period_end ? new Date(subscription.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US') : (lang === 'bm' ? 'Aktif' : 'Active')}
                     </p>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSubscribeWithFreeSticker} className="liquid-glass-strong rounded-3xl p-6 border border-red-500/30 space-y-5 shadow-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">
+                        {lang === 'bm' ? 'PILIH PELAN & PELEKAT PERCUMA' : 'CHOOSE PLAN & FREE STICKER'}
+                      </span>
+                      <h3 className="text-xl font-bold text-white mt-0.5">
+                        {lang === 'bm' ? 'Aktifkan Perlindungan + 1 Pelekat Fizikal Percuma' : 'Activate Protection + 1 Free Physical Sticker'}
+                      </h3>
+                      <p className="text-xs text-white/60">
+                        {lang === 'bm'
+                          ? 'Pelekat percuma anda dipaut & diaktifkan terus ke akaun — terus tampal apabila sampai. Pelekat tambahan RM 5.00.'
+                          : 'Your 1 free sticker is auto-activated to your account — just peel & stick on arrival. Extra stickers RM 5.00 each.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedB2CPlan('6_month')}
+                      className={`text-left p-4 rounded-2xl border transition ${
+                        selectedB2CPlan === '6_month'
+                          ? 'bg-amber-500/15 border-amber-400 text-white'
+                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
+                        {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
+                      </div>
+                      <div className="text-2xl font-black text-white mt-0.5">RM 80</div>
+                      <div className="text-xs text-white/60">
+                        {lang === 'bm' ? 'RM 60 + RM 20 yuran daftar · 1 Pelekat Percuma' : 'RM 60 + RM 20 reg fee · 1 Free Sticker'}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedB2CPlan('1_year')}
+                      className={`text-left p-4 rounded-2xl border transition relative ${
+                        selectedB2CPlan === '1_year'
+                          ? 'bg-red-500/15 border-[#FF2A2A] text-white'
+                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="absolute top-3 right-3 text-[10px] font-black uppercase bg-[#FF2A2A] text-white px-2.5 py-0.5 rounded-full">
+                        {lang === 'bm' ? 'Jimat RM 20' : 'RM 20 Off'}
+                      </span>
+                      <div className="text-[10px] font-mono uppercase text-emerald-300 font-bold">
+                        {lang === 'bm' ? 'Pelan 1 Tahun' : '1-Year Plan'}
+                      </div>
+                      <div className="text-2xl font-black text-white mt-0.5">
+                        RM 100 <span className="text-xs font-normal text-white/50 line-through">RM 120</span>
+                      </div>
+                      <div className="text-xs text-white/60">
+                        {lang === 'bm' ? 'Tiada yuran daftar · 1 Pelekat Percuma' : 'No reg fee · 1 Free Sticker included'}
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-mono font-bold text-white/80 uppercase">
+                      {lang === 'bm' ? 'Alamat Penghantaran untuk 1 Pelekat Percuma *' : 'Delivery Address for Your 1 Free Sticker *'}
+                    </label>
+                    <input
+                      type="text"
+                      value={planShippingAddress}
+                      onChange={(e) => setPlanShippingAddress(e.target.value)}
+                      placeholder={lang === 'bm' ? 'No. rumah, jalan, poskod, bandar, negeri' : 'House/unit no., street, postcode, city, state'}
+                      className="w-full bg-black/40 border border-white/20 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-emerald-400"
+                      required
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubscribingPlan}
+                    className="w-full sm:w-auto bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-50 text-white font-black text-xs px-7 py-3.5 rounded-2xl shadow-lg neon-red-glow transition flex items-center justify-center gap-2"
+                  >
+                    <ShieldCheck size={16} />
+                    <span>
+                      {isSubscribingPlan
+                        ? (lang === 'bm' ? 'Memproses...' : 'Processing...')
+                        : selectedB2CPlan === '6_month'
+                          ? (lang === 'bm' ? 'Bayar RM 80 & Tuntut Pelekat Percuma' : 'Pay RM 80 & Claim Free Sticker')
+                          : (lang === 'bm' ? 'Bayar RM 100 & Tuntut Pelekat Percuma' : 'Pay RM 100 & Claim Free Sticker')}
+                    </span>
+                  </button>
+                </form>
+              )}
+
+              {/* Live Order & Free-Sticker Delivery Tracker */}
+              {myOrders.length > 0 && (
+                <div className="liquid-glass rounded-3xl p-6 border border-white/15 space-y-4 shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
+                        {lang === 'bm' ? 'PENGHANTARAN PELEKAT' : 'STICKER DELIVERY TRACKER'}
+                      </span>
+                      <h3 className="text-base font-bold text-white mt-0.5">
+                        {lang === 'bm' ? 'Status Pesanan & Pelekat Fizikal Anda' : 'Your Sticker Orders & Print Status'}
+                      </h3>
+                    </div>
+                    <PackageCheck size={20} className="text-amber-400" />
+                  </div>
+
+                  <div className="space-y-3">
+                    {myOrders.slice(0, 3).map(ord => {
+                      const linkedStickers = Array.isArray(ord.stickers) ? ord.stickers : [];
+                      const isPrinted = linkedStickers.some((s: any) => s.print_status === 'printed');
+                      const stepIdx = ord.status === 'delivered' ? 4 : ord.status === 'shipped' ? 3 : isPrinted ? 2 : ord.status === 'paid' ? 1 : 0;
+                      const steps = [
+                        lang === 'bm' ? 'Dibayar' : 'Confirmed',
+                        lang === 'bm' ? 'Dicetak' : 'Printed',
+                        lang === 'bm' ? 'Dihantar' : 'Shipped',
+                        lang === 'bm' ? 'Diterima' : 'Delivered'
+                      ];
+                      return (
+                        <div key={ord.id} className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-white">#{String(ord.id).slice(0, 8)}</span>
+                              <span className="text-white/60">· {ord.quantity} {lang === 'bm' ? 'keping' : 'pcs'}</span>
+                              <span className="font-mono font-bold text-amber-300">
+                                {Number(ord.total_price) === 0 ? (lang === 'bm' ? 'PERCUMA (Pelan)' : 'FREE (Plan)') : `RM ${Number(ord.total_price).toFixed(2)}`}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-mono text-white/50">
+                              {new Date(ord.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-2">
+                            {steps.map((label, idx) => {
+                              const done = stepIdx >= idx + 1;
+                              return (
+                                <div key={label} className="space-y-1">
+                                  <div className={`h-1.5 rounded-full ${done ? 'bg-emerald-400' : 'bg-white/10'}`} />
+                                  <div className={`text-[10px] font-semibold ${done ? 'text-emerald-300' : 'text-white/40'}`}>{label}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/60">
+                            <span className="truncate max-w-md">{ord.shipping_address}</span>
+                            {linkedStickers.length > 0 && (
+                              <span className="font-mono text-emerald-300">
+                                PIN: {linkedStickers.map((s: any) => s.pin).join(', ')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
-
-              {/* Family Profiles Switcher & Management (Feature 4) */}
-              <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4 shadow-xl">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <Users size={16} className="text-[#FF2A2A]" />
-                      <span>{t.familyProfilesTitle}</span>
-                    </h3>
-                    <p className="text-xs text-white/60">
-                      {lang === 'bm' ? 'Setiap profil memegang maklumat perubatan, waris, dan pelekat fizikal tersendiri.' : 'Each profile holds distinct medical data, contacts, and linked stickers.'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setShowAddFamilyModal(true)}
-                    className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg transition flex items-center gap-2 hover:scale-105"
-                  >
-                    <PlusCircle size={15} />
-                    <span>{t.addFamilyMemberBtn}</span>
-                  </button>
-                </div>
-
-                {/* Profile Tabs */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {userProfiles.map(p => {
-                    const isSelected = p.id === (profile?.id || selectedProfileId);
-                    return (
-                      <div key={p.id} className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleSwitchProfile(p.id)}
-                          className={`px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-2 border ${
-                            isSelected
-                              ? 'bg-[#FF2A2A] text-white border-[#FF2A2A] shadow-lg shadow-red-500/30'
-                              : 'liquid-glass text-white/70 border-white/10 hover:text-white hover:bg-white/10'
-                          }`}
-                        >
-                          <span>{p.profile_label || 'Me'}</span>
-                          {p.is_hidden && (
-                            <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded text-amber-300">
-                              {lang === 'bm' ? 'Privat' : 'Private'}
-                            </span>
-                          )}
-                        </button>
-                        {userProfiles.length > 1 && (
-                          <button
-                            onClick={() => {
-                              setDeletingProfileId(p.id);
-                              setDeleteConfirmInput('');
-                            }}
-                            title={t.deleteProfileBtn}
-                            className="p-2 rounded-xl text-white/40 hover:text-red-400 hover:bg-red-500/10 transition"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* Main Dashboard Cards Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -5127,11 +5453,21 @@ export default function App() {
                       </button>
                     </div>
                   ) : qrCodeDataUrl && (
-                    <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
-                      <B2CStickerCard 
-                        pin={activeStickers[0]?.pin || 'JGA-QR'} 
-                        qrDataUrl={qrCodeDataUrl} 
-                      />
+                    <div className="space-y-3 w-full">
+                      <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
+                        <B2CStickerCard 
+                          pin={activeStickers[0]?.pin || 'JGA-QR'} 
+                          qrDataUrl={qrCodeDataUrl} 
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadLockscreenCard}
+                        className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-4 rounded-2xl border border-white/15 transition flex items-center justify-center gap-2"
+                      >
+                        <Download size={14} className="text-amber-400" />
+                        <span>{lang === 'bm' ? 'Simpan Kad Skrin Kunci (PNG)' : 'Save Lockscreen Card (PNG)'}</span>
+                      </button>
                     </div>
                   )}
 
@@ -5464,133 +5800,6 @@ export default function App() {
                           {isDeactivatingSticker ? t.submitting : t.deactivateStickerConfirmBtn}
                         </button>
                       </div>
-                    </motion.div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* ADD FAMILY MEMBER MODAL (Feature 4) */}
-              <AnimatePresence>
-                {showAddFamilyModal && (
-                  <motion.div 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto"
-                  >
-                    <motion.div 
-                      initial={{ scale: 0.95, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.95, opacity: 0 }}
-                      className="liquid-glass-strong max-w-lg w-full rounded-3xl p-6 sm:p-8 space-y-6 border border-emerald-500/30 shadow-2xl text-left my-8"
-                    >
-                      <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                        <div>
-                          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                            <Users size={18} className="text-emerald-400" />
-                            <span>{t.addFamilyModalTitle}</span>
-                          </h3>
-                          <p className="text-xs text-white/60">{t.addFamilyModalSubtitle}</p>
-                        </div>
-                        <button 
-                          onClick={() => setShowAddFamilyModal(false)}
-                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white"
-                        >
-                          <X size={16} />
-                        </button>
-                      </div>
-
-                      <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 text-xs text-emerald-300">
-                        {t.familyBillingNotice}
-                      </div>
-
-                      <form onSubmit={handleAddFamilySubmit} className="space-y-4">
-                        <div className="space-y-1">
-                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.profileLabelInput} *</label>
-                          <input 
-                            type="text" 
-                            value={newFamilyLabel}
-                            onChange={(e) => setNewFamilyLabel(e.target.value)}
-                            placeholder={t.profileLabelPlaceholder}
-                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-emerald-400"
-                            required
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.bloodTypeHeader}</label>
-                            <select 
-                              value={newFamilyBloodType}
-                              onChange={(e) => setNewFamilyBloodType(e.target.value as any)}
-                              className="w-full bg-slate-900 border border-white/20 rounded-xl p-3 text-xs text-white"
-                            >
-                              {['Unknown', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bt => (
-                                <option key={bt} value={bt}>{bt}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.allergiesHeader}</label>
-                            <input 
-                              type="text" 
-                              value={newFamilyAllergies}
-                              onChange={(e) => setNewFamilyAllergies(e.target.value)}
-                              placeholder="e.g. NONE, Penicillin"
-                              className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.conditionsHeader}</label>
-                          <input 
-                            type="text" 
-                            value={newFamilyConditions}
-                            onChange={(e) => setNewFamilyConditions(e.target.value)}
-                            placeholder="e.g. Asthma, NONE"
-                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.medicationsHeader}</label>
-                          <input 
-                            type="text" 
-                            value={newFamilyMedications}
-                            onChange={(e) => setNewFamilyMedications(e.target.value)}
-                            placeholder="e.g. Ventolin inhaler"
-                            className="w-full bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
-                          />
-                        </div>
-
-                        <label className="flex items-center gap-2 cursor-pointer pt-1">
-                          <input 
-                            type="checkbox" 
-                            checked={newFamilyOrganDonor}
-                            onChange={(e) => setNewFamilyOrganDonor(e.target.checked)}
-                            className="w-4 h-4 accent-emerald-500 rounded"
-                          />
-                          <span className="text-xs text-white/80">{t.organDonorLabel}</span>
-                        </label>
-
-                        <div className="grid grid-cols-2 gap-3 pt-3">
-                          <button 
-                            type="button"
-                            onClick={() => setShowAddFamilyModal(false)}
-                            className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
-                          >
-                            {t.cancel}
-                          </button>
-                          <button 
-                            type="submit"
-                            disabled={isAddingFamily}
-                            className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg disabled:opacity-50"
-                          >
-                            {isAddingFamily ? t.submitting : (lang === 'bm' ? 'Cipta Profil (RM 3.99/bln)' : 'Create Profile (RM 3.99/mo)')}
-                          </button>
-                        </div>
-                      </form>
                     </motion.div>
                   </motion.div>
                 )}
@@ -6647,7 +6856,15 @@ export default function App() {
                 <p className="text-white/50 text-[10px]">No. Pendaftaran SSM / SSM Registration No: 202603261151 (JM1050899-T)</p>
               </div>
 
-              <div className="flex items-center justify-center gap-6 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-6 pt-1">
+                <a
+                  href="/company-profile"
+                  className="text-white/70 hover:text-white underline transition flex items-center gap-1"
+                >
+                  <Building2 size={12} className="text-[#FF2A2A]" />
+                  <span>{lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}</span>
+                </a>
+
                 <button
                   onClick={() => {
                     window.history.pushState({}, '', '/privacy');

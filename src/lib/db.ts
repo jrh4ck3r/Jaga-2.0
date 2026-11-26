@@ -529,34 +529,6 @@ export const db = {
     }
   },
 
-  async addFamilyProfile(payload: {
-    userId?: string;
-    profile_label: string;
-    blood_type?: string;
-    allergies?: string;
-    conditions?: string;
-    medications?: string;
-    organ_donor?: boolean;
-    doctor_contact?: string;
-    contacts?: Array<{ name: string; phone: string; relationship: string }>;
-  }): Promise<{ success: boolean; profile?: Profile; error?: string }> {
-    try {
-      const authHeaders = await this.getAuthHeaders();
-      const res = await fetch('/api/profiles/add-family', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...authHeaders
-        },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      return data;
-    } catch (err: any) {
-      return { success: false, error: err.message };
-    }
-  },
-
   async deleteProfile(profileId: string, userId?: string): Promise<{ success: boolean; error?: string }> {
     try {
       const authHeaders = await this.getAuthHeaders();

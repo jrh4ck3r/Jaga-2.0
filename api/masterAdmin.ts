@@ -1613,8 +1613,6 @@ export function registerMasterAdminRoutes(
           latencyMs: dbLatencyMs
         },
         services: {
-          resendEmailConfigured: false,
-          resendEmailEnabled: false,
           smsGatewayConfigured: !!(process.env.SMS_API_KEY && process.env.SMS_API_ENDPOINT),
           smsGatewayEnabled: false,
           chipMode: process.env.CHIP_MODE || 'test',
