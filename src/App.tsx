@@ -2173,133 +2173,380 @@ export default function App() {
           {/* PAGE 1: HERO & LANDING */}
           {page === 'home' && (
             <div className="space-y-16 py-4">
-              <div className="flex flex-col lg:flex-row gap-8 items-stretch min-h-[640px]">
-                <div className="w-full lg:w-[54%] liquid-glass-strong rounded-[2.5rem] p-8 lg:p-12 flex flex-col justify-between space-y-8 glass-border-gradient">
-                  <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                      <img 
-                        src="/logo.png" 
-                        alt="jagamy Logo" 
-                        className="h-10 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
-                      />
-                      <span className="text-2xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">MY</span></span>
-                    </div>
+              {/* HERO BANNER WITH WORKFORCE POSTER BACKGROUND */}
+              <div className="relative rounded-[2.5rem] overflow-hidden border border-white/15 bg-[#060911] shadow-2xl min-h-[460px] flex items-center">
+                <img
+                  src="/hero-workforce-poster.jpg"
+                  alt="JAGAMY Workforce Safety"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                  className="absolute inset-0 w-full h-full object-cover object-right opacity-85 pointer-events-none select-none"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#060911] via-[#060911]/90 to-[#060911]/25 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#060911] via-transparent to-transparent pointer-events-none" />
 
-                    <p className="text-[#FF2A2A] font-serif text-xs tracking-widest uppercase italic font-bold">
-                      {lang === 'bm' ? 'Sistem Identiti Kecemasan Penunggang Motor' : 'Motorcyclist Emergency Identity System'}
-                    </p>
+                <div className="relative z-10 w-full lg:w-[62%] p-8 sm:p-12 lg:p-14 space-y-6">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src="/logo.png"
+                      alt="jagamy Logo"
+                      className="h-9 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
+                    />
+                    <span className="text-xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">MY</span></span>
+                  </div>
 
-                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-medium leading-[1.1] tracking-tight text-white font-display">
-                      {lang === 'bm' ? (
-                        <>
-                          <span className="block">Kalau kemalangan,</span>
-                          <span className="block font-normal">siapa tahu anda ada</span>
-                          <span className="block text-gradient-red font-extrabold italic">alahan ubat?</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="block">In an accident,</span>
-                          <span className="block font-normal">who knows you have</span>
-                          <span className="block text-gradient-red font-extrabold italic">drug allergies?</span>
-                        </>
-                      )}
-                    </h1>
+                  <p className="text-[#FF2A2A] font-mono text-xs tracking-widest uppercase font-bold">
+                    {lang === 'bm' ? 'JAGA TECHNOLOGIES / PLATFORM KESELAMATAN' : 'JAGA TECHNOLOGIES / SAFETY PLATFORM'}
+                  </p>
 
-                    <p className="text-white/80 text-sm sm:text-base max-w-lg leading-relaxed">
-                      {t.heroSubtitle}
+                  <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.08] tracking-tight text-white font-display">
+                    {lang === 'bm' ? 'Lindungi Tenaga Kerja dan Keselamatan Peribadi Anda.' : 'Protect Your Workforce and Personal Safety.'}
+                  </h1>
+
+                  <p className="text-white/80 text-sm sm:text-base max-w-xl leading-relaxed">
+                    {lang === 'bm'
+                      ? 'Platform dipercayai untuk identiti kecemasan tempat kerja, pengurusan pekerja, dan keselamatan peribadi — untuk syarikat (B2B) dan individu (B2C).'
+                      : 'A trusted platform for workplace emergency identification, worker management, and personal safety — for companies (B2B) and individuals (B2C).'}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById('b2b-workforce')?.scrollIntoView({ behavior: 'smooth' })}
+                      className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-7 py-3.5 rounded-xl shadow-xl neon-red-glow transition-all duration-300 hover:scale-[1.02] flex items-center gap-2.5"
+                    >
+                      <span>{lang === 'bm' ? 'Terokai Tenaga Kerja (B2B)' : 'Explore Workforce (B2B)'}</span>
+                      <ArrowRight size={16} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById('b2c-personal')?.scrollIntoView({ behavior: 'smooth' })}
+                      className="liquid-glass hover:bg-white/10 text-white font-bold text-sm px-6 py-3.5 rounded-xl transition-all duration-300 border border-white/20 flex items-center gap-2"
+                    >
+                      <span>{lang === 'bm' ? 'Terokai Keselamatan Peribadi (B2C)' : 'Explore Personal Safety (B2C)'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 1: B2B / WORKFORCE */}
+              <section id="b2b-workforce" className="space-y-8 scroll-mt-24">
+                <div className="space-y-2">
+                  <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase">
+                    {lang === 'bm' ? 'B2B / TENAGA KERJA' : 'B2B / WORKFORCE'}
+                  </span>
+                  <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                    {lang === 'bm' ? 'Keselamatan Tenaga Kerja untuk Majikan.' : 'Workforce Safety for Employers.'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-white/70 max-w-2xl">
+                    {lang === 'bm'
+                      ? 'Pusatkan rekod pekerja, agihkan identiti QR kecemasan, urus kesediaan operasi, dan pastikan pasukan anda sentiasa bersedia.'
+                      : 'Centralize worker records, assign emergency QR identification, manage operational readiness, and keep your workforce prepared.'}
+                  </p>
+                </div>
+
+                {/* 5-Step B2B Workflow Strip */}
+                <div className="liquid-glass rounded-2xl p-6 border border-white/10">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 items-center">
+                    {[
+                      { icon: <Building2 size={20} />, label: lang === 'bm' ? 'Daftar Syarikat' : 'Register Company' },
+                      { icon: <Users size={20} />, label: lang === 'bm' ? 'Daftar Pekerja' : 'Onboard Workers' },
+                      { icon: <QrCode size={20} />, label: lang === 'bm' ? 'Agih ID QR' : 'Assign QR ID' },
+                      { icon: <CreditCard size={20} />, label: lang === 'bm' ? 'Urus Bil' : 'Manage Billing' },
+                      { icon: <Download size={20} />, label: lang === 'bm' ? 'Muat Turun Dokumen' : 'Download Documents' }
+                    ].map((step, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col items-center text-center gap-2 flex-1">
+                          <div className="w-11 h-11 rounded-xl bg-red-500/15 text-[#FF2A2A] border border-red-500/30 flex items-center justify-center">
+                            {step.icon}
+                          </div>
+                          <span className="text-xs font-semibold text-white/85">{step.label}</span>
+                        </div>
+                        {idx < 4 && <ArrowRight size={14} className="text-white/30 hidden sm:block shrink-0" />}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* B2B Workforce Plans (3 Cards) */}
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-xl font-bold text-white">
+                      {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
+                    </h3>
+                    <p className="text-xs text-white/60">
+                      {lang === 'bm'
+                        ? 'Pilih pelan mengikut saiz pasukan dan keperluan operasi organisasi anda (sebut harga khusus organisasi).'
+                        : 'Choose a plan that fits your workforce size and operational needs (organization-specific quotations).'}
                     </p>
                   </div>
 
-                  <div className="space-y-6 pt-2">
-                    <div className="flex flex-wrap items-center gap-4">
-                      <button 
-                        onClick={() => setPage(user ? 'dashboard' : 'register')}
-                        className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-8 py-4 rounded-full shadow-xl neon-red-glow transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-3"
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* B2B Card 1: Essential */}
+                    <div className="liquid-glass rounded-2xl p-6 border border-white/15 flex flex-col justify-between space-y-6 hover:border-white/30 transition">
+                      <div className="space-y-4">
+                        <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
+                          {lang === 'bm' ? '01 / ASAS' : '01 / ESSENTIAL'}
+                        </span>
+                        <div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-3xl font-black text-white">RM 3.99</span>
+                            <span className="text-xs text-white/50">{lang === 'bm' ? '/ pekerja / bln' : '/ worker / mo'}</span>
+                          </div>
+                          <p className="text-[11px] text-amber-400/90 font-semibold mt-1">
+                            {lang === 'bm' ? '+ RM 5.00 / pelekat fizikal' : '+ RM 5.00 / physical sticker'}
+                          </p>
+                        </div>
+                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/10">
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan kecil (1–15 pekerja)' : 'Small teams (1–15 active workers)'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Registri pekerja & profil QR' : 'Worker registry & QR profiles'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Kutipan data tapak & semakan admin' : 'Worksite intake & admin approval'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Rekod aktiviti imbasan QR' : 'QR scan activity record'}</span></li>
+                        </ul>
+                      </div>
+                      <a
+                        href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20an%20Essential%20Workforce%20(B2B)%20quotation."
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-white/10 hover:bg-white/15 text-white font-bold text-xs py-3 rounded-xl transition border border-white/15 flex items-center justify-center gap-1.5"
                       >
-                        <QrCode size={18} />
+                        <span>{lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quote'}</span>
+                      </a>
+                    </div>
+
+                    {/* B2B Card 2: Professional (Featured) */}
+                    <div className="liquid-glass-strong rounded-2xl p-6 border border-[#FF2A2A]/70 flex flex-col justify-between space-y-6 shadow-[0_0_30px_rgba(255,42,42,0.15)]">
+                      <div className="space-y-4">
+                        <span className="text-[11px] font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">
+                          {lang === 'bm' ? '02 / PROFESIONAL' : '02 / PROFESSIONAL'}
+                        </span>
+                        <div>
+                          <div className="text-3xl font-black text-white">
+                            {lang === 'bm' ? 'Sebut Harga' : 'Custom Quote'}
+                          </div>
+                          <p className="text-[11px] text-white/65 font-semibold mt-1">
+                            {lang === 'bm' ? 'Bermula RM 3.99/pekerja · RM 5.00/pelekat' : 'From RM 3.99/worker · RM 5.00/sticker'}
+                          </p>
+                        </div>
+                        <ul className="space-y-2 text-xs text-white/85 pt-3 border-t border-white/10">
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan berkembang (16–50+ pekerja)' : 'Growing teams (16–50+ workers)'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Semua ciri Pelan Asas' : 'All Essential features'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Helaian cetak pelekat A4 pukal' : 'Bulk A4 workforce sticker sheets'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pautan terus Pegawai Keselamatan Tapak' : 'Site Safety Officer tap-to-call'}</span></li>
+                        </ul>
+                      </div>
+                      <a
+                        href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20a%20Professional%20Workforce%20(B2B)%20quotation."
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-xl transition shadow-lg neon-red-glow flex items-center justify-center gap-1.5"
+                      >
+                        <span>{lang === 'bm' ? 'Mohon Sebut Harga B2B' : 'Request B2B Quote'}</span>
+                      </a>
+                    </div>
+
+                    {/* B2B Card 3: Enterprise */}
+                    <div className="liquid-glass rounded-2xl p-6 border border-white/15 flex flex-col justify-between space-y-6 hover:border-white/30 transition">
+                      <div className="space-y-4">
+                        <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
+                          {lang === 'bm' ? '03 / KORPORAT' : '03 / ENTERPRISE'}
+                        </span>
+                        <div>
+                          <div className="text-3xl font-black text-white">
+                            {lang === 'bm' ? 'Pelan Korporat' : 'Enterprise Quote'}
+                          </div>
+                          <p className="text-[11px] text-white/60 font-semibold mt-1">
+                            {lang === 'bm' ? 'Perjanjian khas organisasi' : 'Organization-specific agreement'}
+                          </p>
+                        </div>
+                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/10">
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pekerja tanpa had (mengikut perjanjian)' : 'Unlimited workers (by agreement)'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pengurusan berbilang tapak & syarikat' : 'Multi-site & company administration'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Sebut harga, invois & dokumen korporat' : 'Quotations, invoicing & corporate docs'}</span></li>
+                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Sokongan onboarding khusus' : 'Dedicated onboarding support'}</span></li>
+                        </ul>
+                      </div>
+                      <a
+                        href="/company-profile"
+                        className="w-full bg-white/10 hover:bg-white/15 text-white font-bold text-xs py-3 rounded-xl transition border border-white/15 flex items-center justify-center gap-1.5"
+                      >
+                        <span>{lang === 'bm' ? 'Hubungi Kami / Profil' : 'Talk to Us'}</span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Trusted Sectors Strip */}
+                <div className="liquid-glass rounded-2xl px-6 py-4 border border-white/10 flex flex-wrap items-center justify-between gap-4">
+                  <span className="text-xs font-bold uppercase tracking-wider text-white/50">
+                    {lang === 'bm' ? 'Sektor Sesuai' : 'Built For Sectors'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-white/80">
+                    <span className="flex items-center gap-2"><HardHat size={15} className="text-amber-400" />{lang === 'bm' ? 'Pembinaan' : 'Construction'}</span>
+                    <span className="flex items-center gap-2"><Briefcase size={15} className="text-sky-400" />{lang === 'bm' ? 'Perkilangan' : 'Manufacturing'}</span>
+                    <span className="flex items-center gap-2"><Building2 size={15} className="text-emerald-400" />{lang === 'bm' ? 'Fasiliti' : 'Facilities'}</span>
+                    <span className="flex items-center gap-2"><Truck size={15} className="text-[#FF2A2A]" />{lang === 'bm' ? 'Logistik & Armada' : 'Logistics'}</span>
+                  </div>
+                </div>
+              </section>
+
+              {/* SECTION 2: B2C / PERSONAL SAFETY */}
+              <section id="b2c-personal" className="space-y-10 pt-4 border-t border-white/10 scroll-mt-24">
+                <div className="flex flex-col lg:flex-row gap-8 items-center justify-between liquid-glass-strong rounded-[2.5rem] p-8 lg:p-12 border border-white/15">
+                  <div className="space-y-5 lg:w-[62%]">
+                    <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase">
+                      {lang === 'bm' ? 'B2C / KESELAMATAN PERIBADI' : 'B2C / PERSONAL SAFETY'}
+                    </span>
+                    <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight tracking-tight">
+                      {lang === 'bm' ? 'Keselamatan Peribadi. Maklumat Anda. Kawalan Anda.' : 'Personal Safety. Your Information. Your Control.'}
+                    </h2>
+                    <p className="text-white/80 text-sm sm:text-base max-w-xl leading-relaxed">
+                      {t.heroSubtitle}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                      <button
+                        onClick={() => setPage(user ? 'dashboard' : 'register')}
+                        className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-7 py-3.5 rounded-full shadow-xl neon-red-glow transition flex items-center gap-2"
+                      >
+                        <QrCode size={17} />
                         <span>{t.heroCtaPrimary}</span>
                       </button>
-
-                      <button 
+                      <button
                         onClick={() => setPage('activate')}
-                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-extrabold text-sm px-6 py-4 rounded-full transition-all duration-300 hover:scale-105 flex items-center gap-2 border border-emerald-500/40"
+                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-extrabold text-sm px-6 py-3.5 rounded-full transition border border-emerald-500/40 flex items-center gap-2"
                       >
                         <Tag size={16} />
                         <span>{t.activate}</span>
                       </button>
+                      <button
+                        onClick={() => setPage('shop')}
+                        className="liquid-glass hover:bg-white/10 text-amber-300 font-extrabold text-sm px-6 py-3.5 rounded-full transition border border-amber-500/40 flex items-center gap-2"
+                      >
+                        <ShoppingBag size={16} />
+                        <span>{lang === 'bm' ? 'Pelekat RM 5.00' : 'Stickers RM 5.00'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="w-full lg:w-[34%] liquid-glass rounded-3xl p-6 border border-red-500/30 text-center space-y-4">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-bold border border-emerald-500/30">
+                      <span>{lang === 'bm' ? 'Aktif 24/7 · Tanpa Aplikasi' : 'Active 24/7 · App-Free'}</span>
+                    </div>
+                    <div className="w-24 h-24 mx-auto rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-lg">
+                      <QrCode size={72} className="text-slate-950" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-sm font-black text-white">JAGA<span className="text-[#FF2A2A]">MY</span> Personal QR</div>
+                      <p className="text-xs text-white/60">
+                        {lang === 'bm' ? 'Jenis darah, alahan ubat & panggilan terus waris.' : 'Blood type, drug allergies & one-tap emergency calling.'}
+                      </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="w-full lg:w-[46%] liquid-glass rounded-[2.5rem] p-8 lg:p-10 flex flex-col justify-between space-y-8 relative overflow-hidden">
-                  <div className="space-y-6">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono tracking-widest text-[#FF2A2A] font-bold uppercase">
-                        {lang === 'bm' ? 'KAPASITI PERLINDUNGAN' : 'PROTECTION CAPACITY'}
-                      </span>
-                      <span className="liquid-glass-pill text-[11px] px-3 py-1 rounded-full text-emerald-400 font-bold border border-emerald-500/30">
-                        {lang === 'bm' ? 'Aktif 24/7' : 'Active 24/7'}
-                      </span>
+                {/* B2C PRICING CARDS */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                  {/* Card 1: Physical Sticker */}
+                  <div className="liquid-glass rounded-3xl p-8 border border-amber-500/30 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400 transition-all duration-300">
+                    <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
+                      {lang === 'bm' ? 'Pelekat Fizikal' : 'Physical Sticker'}
                     </div>
 
-                    <h2 className="text-2xl font-bold text-white tracking-tight">
-                      {lang === 'bm' ? 'Satu Imbasan QR Boleh Menyelamatkan Nyawa Anda' : 'A Single QR Scan Can Save Your Life'}
-                    </h2>
-
-                    <div className="space-y-4 text-xs text-white/80">
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
-                        <div className="w-10 h-10 rounded-xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center shrink-0 border border-red-500/30">
-                          <Activity size={20} />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-white text-sm">
-                            {lang === 'bm' ? 'Profil Medikal Lengkap' : 'Complete Medical Profile'}
-                          </h4>
-                          <p className="text-white/60">
-                            {lang === 'bm' ? 'Jenis darah, alahan ubat, dan penyakit kronik dipaparkan secara langsung.' : 'Blood type, drug allergies, and chronic conditions displayed instantly.'}
-                          </p>
-                        </div>
+                    <div className="space-y-4">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                        <Tag size={24} />
                       </div>
 
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
-                          <PhoneCall size={20} />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-white text-sm">
-                            {lang === 'bm' ? 'Tap-to-Call Waris Terdekat' : 'One-Tap Emergency Calling'}
-                          </h4>
-                          <p className="text-white/60">
-                            {lang === 'bm' ? 'Paramedik boleh menghubungi keluarga anda dengan serta-merta.' : 'First responders can call your emergency contacts immediately.'}
-                          </p>
-                        </div>
+                      <div>
+                        <h3 className="text-xl font-bold text-white">{t.stickerProductTitle}</h3>
+                        <p className="text-xs text-white/60 mt-1">{t.stickerProductDesc}</p>
                       </div>
 
-                      <div className="liquid-glass p-4 rounded-2xl flex items-center gap-4 border border-white/10">
-                        <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/30">
-                          <ShieldCheck size={20} />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-white text-sm">
-                            {lang === 'bm' ? 'Akses Pantas Tanpa Aplikasi' : 'Instant App-Free Access'}
-                          </h4>
-                          <p className="text-white/60">
-                            {lang === 'bm' ? 'Penyelamat mengimbas terus menggunakan kamera telefon pintar biasa.' : 'Responders scan directly using any standard smartphone camera.'}
-                          </p>
-                        </div>
+                      <div className="pt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span className="text-4xl font-black text-gradient-amber whitespace-nowrap">RM 5.00</span>
+                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ keping (Sekali Bayar)' : '/ piece (One-time payment)'}</span>
                       </div>
+
+                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                          <span>{t.productFeature1}</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                          <span>{t.productFeature2}</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
+                          <span>{t.productFeature3}</span>
+                        </li>
+                      </ul>
                     </div>
+
+                    <button
+                      onClick={() => setPage('shop')}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
+                    >
+                      <ShoppingBag size={16} />
+                      <span>{t.orderNowBtn}</span>
+                    </button>
                   </div>
 
-                  <button 
-                    onClick={() => setPage('shop')}
-                    className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-sm py-4 rounded-2xl shadow-xl neon-amber-glow flex items-center justify-center gap-2 hover:scale-[1.02] transition"
-                  >
-                    <ShoppingBag size={18} />
-                    <span>{lang === 'bm' ? 'Dapatkan Pelekat QR Fizikal (RM 5.00)' : 'Get Official Helmet Stickers (RM 5.00)'}</span>
-                  </button>
+                  {/* Card 2: Digital Protection Subscription */}
+                  <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#FF2A2A] transition-all duration-300">
+                    <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
+                      {lang === 'bm' ? 'Pelan Bulanan' : 'Monthly Plan'}
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
+                        <ShieldAlert size={24} />
+                      </div>
+
+                      <div>
+                        <h3 className="text-xl font-bold text-white">
+                          {lang === 'bm' ? 'Langganan Perlindungan Jaga' : 'Jaga Active Protection'}
+                        </h3>
+                        <p className="text-xs text-white/60 mt-1">
+                          {lang === 'bm' ? 'Akses penuh ke profil perubatan kecemasan digital 24/7 dan panggilan waris pantas.' : 'Full access to 24/7 digital emergency medical profile and instant contact dialing.'}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span className="text-4xl font-black text-white whitespace-nowrap">RM 3.99</span>
+                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
+                      </div>
+
+                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                          <span>{lang === 'bm' ? 'Imbasan QR tanpa had 24/7' : 'Unlimited 24/7 QR scanning'}</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                          <span>{lang === 'bm' ? 'Akses pantas maklumat perubatan kritikal tanpa aplikasi' : 'Instant app-free access to critical medical data'}</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                          <span>{lang === 'bm' ? 'Panggilan terus satu sentuhan kepada waris terdekat' : 'One-touch direct dialing to emergency contacts'}</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                          <span>{lang === 'bm' ? 'Kemaskini profil & waris terdekat pada bila-bila masa' : 'Unlimited medical profile & contact updates'}</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button
+                      onClick={() => setPage(user ? 'dashboard' : 'register')}
+                      className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
+                    >
+                      <QrCode size={16} />
+                      <span>{user ? (lang === 'bm' ? 'Urus Langganan' : 'Manage Subscription') : (lang === 'bm' ? 'Daftar Perlindungan Jaga' : 'Register Protection')}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </section>
 
               {/* STATISTIK JALAN RAYA MALAYSIA */}
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 lg:p-10 border border-white/15 space-y-6 shadow-2xl">
@@ -2368,123 +2615,6 @@ export default function App() {
                     <p className="text-xs text-white/60 leading-relaxed">
                       {t.step3Desc}
                     </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* HOMEPAGE PRICING SECTION */}
-              <div className="pt-8 space-y-8">
-                <div className="text-center space-y-2 max-w-xl mx-auto">
-                  <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase bg-red-500/10 px-4 py-1.5 rounded-full border border-red-500/30">
-                    {lang === 'bm' ? 'PELAN & HARGA TRANSPARAN' : 'TRANSPARENT PLANS & PRICING'}
-                  </span>
-                  <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                    {lang === 'bm' ? 'Perlindungan Keselamatan Mampu Milik' : 'Affordable Rider Protection'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-white/70">
-                    {lang === 'bm' ? 'Pilih pelekat fizikal atau aktifkan pelan perlindungan digital untuk tunggangan yang selamat.' : 'Choose physical stickers or activate digital protection for peace of mind.'}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-                  {/* Card 1: Physical Sticker */}
-                  <div className="liquid-glass rounded-3xl p-8 border border-amber-500/30 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400 transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      {lang === 'bm' ? 'Pelekat Fizikal' : 'Physical Sticker'}
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-                        <Tag size={24} />
-                      </div>
-
-                      <div>
-                        <h3 className="text-xl font-bold text-white">{t.stickerProductTitle}</h3>
-                        <p className="text-xs text-white/60 mt-1">{t.stickerProductDesc}</p>
-                      </div>
-
-                      <div className="pt-2 flex items-baseline gap-1">
-                        <span className="text-4xl font-black text-gradient-amber">RM 5.00</span>
-                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ keping (Sekali Bayar)' : '/ piece (One-time payment)'}</span>
-                      </div>
-
-                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature1}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature2}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                          <span>{t.productFeature3}</span>
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button 
-                      onClick={() => setPage('shop')}
-                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
-                    >
-                      <ShoppingBag size={16} />
-                      <span>{t.orderNowBtn}</span>
-                    </button>
-                  </div>
-
-                  {/* Card 2: Digital Protection Subscription */}
-                  <div className="liquid-glass-strong rounded-3xl p-8 border border-red-500/40 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-[#FF2A2A] transition-all duration-300">
-                    <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
-                      {lang === 'bm' ? 'Pelan Bulanan' : 'Monthly Plan'}
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                        <ShieldAlert size={24} />
-                      </div>
-
-                      <div>
-                        <h3 className="text-xl font-bold text-white">
-                          {lang === 'bm' ? 'Langganan Perlindungan Jaga' : 'Jaga Active Protection'}
-                        </h3>
-                        <p className="text-xs text-white/60 mt-1">
-                          {lang === 'bm' ? 'Akses penuh ke profil perubatan kecemasan digital 24/7 dan panggilan waris pantas.' : 'Full access to 24/7 digital emergency medical profile and instant contact dialing.'}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 flex items-baseline gap-1">
-                        <span className="text-4xl font-black text-white">RM 3.99</span>
-                        <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ bulan' : '/ month'}</span>
-                      </div>
-
-                      <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Imbasan QR tanpa had 24/7' : 'Unlimited 24/7 QR scanning'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Akses pantas maklumat perubatan kritikal tanpa aplikasi' : 'Instant app-free access to critical medical data'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Panggilan terus satu sentuhan kepada waris terdekat' : 'One-touch direct dialing to emergency contacts'}</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                          <span>{lang === 'bm' ? 'Kemaskini profil & waris terdekat pada bila-bila masa' : 'Unlimited medical profile & contact updates'}</span>
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button 
-                      onClick={() => setPage(user ? 'dashboard' : 'register')}
-                      className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
-                    >
-                      <QrCode size={16} />
-                      <span>{user ? 'Urus Langganan' : 'Daftar Perlindungan Jaga'}</span>
-                    </button>
                   </div>
                 </div>
               </div>
