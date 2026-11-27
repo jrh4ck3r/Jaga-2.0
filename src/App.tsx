@@ -932,12 +932,9 @@ export default function App() {
       ctx.font = 'bold 34px sans-serif';
       ctx.fillText(`Blood Type: ${profile.blood_type || 'Unknown'}`, 540, 1280);
 
-      const primaryContact = contacts[0];
-      if (primaryContact) {
-        ctx.fillStyle = '#94A3B8';
-        ctx.font = '28px sans-serif';
-        ctx.fillText(`Emergency Contact: ${primaryContact.name} (${primaryContact.phone})`, 540, 1355);
-      }
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '28px sans-serif';
+      ctx.fillText('Scan QR for emergency contacts & medical info', 540, 1355);
 
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.font = '26px sans-serif';
