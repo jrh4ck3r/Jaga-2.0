@@ -10,6 +10,7 @@ coverage/
 # Media & Video Generation (Brag / Hyperframes)
 brag-output/
 launch-output/
+ads-tiktok/
 *brag*
 scratch/calibrate_vo.py
 scratch/generate_audio_elements.py
