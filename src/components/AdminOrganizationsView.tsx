@@ -22,9 +22,11 @@ import {
   X,
   QrCode,
   Search,
-  Download
+  Download,
+  UserPlus
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { AdminAddWorkersModal } from './AdminAddWorkersModal';
 import { AdminDocumentCentre } from './AdminDocumentCentre';
 import { CorporateQuotationPreview } from './CorporateQuotationPreview';
 import { getT, Language } from '../lib/translations';
@@ -86,6 +88,7 @@ export function AdminOrganizationsView({
   const [isLoadingWorkers, setIsLoadingWorkers] = useState<boolean>(false);
   const [selectedWorkerSticker, setSelectedWorkerSticker] = useState<StickerQrData | null>(null);
   const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
+  const [addWorkersOrg, setAddWorkersOrg] = useState<Organization | null>(null);
 
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
@@ -834,73 +837,100 @@ export function AdminOrganizationsView({
                     </div>
                   )}
 
-                  {/* Field Collection Link Copy Box */}
-                  <button type="button" onClick={() => { setDocumentOrganizationId(org.id); setActiveMainTab('documents'); }}
-                    className="text-sm text-red-200 underline flex items-center gap-2"><FileText size={14} />{lang === 'bm' ? 'Dokumen organisasi' : 'Organization documents'}</button>
-                  <div className="bg-slate-950/70 border border-white/10 rounded-2xl p-3 flex items-center justify-between gap-3">
-                    <div className="truncate text-left">
-                      <span className="text-[10px] font-mono text-white/40 uppercase block">
-                        {lang === 'bm' ? 'Pautan Petugas Lapangan' : 'Worksite Collector URL'}
-                      </span>
-                      <span className="text-xs font-mono text-white/90 truncate block">
-                        /field-collect/{org.id.slice(0, 10)}...
-                      </span>
+                  {/* Field Access & Documents Strip (Compact) */}
+                  <div className="bg-slate-950/70 border border-white/10 rounded-2xl p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono text-white/40 uppercase block">
+                          {lang === 'bm' ? 'Pautan & Kod Tapak' : 'Field Collector & Code'}
+                        </span>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <span className="text-xs font-mono text-white/80 truncate">
+                            /field-collect/{org.id.slice(0, 8)}...
+                          </span>
+                          {org.field_access_code && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-black text-amber-300 tracking-wider">
+                              {org.field_access_code}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyFieldLink(org.id)}
+                          className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-white flex items-center gap-1 transition border border-white/10 cursor-pointer"
+                          title={lang === 'bm' ? 'Salin Pautan Tapak' : 'Copy Collector Link'}
+                        >
+                          {copiedOrgId === org.id ? (
+                            <Check size={13} className="text-emerald-400" />
+                          ) : (
+                            <Copy size={13} />
+                          )}
+                          <span>{copiedOrgId === org.id ? (lang === 'bm' ? 'Disalin' : 'Copied') : (lang === 'bm' ? 'Pautan' : 'Link')}</span>
+                        </button>
+
+                        {org.field_access_code && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(org.field_access_code!);
+                              showToast(lang === 'bm' ? 'Kod akses tapak disalin!' : 'Field access code copied!', 'info');
+                            }}
+                            className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-300 flex items-center gap-1 transition border border-amber-500/20 cursor-pointer"
+                            title={lang === 'bm' ? 'Salin Kod Akses' : 'Copy Access Code'}
+                          >
+                            <Copy size={13} />
+                            <span>{lang === 'bm' ? 'Kod' : 'Code'}</span>
+                          </button>
+                        )}
+
+                        <a
+                          href={`/field-collect/${org.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass hover:bg-white/10 p-1.5 rounded-xl text-white/70 hover:text-white transition border border-white/10"
+                          title={lang === 'bm' ? 'Buka Borang Tapak' : 'Open Field Form'}
+                        >
+                          <ExternalLink size={13} />
+                        </a>
+                      </div>
                     </div>
 
-                    <button
-                      onClick={() => handleCopyFieldLink(org.id)}
-                      className="liquid-glass hover:bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 transition shrink-0 border border-white/10"
-                    >
-                      {copiedOrgId === org.id ? (
-                        <>
-                          <Check size={14} className="text-emerald-400" />
-                          <span className="text-emerald-400">{lang === 'bm' ? 'Disalin' : 'Copied'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={14} />
-                          <span>{lang === 'bm' ? 'Salin Pautan' : 'Copy Link'}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Field Access Code Box */}
-                  {org.field_access_code && (
-                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-3 flex items-center justify-between gap-3">
-                      <div className="truncate text-left">
-                        <span className="text-[10px] font-mono text-amber-300 uppercase block">
-                          {lang === 'bm' ? 'Kod Akses Lapangan' : 'Field Access Code'}
-                        </span>
-                        <span className="text-sm font-mono font-black text-amber-400 tracking-wider">
-                          {org.field_access_code}
-                        </span>
-                      </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-white/5">
                       <button
                         type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(org.field_access_code!);
-                          showToast(lang === 'bm' ? 'Kod akses tapak disalin!' : 'Field access code copied!', 'info');
-                        }}
-                        className="liquid-glass hover:bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-300 flex items-center gap-1.5 transition shrink-0 border border-amber-500/20"
+                        onClick={() => { setDocumentOrganizationId(org.id); setActiveMainTab('documents'); }}
+                        className="text-xs text-red-200 hover:text-red-100 underline flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Copy size={14} />
-                        <span>{lang === 'bm' ? 'Salin Kod' : 'Copy Code'}</span>
+                        <FileText size={13} />
+                        <span>{lang === 'bm' ? 'Dokumen organisasi' : 'Organization documents'}</span>
                       </button>
                     </div>
-                  )}
+                  </div>
                 </div>
 
                 {/* Bottom Actions */}
-                <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2.5">
+                <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={org.status !== 'active'}
+                    onClick={() => setAddWorkersOrg(org)}
+                    className="flex-1 min-w-[130px] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <UserPlus size={14} />
+                    <span>{lang === 'bm' ? '+ Tambah Pekerja' : '+ Add Workers'}</span>
+                  </button>
+
                   <button
                     onClick={() => onNavigateToReview(org.id)}
-                    className="flex-1 min-w-[130px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs py-2.5 px-4 rounded-xl shadow transition flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-[125px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Users size={14} />
                     <span>{t.reviewQueueTitle}</span>
                     {pendingReviews > 0 && (
-                      <span className="bg-slate-950 text-amber-400 text-[10px] px-1.5 py-0.2 rounded-full ml-1">
+                      <span className="bg-slate-950 text-amber-400 text-[10px] px-1.5 py-0.2 rounded-full ml-0.5">
                         {pendingReviews}
                       </span>
                     )}
@@ -982,7 +1012,22 @@ export function AdminOrganizationsView({
             </div>
 
             {/* Quick Action Buttons */}
-            <div className="flex items-center gap-2.5 shrink-0 justify-end">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0 justify-end">
+              {(() => {
+                const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+                return (
+                  <button
+                    type="button"
+                    disabled={!selectedOrg || selectedOrg.status !== 'active'}
+                    onClick={() => selectedOrg && setAddWorkersOrg(selectedOrg)}
+                    className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-4 py-2.5 rounded-2xl shadow flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <UserPlus size={15} />
+                    <span>{lang === 'bm' ? '+ Tambah Pekerja' : '+ Add Workers'}</span>
+                  </button>
+                );
+              })()}
+
               <button
                 type="button"
                 onClick={handleOpenPrintSheetModal}
@@ -1033,10 +1078,26 @@ export function AdminOrganizationsView({
                     </tr>
                   ) : rosterWorkers.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-white/40">
-                        {lang === 'bm'
-                          ? 'Tiada pekerja berdaftar dijumpai untuk organisasi ini.'
-                          : 'No registered workers found for this organization.'}
+                      <td colSpan={8} className="py-12 text-center space-y-3">
+                        <p className="text-white/40">
+                          {lang === 'bm'
+                            ? 'Tiada pekerja berdaftar dijumpai untuk organisasi ini.'
+                            : 'No registered workers found for this organization.'}
+                        </p>
+                        {(() => {
+                          const selectedOrg = organizations.find(o => o.id === selectedRosterOrgId);
+                          if (!selectedOrg || selectedOrg.status !== 'active') return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setAddWorkersOrg(selectedOrg)}
+                              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl inline-flex items-center gap-2 transition cursor-pointer"
+                            >
+                              <UserPlus size={15} />
+                              <span>{lang === 'bm' ? 'Tambah Pekerja Pertama Sekarang' : 'Add First Workers Now'}</span>
+                            </button>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ) : (
@@ -1958,7 +2019,6 @@ export function AdminOrganizationsView({
 
       {/* STICKER QR DISPLAY MODAL */}
       <StickerQrModal
-
         isOpen={!!selectedWorkerSticker}
         onClose={() => setSelectedWorkerSticker(null)}
         sticker={selectedWorkerSticker}
@@ -1966,6 +2026,29 @@ export function AdminOrganizationsView({
         onStatusChange={handleUpdateStickerStatus}
         isUpdatingStatus={isUpdatingStickerStatus}
       />
+
+      {/* QUICK ADD / IMPORT WORKERS MODAL */}
+      {addWorkersOrg && (
+        <AdminAddWorkersModal
+          org={addWorkersOrg}
+          lang={lang}
+          onClose={() => {
+            const targetId = addWorkersOrg.id;
+            setAddWorkersOrg(null);
+            if (activeMainTab === 'workers' && selectedRosterOrgId === targetId) {
+              loadRosterWorkers(targetId);
+            }
+          }}
+          onSuccess={async () => {
+            const targetId = addWorkersOrg.id;
+            await onRefresh();
+            if (selectedRosterOrgId === targetId) {
+              await loadRosterWorkers(targetId);
+            }
+          }}
+          showToast={showToast}
+        />
+      )}
     </div>
   );
 }

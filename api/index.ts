@@ -3115,6 +3115,300 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
   }
 });
 
+// 6c. Admin direct single or batch worker onboarding (with optional immediate QR activation)
+api.post('/admin/organizations/:id/workers/batch', verifyAdminServer, async (req, res) => {
+  const orgId = req.params.id;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ success: false, error: 'Supabase unavailable' });
+
+  const {
+    workers,
+    autoApprove = true,
+    consentConfirmed,
+    contactConsentConfirmed,
+    defaults = {}
+  } = req.body || {};
+
+  if (!Array.isArray(workers) || workers.length === 0 || workers.length > 200) {
+    return res.status(400).json({
+      success: false,
+      error: 'Sila masukkan antara 1 hingga 200 rekod pekerja / Please provide between 1 and 200 worker records.'
+    });
+  }
+
+  if (consentConfirmed !== true || contactConsentConfirmed !== true) {
+    return res.status(400).json({
+      success: false,
+      error: 'Persetujuan PDPA pekerja dan kebenaran perkongsian kontak kecemasan adalah wajib / Worker PDPA consent and emergency contact sharing consent are both required.'
+    });
+  }
+
+  const { data: org, error: orgErr } = await supabase
+    .from('organizations')
+    .select('id, status, contact_person, contact_phone')
+    .eq('id', orgId)
+    .maybeSingle();
+
+  if (orgErr) {
+    return res.status(503).json({
+      success: false,
+      error: 'Pengesahan organisasi tidak tersedia / Organization verification unavailable.'
+    });
+  }
+  if (!org) {
+    return res.status(404).json({
+      success: false,
+      error: 'Organisasi tidak ditemui / Organization not found.'
+    });
+  }
+  if (org.status !== 'active') {
+    return res.status(409).json({
+      success: false,
+      error: 'Organisasi tidak aktif; penambahan pekerja disekat / Organization is not active; adding workers is blocked.'
+    });
+  }
+
+  const shouldAutoApprove = autoApprove !== false;
+  const collectedBy = String((req as any).user?.email || (req as any).authUser?.email || 'Admin').trim();
+  const defaultSafetyName = typeof defaults?.safety_officer_name === 'string' ? defaults.safety_officer_name.trim() : '';
+  const defaultSafetyPhone = typeof defaults?.safety_officer_phone === 'string' ? defaults.safety_officer_phone.trim() : '';
+  const defaultSiteLoc = typeof defaults?.site_location === 'string' ? defaults.site_location.trim() : '';
+
+  const results: Array<{
+    rowIndex: number;
+    full_name: string;
+    status: 'approved' | 'pending' | 'error';
+    error?: string;
+    recordId?: string;
+    profileId?: string;
+    stickerId?: string;
+    pin?: string;
+    stickerUrl?: string;
+  }> = [];
+
+  for (let i = 0; i < workers.length; i++) {
+    const item = workers[i] || {};
+    const rawName = typeof item.full_name === 'string' ? item.full_name.trim() : '';
+
+    const textValues = [
+      item.full_name,
+      item.worker_phone,
+      item.blood_type,
+      item.allergies,
+      item.conditions,
+      item.medications,
+      item.emergency_contact_name,
+      item.emergency_contact_phone,
+      item.emergency_contact_relationship,
+      item.safety_officer_name,
+      item.safety_officer_phone,
+      item.site_location,
+      item.equipment_operated,
+      item.vehicle_type,
+      item.vehicle_plate
+    ];
+
+    if (textValues.some(v => v != null && (typeof v !== 'string' || v.length > 10000))) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName || `Row ${i + 1}`,
+        status: 'error',
+        error: 'Butiran pekerja tidak sah / Invalid worker field format or length'
+      });
+      continue;
+    }
+
+    if (!rawName) {
+      results.push({
+        rowIndex: i,
+        full_name: `Row ${i + 1}`,
+        status: 'error',
+        error: 'Nama penuh pekerja wajib diisi / Worker full name is required'
+      });
+      continue;
+    }
+
+    const contactName = (item.emergency_contact_name || '').trim();
+    const contactPhoneRaw = (item.emergency_contact_phone || '').trim();
+    if (!contactName || !contactPhoneRaw) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: 'Nama & telefon kontak kecemasan wajib / Emergency contact name and phone are required'
+      });
+      continue;
+    }
+
+    const normContactPhone = normalizePhoneE164(contactPhoneRaw);
+    if (!normContactPhone) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: `Nombor telefon kontak tidak sah (${contactPhoneRaw}) / Invalid emergency contact phone`
+      });
+      continue;
+    }
+
+    const safetyName = (item.safety_officer_name || defaultSafetyName || org.contact_person || '').trim();
+    const safetyPhoneRaw = (item.safety_officer_phone || defaultSafetyPhone || org.contact_phone || '').trim();
+    if (!safetyPhoneRaw) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: 'Nombor telefon pegawai keselamatan wajib / Safety officer phone is required'
+      });
+      continue;
+    }
+
+    const normSafetyPhone = normalizePhoneE164(safetyPhoneRaw);
+    if (!normSafetyPhone) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: `Nombor telefon pegawai keselamatan tidak sah (${safetyPhoneRaw}) / Invalid safety officer phone`
+      });
+      continue;
+    }
+
+    let normWorkerPhone: string | null = null;
+    if (item.worker_phone && item.worker_phone.trim()) {
+      normWorkerPhone = normalizePhoneE164(item.worker_phone.trim());
+      if (!normWorkerPhone) {
+        results.push({
+          rowIndex: i,
+          full_name: rawName,
+          status: 'error',
+          error: `Nombor telefon pekerja tidak sah (${item.worker_phone}) / Invalid worker phone`
+        });
+        continue;
+      }
+    }
+
+    const bloodType = (item.blood_type || 'Unknown').trim() || 'Unknown';
+    const allergies = (item.allergies || '').trim();
+    const conditions = (item.conditions || '').trim();
+    const medications = (item.medications || '').trim();
+    const contactRel = (item.emergency_contact_relationship || '').trim() || 'Contact';
+    const siteLocation = (item.site_location || defaultSiteLoc || '').trim();
+    const equipmentOperated = (item.equipment_operated || '').trim();
+    const vehicleType = (item.vehicle_type || '').trim();
+    const vehiclePlate = (item.vehicle_plate || '').trim();
+
+    const { data: inserted, error: insertErr } = await supabase
+      .from('field_collections')
+      .insert([{
+        organization_id: orgId,
+        collected_by: collectedBy,
+        full_name: rawName,
+        worker_phone: normWorkerPhone,
+        blood_type: bloodType,
+        allergies,
+        conditions,
+        medications,
+        emergency_contact_name: contactName,
+        emergency_contact_phone: normContactPhone,
+        emergency_contact_relationship: contactRel,
+        safety_officer_name: safetyName || null,
+        safety_officer_phone: normSafetyPhone,
+        site_location: siteLocation || null,
+        equipment_operated: equipmentOperated || null,
+        vehicle_type: vehicleType || null,
+        vehicle_plate: vehiclePlate || null,
+        consent_confirmed: true,
+        contact_consent_confirmed: true,
+        review_status: 'pending'
+      }])
+      .select('id')
+      .single();
+
+    if (insertErr || !inserted) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: 'Gagal menyimpan rekod pekerja / Failed to save worker record'
+      });
+      continue;
+    }
+
+    if (!shouldAutoApprove) {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'pending',
+        recordId: inserted.id
+      });
+      continue;
+    }
+
+    try {
+      const { data: rpcResult, error: rpcErr } = await supabase.rpc('approve_field_collection', {
+        p_record_id: inserted.id,
+        p_full_name: rawName,
+        p_worker_phone: normWorkerPhone,
+        p_blood_type: bloodType,
+        p_allergies: allergies,
+        p_conditions: conditions,
+        p_medications: medications,
+        p_contact_name: contactName,
+        p_contact_phone: normContactPhone,
+        p_contact_relationship: contactRel,
+        p_safety_officer_name: safetyName || '',
+        p_safety_officer_phone: normSafetyPhone,
+        p_site_location: siteLocation || '',
+        p_equipment_operated: equipmentOperated || '',
+        p_vehicle_type: vehicleType || '',
+        p_vehicle_plate: vehiclePlate || ''
+      });
+
+      if (rpcErr || !rpcResult) {
+        results.push({
+          rowIndex: i,
+          full_name: rawName,
+          status: 'error',
+          error: 'Disimpan ke barisan semakan, tetapi pengaktifan QR gagal / Saved to review queue, but QR activation failed',
+          recordId: inserted.id
+        });
+        continue;
+      }
+
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'approved',
+        recordId: inserted.id,
+        profileId: rpcResult.profile_id,
+        stickerId: rpcResult.sticker_id,
+        pin: rpcResult.pin,
+        stickerUrl: rpcResult.sticker_url
+      });
+    } catch {
+      results.push({
+        rowIndex: i,
+        full_name: rawName,
+        status: 'error',
+        error: 'Pengaktifan QR gagal / QR activation exception',
+        recordId: inserted.id
+      });
+    }
+  }
+
+  const succeeded = results.filter(r => r.status === 'approved' || r.status === 'pending').length;
+  const failed = results.length - succeeded;
+
+  return res.json({
+    success: true,
+    total: results.length,
+    succeeded,
+    failed,
+    results
+  });
+});
+
 // 7. Approve field collection entry atomically via Postgres Function (SECURITY DEFINER)
 api.post('/admin/field-collections/:id/approve', verifyAdminServer, async (req, res) => {
   const recordId = req.params.id;
