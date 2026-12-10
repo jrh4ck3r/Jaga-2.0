@@ -234,14 +234,26 @@ export function AdminOrganizationsView({
       const workerName = (w.full_name || '').trim();
       return `
         <div class="sticker-card">
-          <div class="brand">JAGA</div>
-          <div class="worker-name">${escapeHtml(workerName)}</div>
-          ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
-          <div class="qr-wrapper">
-            <img src="${qrData}" alt="QR" />
+          <div class="emergency-bar">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-3 10.5h-2.5V16h-3v-2.5H8v-3h2.5V8h3v2.5H16v3Z"/>
+            </svg>
+            <span>EMERGENCY · KECEMASAN</span>
           </div>
-          <div class="pin">${escapeHtml(pin)}</div>
-          <div class="instruction">SCAN FOR EMERGENCY INFO</div>
+          <div class="qr-body">
+            <div class="qr-wrapper">
+              <img src="${qrData}" alt="QR" />
+            </div>
+            <div class="instruction">SCAN FOR EMERGENCY INFO</div>
+            <div class="pin">${escapeHtml(pin)}</div>
+          </div>
+          <div class="sticker-footer">
+            <div class="worker-name">${escapeHtml(workerName)}</div>
+            <div class="footer-meta">
+              ${orgName ? `<div class="org-name">${escapeHtml(orgName)}</div>` : ''}
+              <div class="brand">JAGA</div>
+            </div>
+          </div>
         </div>
       `;
     }).join('');
@@ -260,10 +272,12 @@ export function AdminOrganizationsView({
               box-sizing: border-box;
               margin: 0;
               padding: 0;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
             }
             body {
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              color: #111;
+              color: #0f172a;
               background: #fff;
               padding: 0;
             }
@@ -271,7 +285,7 @@ export function AdminOrganizationsView({
               text-align: center;
               margin-bottom: 4mm;
               padding-bottom: 2mm;
-              border-bottom: 1.5px solid #111;
+              border-bottom: 1.5px solid #0f172a;
             }
             .sheet-header h1 {
               font-size: 13pt;
@@ -281,7 +295,7 @@ export function AdminOrganizationsView({
             }
             .sheet-header p {
               font-size: 7.5pt;
-              color: #555;
+              color: #475569;
               margin-top: 1mm;
             }
             .grid {
@@ -292,85 +306,120 @@ export function AdminOrganizationsView({
             .sticker-card {
               border: 1.5px dashed #4b5563;
               border-radius: 8px;
-              padding: 2.5mm 2.5mm;
+              padding: 0;
               text-align: center;
               page-break-inside: avoid;
               break-inside: avoid;
               display: flex;
               flex-direction: column;
-              align-items: center;
+              align-items: stretch;
               justify-content: space-between;
               min-height: 52mm;
               box-sizing: border-box;
               background: #fff;
+              overflow: hidden;
             }
-            .brand {
-              font-size: 10pt;
+            .emergency-bar {
+              background: #dc2626;
+              color: #ffffff;
+              padding: 1.6mm 2mm;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 1.4mm;
+              font-size: 6.8pt;
               font-weight: 900;
-              letter-spacing: 1.5px;
-              color: #dc2626;
+              letter-spacing: 0.7px;
               text-transform: uppercase;
               line-height: 1;
-              margin-bottom: 1mm;
             }
-            .worker-name {
-              font-size: 8.5pt;
-              font-weight: 800;
-              line-height: 1.15;
-              word-break: break-word;
-              color: #000;
-              text-transform: uppercase;
-              margin-bottom: 0.8mm;
-              max-height: 2.3em;
-              overflow: hidden;
-              display: -webkit-box;
-              -webkit-line-clamp: 2;
-              -webkit-box-orient: vertical;
-            }
-            .org-name {
-              font-size: 7pt;
-              font-weight: 700;
-              color: #374151;
-              text-transform: uppercase;
-              letter-spacing: 0.2px;
-              line-height: 1.15;
-              word-break: break-word;
-              margin-bottom: 1.2mm;
-              max-height: 2.3em;
-              overflow: hidden;
-              display: -webkit-box;
-              -webkit-line-clamp: 2;
-              -webkit-box-orient: vertical;
+            .qr-body {
+              flex: 1;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              padding: 1.4mm 2mm 1.2mm;
+              background: #ffffff;
             }
             .qr-wrapper {
-              margin: 0.5mm 0;
+              margin: 0 0 0.8mm;
               display: flex;
               align-items: center;
               justify-content: center;
             }
             .qr-wrapper img {
-              width: 26mm;
-              height: 26mm;
+              width: 25mm;
+              height: 25mm;
               display: block;
               margin: 0 auto;
             }
-            .pin {
-              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-              font-size: 8pt;
-              font-weight: 900;
-              letter-spacing: 1px;
-              color: #000;
-              margin-top: 1mm;
-              line-height: 1;
-            }
             .instruction {
               font-size: 5.5pt;
-              font-weight: 800;
-              color: #4b5563;
+              font-weight: 900;
+              color: #0f172a;
               text-transform: uppercase;
-              letter-spacing: 0.4px;
-              margin-top: 0.8mm;
+              letter-spacing: 0.35px;
               line-height: 1.1;
+            }
+            .pin {
+              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+              font-size: 7.5pt;
+              font-weight: 900;
+              letter-spacing: 1px;
+              color: #dc2626;
+              margin-top: 0.6mm;
+              line-height: 1;
+            }
+            .sticker-footer {
+              background: #0f172a;
+              color: #ffffff;
+              padding: 1.6mm 2.2mm;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              gap: 0.6mm;
+            }
+            .worker-name {
+              font-size: 7.5pt;
+              font-weight: 800;
+              line-height: 1.15;
+              word-break: break-word;
+              color: #ffffff;
+              text-transform: uppercase;
+              max-height: 2.3em;
+              overflow: hidden;
+              display: -webkit-box;
+              -webkit-line-clamp: 2;
+              -webkit-box-orient: vertical;
+            }
+            .footer-meta {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 1.5mm;
+              max-width: 100%;
+            }
+            .org-name {
+              font-size: 6pt;
+              font-weight: 800;
+              color: #fbbf24;
+              text-transform: uppercase;
+              letter-spacing: 0.25px;
+              line-height: 1.1;
+              max-width: 36mm;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .brand {
+              font-size: 6pt;
+              font-weight: 900;
+              letter-spacing: 0.8px;
+              color: #ffffff;
+              text-transform: uppercase;
+              line-height: 1;
+              opacity: 0.9;
             }
           </style>
         </head>
@@ -1797,37 +1846,48 @@ export function AdminOrganizationsView({
                       return (
                         <div
                           key={w.id}
-                          className="border-2 border-dashed border-slate-400 rounded-xl p-3 text-center flex flex-col items-center justify-between min-h-[220px] bg-white shadow-sm"
+                          className="border-2 border-dashed border-slate-500 rounded-xl overflow-hidden text-center flex flex-col justify-between min-h-[220px] bg-white shadow-sm"
                         >
-                          <div className="space-y-1 w-full">
-                            <span className="text-xs font-black text-[#dc2626] tracking-widest uppercase block leading-none">
-                              JAGA
+                          <div className="bg-[#dc2626] text-white py-1.5 px-2 flex items-center justify-center gap-1.5">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-3 10.5h-2.5V16h-3v-2.5H8v-3h2.5V8h3v2.5H16v3Z" />
+                            </svg>
+                            <span className="text-[9px] font-black tracking-wider uppercase leading-none">
+                              EMERGENCY · KECEMASAN
                             </span>
-                            <h4 className="text-[11px] font-black text-slate-900 uppercase leading-tight line-clamp-2 break-words" title={workerName}>
-                              {workerName}
-                            </h4>
-                            {orgName && (
-                              <p className="text-[9px] font-bold text-slate-600 uppercase tracking-wide leading-tight line-clamp-2 break-words" title={orgName}>
-                                {orgName}
-                              </p>
-                            )}
                           </div>
 
-                          <div className="my-1.5 p-1 bg-white rounded border border-slate-200 shadow-sm">
-                            {qrUrl ? (
-                              <img src={qrUrl} alt={`QR for ${pin}`} className="w-24 h-24 block mx-auto object-contain" />
-                            ) : (
-                              <div className="w-24 h-24 flex items-center justify-center text-slate-300">
-                                <RefreshCw size={16} className="animate-spin" />
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="w-full space-y-0.5">
-                            <span className="font-mono text-xs font-black text-slate-900 tracking-widest block leading-none">{pin}</span>
-                            <span className="text-[7.5px] font-extrabold text-slate-500 uppercase tracking-wider block leading-none">
+                          <div className="flex-1 flex flex-col items-center justify-center px-3 py-2 bg-white">
+                            <div className="p-1 bg-white">
+                              {qrUrl ? (
+                                <img src={qrUrl} alt={`QR for ${pin}`} className="w-24 h-24 block mx-auto object-contain" />
+                              ) : (
+                                <div className="w-24 h-24 flex items-center justify-center text-slate-300">
+                                  <RefreshCw size={16} className="animate-spin" />
+                                </div>
+                              )}
+                            </div>
+                            <span className="text-[8px] font-black text-slate-900 uppercase tracking-wider block leading-tight mt-1">
                               SCAN FOR EMERGENCY INFO
                             </span>
+                            <span className="font-mono text-[11px] font-black text-[#dc2626] tracking-widest block leading-none mt-0.5">
+                              {pin}
+                            </span>
+                          </div>
+
+                          <div className="bg-[#0f172a] text-white px-2.5 py-2 space-y-0.5">
+                            <h4 className="text-[10.5px] font-black text-white uppercase leading-tight line-clamp-2 break-words" title={workerName}>
+                              {workerName}
+                            </h4>
+                            <div className="flex items-center justify-center gap-1.5 text-[8.5px] font-extrabold uppercase tracking-wider">
+                              {orgName && (
+                                <span className="text-amber-400 truncate max-w-[130px]" title={orgName}>
+                                  {orgName}
+                                </span>
+                              )}
+                              {orgName && <span className="text-white/40">·</span>}
+                              <span className="text-white/90">JAGA</span>
+                            </div>
                           </div>
                         </div>
                       );
