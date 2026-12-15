@@ -25,7 +25,8 @@ import {
   Download,
   UserPlus,
   Pencil,
-  Trash2
+  Trash2,
+  ShieldCheck
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AdminAddWorkersModal } from './AdminAddWorkersModal';
@@ -96,6 +97,11 @@ export function AdminOrganizationsView({
   const [deletingWorker, setDeletingWorker] = useState<{ org: Organization; worker: any } | null>(null);
   const [deleteWorkerReason, setDeleteWorkerReason] = useState<string>('');
   const [isDeletingWorker, setIsDeletingWorker] = useState<boolean>(false);
+  const [portalAccessOrg, setPortalAccessOrg] = useState<Organization | null>(null);
+  const [portalMembers, setPortalMembers] = useState<any[]>([]);
+  const [portalOwnerEmail, setPortalOwnerEmail] = useState<string>('');
+  const [portalOwnerRole, setPortalOwnerRole] = useState<string>('company_owner');
+  const [isSavingPortalAccess, setIsSavingPortalAccess] = useState<boolean>(false);
 
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
@@ -749,6 +755,84 @@ export function AdminOrganizationsView({
     }
   };
 
+  const handleOpenPortalAccess = async (org: Organization) => {
+    setPortalAccessOrg(org);
+    setPortalOwnerEmail('');
+    setPortalOwnerRole('company_owner');
+    setPortalMembers([]);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${org.id}/members`, {
+        headers: { ...authHeaders },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPortalMembers(data.members || []);
+      }
+    } catch {
+      showToast('Failed to load portal members', 'error');
+    }
+  };
+
+  const handleUpdatePlanTier = async (org: Organization, planTier: 'workforce_qr' | 'workforce_safety_pro') => {
+    setIsSavingPortalAccess(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${org.id}/plan-tier`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ plan_tier: planTier })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to update plan tier', 'error');
+        return;
+      }
+      setPortalAccessOrg({ ...org, plan_tier: planTier });
+      showToast(
+        planTier === 'workforce_safety_pro'
+          ? (lang === 'bm' ? 'Dinaik taraf ke Workforce Safety Pro' : 'Upgraded to Workforce Safety Pro')
+          : (lang === 'bm' ? 'Ditetapkan kepada Workforce QR' : 'Set to Workforce QR'),
+        'success'
+      );
+      await onRefresh();
+    } catch {
+      showToast('Network error updating plan tier', 'error');
+    } finally {
+      setIsSavingPortalAccess(false);
+    }
+  };
+
+  const handleAssignPortalMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!portalAccessOrg || !portalOwnerEmail.trim() || isSavingPortalAccess) return;
+    setIsSavingPortalAccess(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${portalAccessOrg.id}/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({
+          email: portalOwnerEmail.trim(),
+          role: portalOwnerRole
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to assign company portal user', 'error');
+        return;
+      }
+      showToast(lang === 'bm' ? 'Akses portal syarikat diberikan' : 'Company portal access granted', 'success');
+      setPortalOwnerEmail('');
+      await handleOpenPortalAccess(portalAccessOrg);
+    } catch {
+      showToast('Network error assigning portal access', 'error');
+    } finally {
+      setIsSavingPortalAccess(false);
+    }
+  };
+
   const getCategoryBadge = (cat: OrgCategory) => {
     if (cat === 'construction_heavy_machinery') {
       return (
@@ -1059,6 +1143,16 @@ export function AdminOrganizationsView({
                   >
                     <Building2 size={14} className="text-amber-400" />
                     <span>{lang === 'bm' ? 'Ruang Kerja' : 'Workspace'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPortalAccess(org)}
+                    className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-emerald-500/25 cursor-pointer"
+                    title={lang === 'bm' ? 'Pelan Safety Pro & Akses Portal Syarikat' : 'Safety Pro Tier & Company Portal Access'}
+                  >
+                    <ShieldCheck size={14} className="text-emerald-400" />
+                    <span>{org.plan_tier === 'workforce_safety_pro' ? 'Safety Pro' : 'Portal / Tier'}</span>
                   </button>
 
                   <button
@@ -2335,6 +2429,103 @@ export function AdminOrganizationsView({
                 </span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* WORKFORCE SAFETY PRO TIER & PORTAL ACCESS MODAL */}
+      {portalAccessOrg && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="liquid-glass rounded-3xl border border-emerald-500/30 w-full max-w-lg p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-black text-white">{portalAccessOrg.name}</h3>
+                <p className="text-xs text-white/55">
+                  {lang === 'bm' ? 'Pelan B2B & Akses Pemilik Syarikat' : 'B2B Plan Tier & Company Portal Access'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setPortalAccessOrg(null)} className="text-white/50 hover:text-white cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isSavingPortalAccess}
+                onClick={() => handleUpdatePlanTier(portalAccessOrg, 'workforce_qr')}
+                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${
+                  (portalAccessOrg.plan_tier || 'workforce_qr') === 'workforce_qr'
+                    ? 'border-amber-400 bg-amber-500/15 text-white'
+                    : 'border-white/15 bg-white/5 text-white/70'
+                }`}
+              >
+                <div className="font-black">Workforce QR</div>
+                <div className="text-[11px] opacity-75">QR Stickers + Site Roster</div>
+              </button>
+              <button
+                type="button"
+                disabled={isSavingPortalAccess}
+                onClick={() => handleUpdatePlanTier(portalAccessOrg, 'workforce_safety_pro')}
+                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${
+                  portalAccessOrg.plan_tier === 'workforce_safety_pro'
+                    ? 'border-emerald-400 bg-emerald-500/15 text-white'
+                    : 'border-white/15 bg-white/5 text-white/70'
+                }`}
+              >
+                <div className="font-black">Workforce Safety Pro</div>
+                <div className="text-[11px] opacity-75">Sites + Reports + Review</div>
+              </button>
+            </div>
+
+            <form onSubmit={handleAssignPortalMember} className="space-y-3 border-t border-white/10 pt-4">
+              <h4 className="text-xs font-mono uppercase text-white/60">
+                {lang === 'bm' ? 'Beri Akses Portal Syarikat' : 'Grant Company Portal Access'}
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="email"
+                  required
+                  value={portalOwnerEmail}
+                  onChange={(e) => setPortalOwnerEmail(e.target.value)}
+                  placeholder="owner@company.com"
+                  className="flex-1 min-w-[180px] rounded-xl bg-slate-950/70 border border-white/15 px-3 py-2 text-xs text-white"
+                />
+                <select
+                  value={portalOwnerRole}
+                  onChange={(e) => setPortalOwnerRole(e.target.value)}
+                  className="rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white"
+                >
+                  <option value="company_owner">Company Owner</option>
+                  <option value="safety_manager">Safety Manager</option>
+                  <option value="site_safety_officer">Site Safety Officer</option>
+                  <option value="site_supervisor">Site Supervisor</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={isSavingPortalAccess}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </form>
+
+            {portalMembers.length > 0 && (
+              <div className="space-y-2">
+                {portalMembers.map((m) => (
+                  <div key={m.id} className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-white">{m.users?.full_name || m.users?.email}</span>
+                      <span className="text-white/50 font-mono ml-2">{m.users?.email}</span>
+                    </div>
+                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">
+                      {m.role}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

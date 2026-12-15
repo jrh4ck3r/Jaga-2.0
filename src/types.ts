@@ -63,6 +63,10 @@ export interface Profile {
   consent_recorded_by?: string | null;
   consent_recorded_at?: string | null;
   consent_method?: string | null;
+  employee_code?: string | null;
+  job_title?: string | null;
+  current_site_id?: string | null;
+  employment_status?: 'active' | 'suspended' | 'deactivated';
   is_active?: boolean;
   is_hidden?: boolean;
   visible_fields?: VisibleFieldsConfig;
@@ -161,6 +165,7 @@ export interface Organization {
   ssm_number?: string | null;
   registration_number?: string | null;
   category: OrgCategory;
+  plan_tier?: 'workforce_qr' | 'workforce_safety_pro';
   contact_person?: string | null;
   contact_email?: string | null;
   contact_phone?: string | null;

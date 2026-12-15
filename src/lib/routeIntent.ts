@@ -21,6 +21,8 @@ export type RouteIntent =
   | { kind: 'emergency'; profileId: string }
   | { kind: 'physical'; identifier: string }
   | { kind: 'field-collect'; orgId: string }
+  | { kind: 'workforce'; orgId: string | null }
+  | { kind: 'site-report'; siteCode: string }
   | { kind: 'activate'; pin: string | null; unactivated: boolean };
 
 const startupAdminOrder: AdminSection[] = [
@@ -59,6 +61,10 @@ export function parseRouteIntent(
     if (profileId) return { kind: 'emergency', profileId };
   }
   if (path.startsWith('/field-collect')) return { kind: 'field-collect', orgId: parts[2] || '' };
+  if (path.startsWith('/site-report/')) return { kind: 'site-report', siteCode: parts[2] || '' };
+  if (path === '/workforce' || path.startsWith('/workforce/')) {
+    return { kind: 'workforce', orgId: parts[2] || null };
+  }
   if (history && path.includes('/admin')) return parseAdminIntent(path, true);
   if (path.includes('/privacy')) return { kind: 'privacy' };
   if (path.includes('/terms')) return { kind: 'terms' };

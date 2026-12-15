@@ -12,6 +12,7 @@ import { createRequestAuthorization, extractBearerToken } from './requestAuthori
 import { smsAvailability, escapeEmailHtml, type NotificationState } from './notificationPolicy.js';
 import { subscriptionEffectiveStatus } from '../shared/subscriptionPolicy.js';
 import { isMasterAdminIdentity, isDesignatedFounderRecord, registerMasterAdminRoutes } from './masterAdmin.js';
+import { registerWorkforcePortalRoutes } from './orgPortal.js';
 import { calculateB2BQuotation, rmToCents, centsToRm } from '../shared/financialCalculations.js';
 
 // Load environment variables
@@ -162,6 +163,7 @@ const { verifyUserServer, verifyAdminServer, verifyMasterAdminServer } = createR
 // Register modular administration routes
 registerCorporateDocumentRoutes(api, verifyAdminServer, getSupabaseServer);
 registerMasterAdminRoutes(api, verifyMasterAdminServer, getSupabaseServer);
+registerWorkforcePortalRoutes(api, verifyUserServer, verifyAdminServer, getSupabaseServer);
 const chipPaymentHandlers = registerChipPayments(api, verifyUserServer, {
   getDatabase: getSupabaseServer,
   allowAttempt: async key => {

@@ -82,6 +82,8 @@ const AdminReviewQueueView = React.lazy(() => import('./components/AdminReviewQu
 const AdminStickerLookupView = React.lazy(() => import('./components/AdminStickerLookupView').then(m => ({ default: m.AdminStickerLookupView })));
 const AdminB2CPrintQueueView = React.lazy(() => import('./components/AdminB2CPrintQueueView').then(m => ({ default: m.AdminB2CPrintQueueView })));
 const MasterControlView = React.lazy(() => import('./components/MasterControlView').then(m => ({ default: m.MasterControlView })));
+const WorkforcePortalPage = React.lazy(() => import('./components/workforce/WorkforcePortalPage').then(m => ({ default: m.WorkforcePortalPage })));
+const SiteQuickReportPage = React.lazy(() => import('./components/workforce/SiteQuickReportPage').then(m => ({ default: m.SiteQuickReportPage })));
 const FaqSection = React.lazy(() => import('./components/FaqSection').then(m => ({ default: m.FaqSection })));
 import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
 
@@ -156,7 +158,8 @@ export default function App() {
   const [page, setPage] = useState<
     'home' | 'login' | 'register' | 'dashboard' | 'edit' | 'emergency' | 'activate' | 'shop' | 'privacy' | 'terms' | 'forgot-password' | 'reset-password' |
     'admin-dashboard' | 'admin-users' | 'admin-stickers' | 'admin-orders' | 'admin-subscriptions' |
-    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'admin-master' | 'field-collect'
+    'admin-organizations' | 'admin-review' | 'admin-sticker-lookup' | 'admin-b2c-print' | 'admin-master' | 'field-collect' |
+    'workforce' | 'site-report'
   >(getInitialPage);
 
   // Executive Master Admin State
@@ -165,10 +168,13 @@ export default function App() {
   const accountRevision = useRef(0);
   const accountLoadRequired = useRef(false);
 
-  // B2B Organizations & Worksite Field Collection States
+  // B2B Organizations, Workforce Safety Portal & Worksite Field Collection States
   const [adminOrganizations, setAdminOrganizations] = useState<Organization[]>([]);
   const [fieldCollectOrgId, setFieldCollectOrgId] = useState<string>('');
   const [adminReviewOrgId, setAdminReviewOrgId] = useState<string>('');
+  const [workforceOrgId, setWorkforceOrgId] = useState<string | null>(null);
+  const [siteReportCode, setSiteReportCode] = useState<string>('');
+  const [hasWorkforceAccess, setHasWorkforceAccess] = useState<boolean>(false);
   
   // Auth state
   const [user, setUser] = useState<User | null>(null);
@@ -390,6 +396,14 @@ export default function App() {
           setFieldCollectOrgId(intent.orgId);
           setPage('field-collect');
           break;
+        case 'site-report':
+          setSiteReportCode(intent.siteCode);
+          setPage('site-report');
+          break;
+        case 'workforce':
+          setWorkforceOrgId(intent.orgId);
+          setPage(currentUser ? 'workforce' : 'login');
+          break;
         case 'activate':
           if (intent.pin) setPinInput(intent.pin);
           if (intent.unactivated) setIsUnactivatedScan(true);
@@ -429,6 +443,14 @@ export default function App() {
           setFieldCollectOrgId(intent.orgId);
           setPage('field-collect');
           break;
+        case 'site-report':
+          setSiteReportCode(intent.siteCode);
+          setPage('site-report');
+          break;
+        case 'workforce':
+          setWorkforceOrgId(intent.orgId);
+          setPage('workforce');
+          break;
         case 'admin':
           if (intent.page === 'admin-review') setAdminReviewOrgId(intent.orgId);
           setPage(intent.page);
@@ -467,6 +489,33 @@ export default function App() {
       stopAuth?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setHasWorkforceAccess(false);
+      return;
+    }
+    if (user.is_admin) {
+      setHasWorkforceAccess(true);
+      return;
+    }
+    let active = true;
+    (async () => {
+      try {
+        const authHeaders = await db.getAuthHeaders();
+        const res = await fetch('/api/org/my-organizations', { headers: { ...authHeaders }, cache: 'no-store' });
+        const data = await res.json();
+        if (active && res.ok && data.success) {
+          setHasWorkforceAccess(Array.isArray(data.organizations) && data.organizations.length > 0);
+        }
+      } catch {
+        if (active) setHasWorkforceAccess(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.is_admin]);
 
   // F-07: Dynamic SEO robots indexing protection for emergency profiles
   useEffect(() => {
@@ -1938,14 +1987,14 @@ export default function App() {
       <div className="relative z-10 flex-1 flex flex-col min-h-screen">
         
         {/* Floating Top Nav Bar */}
-        {page !== 'emergency' && page !== 'field-collect' && (
+        {page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
           <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
-            <div className="max-w-7xl mx-auto liquid-glass rounded-full px-4 sm:px-6 h-16 flex items-center justify-between gap-4 shadow-2xl border border-white/15">
+            <div className="max-w-[1380px] mx-auto liquid-glass rounded-full px-4 sm:px-5 h-16 flex items-center justify-between gap-3 shadow-2xl border border-white/15">
               
               {/* Brand Logo */}
               <button 
                 onClick={() => setPage('home')}
-                className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
+                className="flex items-center gap-2 shrink-0 group focus:outline-none"
               >
                 <img 
                   src="/logo.png" 
@@ -1958,11 +2007,11 @@ export default function App() {
               </button>
 
               {/* Desktop Nav Actions */}
-              <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+              <div className="hidden xl:flex items-center gap-2 min-w-0">
                 
                 <button 
                   onClick={toggleLanguage}
-                  className="liquid-glass-pill px-3 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-1.5 hover:scale-105 transition-all shrink-0 whitespace-nowrap"
+                  className="liquid-glass-pill px-2.5 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-1.5 hover:scale-105 transition-all shrink-0 whitespace-nowrap"
                   title={t.toggleLanguage}
                 >
                   <Globe size={14} className="text-[#FF2A2A] shrink-0" />
@@ -1972,14 +2021,14 @@ export default function App() {
                 <nav className="flex items-center gap-1">
                   <button 
                     onClick={() => setPage('home')}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                   >
                     {t.home}
                   </button>
 
                   <a
                     href="/company-profile"
-                    className="px-3 py-1.5 rounded-full text-xs font-semibold text-white/75 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-2.5 py-1.5 rounded-full text-xs font-semibold text-white/75 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <Building2 size={14} className="text-[#FF2A2A] shrink-0" />
                     <span>{lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}</span>
@@ -1987,7 +2036,7 @@ export default function App() {
 
                   <button 
                     onClick={() => setPage('shop')}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
                   >
                     <ShoppingBag size={14} className="shrink-0" />
                     <span>{t.shop}</span>
@@ -1995,11 +2044,25 @@ export default function App() {
 
                   <button 
                     onClick={() => setPage('activate')}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
                   >
                     <Tag size={14} className="shrink-0" />
                     <span>{t.activate}</span>
                   </button>
+
+                  {/* WORKFORCE SAFETY PORTAL LINK */}
+                  {user && (hasWorkforceAccess || user.is_admin) && (
+                    <button
+                      onClick={() => {
+                        setPage('workforce');
+                        window.history.pushState({}, '', '/workforce');
+                      }}
+                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'workforce' ? 'bg-red-600 text-white shadow-lg' : 'text-red-300 hover:text-red-200 bg-red-500/10 border border-red-500/30'}`}
+                    >
+                      <Building2 size={14} className="shrink-0" />
+                      <span>Workforce</span>
+                    </button>
+                  )}
 
                   {/* ADMIN PANEL LINK (Visible if is_admin is true) */}
                   {user?.is_admin && (
@@ -2010,7 +2073,7 @@ export default function App() {
                         await checkAdminAccessServer(user.id);
                         await loadAdminOverview(user.id);
                       }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
+                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
                     >
                       <Shield size={14} className="shrink-0" />
                       <span>{t.adminPanel}</span>
@@ -2024,7 +2087,7 @@ export default function App() {
                         setPage('admin-master');
                         window.history.pushState({}, '', '/admin/master');
                       }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
+                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
                       title={lang === 'bm' ? 'Pusat Kawalan Utama (Pengasas)' : 'Master Control Center (Founder)'}
                     >
                       <Crown size={14} className="text-amber-400 shrink-0" />
@@ -2039,19 +2102,19 @@ export default function App() {
                           setPage('dashboard');
                           if (user) loadUserData(user.id);
                         }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
+                        className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
                       >
                         {t.dashboard}
                       </button>
 
-                      <div className="flex items-center gap-2 pl-2 border-l border-white/10 shrink-0">
-                        <span className="hidden xl:inline text-xs text-white/60 max-w-[110px] truncate">
+                      <div className="flex items-center gap-1.5 pl-2 border-l border-white/10 shrink-0">
+                        <span className="hidden 2xl:inline text-xs text-white/60 max-w-[100px] truncate">
                           {user.full_name}
                         </span>
                         <button 
                           onClick={handleSignOut}
                           className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#FF2A2A] transition shrink-0"
-                          title={t.logout}
+                          title={`${user.full_name} — ${t.logout}`}
                         >
                           <LogOut size={14} />
                         </button>
@@ -2078,7 +2141,7 @@ export default function App() {
               </div>
 
               {/* Mobile menu toggle */}
-              <div className="flex items-center gap-2 lg:hidden shrink-0">
+              <div className="flex items-center gap-2 xl:hidden shrink-0">
                 <button 
                   onClick={toggleLanguage}
                   className="liquid-glass-pill p-2 rounded-full text-xs text-white/90"
@@ -2104,7 +2167,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="lg:hidden mt-2 max-w-7xl mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
+                  className="xl:hidden mt-2 max-w-[1380px] mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
                 >
                   <button 
                     onClick={() => { setPage('home'); setMobileMenuOpen(false); }}
@@ -2131,6 +2194,19 @@ export default function App() {
                   >
                     <Tag size={16} /> {t.activate}
                   </button>
+
+                  {user && (hasWorkforceAccess || user.is_admin) && (
+                    <button
+                      onClick={() => {
+                        setPage('workforce');
+                        window.history.pushState({}, '', '/workforce');
+                        setMobileMenuOpen(false);
+                      }}
+                      className="block w-full text-left py-2 text-red-300 font-black text-sm flex items-center gap-2"
+                    >
+                      <Building2 size={16} /> Workforce
+                    </button>
+                  )}
                   
                   {user?.is_admin && (
                     <button 
@@ -6801,11 +6877,41 @@ export default function App() {
             </React.Suspense>
           )}
 
+          {/* B2B WORKFORCE SAFETY PORTAL (/workforce) */}
+          {page === 'workforce' && user && (
+            <React.Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center text-white/50 text-xs">Memuatkan Portal Keselamatan Pekerja...</div>}>
+              <WorkforcePortalPage
+                lang={lang}
+                initialOrgId={workforceOrgId}
+                showToast={showToast}
+                onBackHome={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('dashboard');
+                }}
+              />
+            </React.Suspense>
+          )}
+
+          {/* PUBLIC SITE SAFETY QR QUICK REPORT (/site-report/:siteCode) */}
+          {page === 'site-report' && siteReportCode && (
+            <React.Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center text-white/50 text-xs">Memuatkan borang tapak...</div>}>
+              <SiteQuickReportPage
+                siteCode={siteReportCode}
+                lang={lang}
+                onToggleLanguage={toggleLanguage}
+                onBackHome={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('home');
+                }}
+              />
+            </React.Suspense>
+          )}
+
 
         </main>
 
         {/* Global Footer */}
-        {page !== 'emergency' && page !== 'field-collect' && (
+        {page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
           <footer className="liquid-glass border-t border-white/10 py-10 mt-16 text-center text-xs text-white/50 font-medium">
             <div className="max-w-7xl mx-auto px-4 space-y-4">
               <div className="flex items-center justify-center gap-2">
