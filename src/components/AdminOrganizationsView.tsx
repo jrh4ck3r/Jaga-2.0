@@ -24,7 +24,8 @@ import {
   Search,
   Download,
   UserPlus,
-  Pencil
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AdminAddWorkersModal } from './AdminAddWorkersModal';
@@ -92,6 +93,9 @@ export function AdminOrganizationsView({
   const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
   const [addWorkersOrg, setAddWorkersOrg] = useState<Organization | null>(null);
   const [editingWorker, setEditingWorker] = useState<{ org: Organization; worker: any } | null>(null);
+  const [deletingWorker, setDeletingWorker] = useState<{ org: Organization; worker: any } | null>(null);
+  const [deleteWorkerReason, setDeleteWorkerReason] = useState<string>('');
+  const [isDeletingWorker, setIsDeletingWorker] = useState<boolean>(false);
 
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
@@ -694,6 +698,57 @@ export function AdminOrganizationsView({
     }
   };
 
+  const handleConfirmDeleteWorker = async () => {
+    if (!deletingWorker || isDeletingWorker) return;
+    const { org, worker } = deletingWorker;
+    setIsDeletingWorker(true);
+    try {
+      const authHeaders = await db.getAuthHeaders();
+      const res = await fetch(`/api/admin/organizations/${org.id}/workers/${worker.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
+        body: JSON.stringify({
+          reason: deleteWorkerReason.trim() || undefined
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || (lang === 'bm' ? 'Gagal membuang pekerja' : 'Failed to remove worker'), 'error');
+        return;
+      }
+
+      const unlinkedPins: string[] = Array.isArray(data.unassignedStickerPins) ? data.unassignedStickerPins : [];
+      showToast(
+        lang === 'bm'
+          ? `Pekerja berjaya dikeluarkan${unlinkedPins.length > 0 ? ` (pelekat ${unlinkedPins.join(', ')} dinyahpautkan)` : ''}`
+          : `Worker removed from roster${unlinkedPins.length > 0 ? ` (sticker ${unlinkedPins.join(', ')} unlinked)` : ''}`,
+        'success'
+      );
+
+      if (selectedWorkerSticker?.profile?.id === worker.id) {
+        setSelectedWorkerSticker(null);
+      }
+      setDeletingWorker(null);
+      setDeleteWorkerReason('');
+
+      await onRefresh();
+      if (activeMainTab === 'workers' && selectedRosterOrgId === org.id) {
+        await loadRosterWorkers(org.id);
+      }
+      if (workersOrg && workersOrg.id === org.id) {
+        await handleOpenWorkersModal(org);
+      }
+    } catch (err) {
+      console.error('Error deleting worker:', err);
+      showToast(lang === 'bm' ? 'Ralat rangkaian semasa membuang pekerja' : 'Network error removing worker', 'error');
+    } finally {
+      setIsDeletingWorker(false);
+    }
+  };
+
   const getCategoryBadge = (cat: OrgCategory) => {
     if (cat === 'construction_heavy_machinery') {
       return (
@@ -1260,15 +1315,29 @@ export function AdminOrganizationsView({
                                 )}
 
                                 {org && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingWorker({ org, worker: w })}
-                                    className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-1.5 px-2.5 rounded-xl border border-amber-500/25 transition flex items-center gap-1 cursor-pointer"
-                                    title={lang === 'bm' ? 'Edit Butiran Pekerja' : 'Edit Worker Details'}
-                                  >
-                                    <Pencil size={12} />
-                                    <span>{lang === 'bm' ? 'Edit' : 'Edit'}</span>
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingWorker({ org, worker: w })}
+                                      className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-1.5 px-2.5 rounded-xl border border-amber-500/25 transition flex items-center gap-1 cursor-pointer"
+                                      title={lang === 'bm' ? 'Edit Butiran Pekerja' : 'Edit Worker Details'}
+                                    >
+                                      <Pencil size={12} />
+                                      <span>{lang === 'bm' ? 'Edit' : 'Edit'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDeleteWorkerReason('');
+                                        setDeletingWorker({ org, worker: w });
+                                      }}
+                                      className="liquid-glass hover:bg-red-500/15 text-red-400 font-bold text-xs py-1.5 px-2.5 rounded-xl border border-red-500/25 transition flex items-center gap-1 cursor-pointer"
+                                      title={lang === 'bm' ? 'Buang Pekerja' : 'Remove Worker'}
+                                    >
+                                      <Trash2 size={12} />
+                                      <span>{lang === 'bm' ? 'Buang' : 'Delete'}</span>
+                                    </button>
+                                  </>
                                 )}
 
                                 <a
@@ -1787,6 +1856,19 @@ export function AdminOrganizationsView({
                           <span>{lang === 'bm' ? 'Edit' : 'Edit'}</span>
                         </button>
 
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteWorkerReason('');
+                            setDeletingWorker({ org: workersOrg, worker: w });
+                          }}
+                          className="liquid-glass hover:bg-red-500/15 text-red-400 font-bold text-xs py-2 px-3 rounded-xl border border-red-500/25 transition flex items-center gap-1 cursor-pointer"
+                          title={lang === 'bm' ? 'Buang Pekerja' : 'Remove Worker'}
+                        >
+                          <Trash2 size={12} />
+                          <span>{lang === 'bm' ? 'Buang' : 'Delete'}</span>
+                        </button>
+
                         <a
                           href={`/p/${w.id}`}
                           target="_blank"
@@ -2154,6 +2236,107 @@ export function AdminOrganizationsView({
           }}
           showToast={showToast}
         />
+      )}
+
+      {/* CONFIRM DELETE WORKER MODAL */}
+      {deletingWorker && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="liquid-glass rounded-3xl border border-red-500/30 w-full max-w-md p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">
+                    {lang === 'bm' ? 'Buang Pekerja daripada Senarai' : 'Remove Worker from Roster'}
+                  </h3>
+                  <p className="text-xs text-white/50 font-mono">
+                    {deletingWorker.org.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDeletingWorker}
+                onClick={() => {
+                  setDeletingWorker(null);
+                  setDeleteWorkerReason('');
+                }}
+                className="text-white/50 hover:text-white p-1 rounded-lg transition cursor-pointer disabled:opacity-40"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-2 text-xs text-white/80">
+              <p>
+                {lang === 'bm'
+                  ? 'Adakah anda pasti mahu membuang pekerja ini daripada senarai aktif?'
+                  : 'Are you sure you want to remove this worker from the active organization roster?'}
+              </p>
+              <p className="font-bold text-white text-sm">
+                {deletingWorker.worker.full_name || deletingWorker.worker.profile_label || deletingWorker.worker.id}
+              </p>
+              {deletingWorker.worker.sticker?.pin && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-2.5 text-amber-200 text-[11px] flex items-start gap-2">
+                  <AlertCircle size={14} className="shrink-0 mt-0.5 text-amber-400" />
+                  <span>
+                    {lang === 'bm'
+                      ? `Pelekat QR (${deletingWorker.worker.sticker.pin}) akan dinyahpautkan dengan selamat dan ditetapkan kepada "unclaimed" tanpa memadam rekod pelekat.`
+                      : `Linked QR sticker (${deletingWorker.worker.sticker.pin}) will be safely unlinked and reset to "unclaimed" without deleting the sticker record.`}
+                  </span>
+                </div>
+              )}
+              <p className="text-[11px] text-white/50">
+                {lang === 'bm'
+                  ? 'Profil pekerja akan dinyahaktifkan (soft-delete) dan direkodkan dalam log audit.'
+                  : 'The worker profile is safely soft-deleted from active views and recorded in the admin audit log.'}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1.5">
+                {lang === 'bm' ? 'Sebab (Pilihan)' : 'Reason (Optional)'}
+              </label>
+              <input
+                type="text"
+                value={deleteWorkerReason}
+                onChange={(e) => setDeleteWorkerReason(e.target.value)}
+                disabled={isDeletingWorker}
+                placeholder={lang === 'bm' ? 'cth: Pekerja berhenti / rekod pendua' : 'e.g. Worker resigned / duplicate entry'}
+                className="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-red-400/50"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingWorker}
+                onClick={() => {
+                  setDeletingWorker(null);
+                  setDeleteWorkerReason('');
+                }}
+                className="liquid-glass hover:bg-white/10 text-white/80 font-bold text-xs py-2.5 px-4 rounded-xl border border-white/15 transition cursor-pointer disabled:opacity-40"
+              >
+                {lang === 'bm' ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingWorker}
+                onClick={handleConfirmDeleteWorker}
+                className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-lg transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 size={14} />
+                <span>
+                  {isDeletingWorker
+                    ? (lang === 'bm' ? 'Membuang...' : 'Removing...')
+                    : (lang === 'bm' ? 'Buang Pekerja' : 'Remove Worker')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -3357,6 +3357,113 @@ api.patch('/admin/organizations/:id/workers/:workerId', verifyAdminServer, async
   }
 });
 
+// 6b-delete. Soft-delete a B2B worker from an organization and safely unlink any assigned sticker
+api.delete('/admin/organizations/:id/workers/:workerId', verifyAdminServer, async (req, res) => {
+  const { id: orgId, workerId } = req.params;
+  if (!orgId || !workerId) {
+    return res.status(400).json({ success: false, error: 'Missing organization ID or worker ID' });
+  }
+
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ success: false, error: 'Supabase unavailable' });
+
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+
+  try {
+    // 1. Fetch active worker profile
+    const { data: worker, error: fetchErr } = await supabase
+      .from('profiles')
+      .select('id, user_id, organization_id, full_name')
+      .eq('id', workerId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (fetchErr) {
+      return res.status(500).json({ success: false, error: 'Failed to verify worker record / Gagal mengesahkan rekod pekerja' });
+    }
+    if (!worker) {
+      return res.status(404).json({ success: false, error: 'Worker profile not found / Profil pekerja tidak ditemui' });
+    }
+
+    // 2. Ownership & B2B/B2C separation verification
+    if (!worker.organization_id || worker.organization_id !== orgId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Cross-organization deletion rejected / Pemadaman rentas organisasi ditolak'
+      });
+    }
+
+    // 3. Find and safely unlink any assigned physical sticker(s) (never corrupt physical hardware)
+    const { data: linkedStickers, error: stickerFetchErr } = await supabase
+      .from('stickers')
+      .select('id, pin, status, organization_id')
+      .eq('profile_id', workerId);
+
+    if (stickerFetchErr) throw stickerFetchErr;
+
+    const stickerRows = linkedStickers || [];
+    if (stickerRows.length > 0) {
+      const stickerIds = stickerRows.map((s: any) => s.id);
+      const { error: stickerUpdateErr } = await supabase
+        .from('stickers')
+        .update({
+          profile_id: null,
+          status: 'unclaimed'
+        })
+        .in('id', stickerIds);
+      if (stickerUpdateErr) throw stickerUpdateErr;
+    }
+
+    // 4. Soft-delete worker profile (never touch consumer users)
+    const nowIso = new Date().toISOString();
+    const { error: profileDeleteErr } = await supabase
+      .from('profiles')
+      .update({
+        deleted_at: nowIso,
+        is_active: false
+      })
+      .eq('id', workerId)
+      .eq('organization_id', orgId);
+
+    if (profileDeleteErr) throw profileDeleteErr;
+
+    // 5. Record audit log entry (best-effort)
+    const actingUser = (req as any).user || (req as any).authUser;
+    try {
+      await supabase.from('admin_audit_log').insert([{
+        admin_user_id: actingUser?.id || null,
+        action: 'admin_delete_b2b_worker',
+        target_user_id: null,
+        details: {
+          actor_email: String(actingUser?.email || 'admin'),
+          actor_role: 'admin',
+          target_entity: 'organization',
+          target_id: workerId,
+          organization_id: orgId,
+          profile_id: workerId,
+          full_name: worker.full_name,
+          unassigned_sticker_pins: stickerRows.map((s: any) => s.pin),
+          reason: reason || 'Admin removed worker from organization roster',
+          request_id: crypto.randomUUID(),
+          timestamp: nowIso
+        },
+        created_at: nowIso
+      }]);
+    } catch {
+      console.warn('[AdminAudit] Failed to record admin_delete_b2b_worker audit log');
+    }
+
+    return res.json({
+      success: true,
+      profileId: workerId,
+      unassignedStickerPins: stickerRows.map((s: any) => s.pin),
+      message: 'Pekerja berjaya dikeluarkan daripada organisasi / Worker successfully removed from organization'
+    });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
+  }
+});
+
 // 6c. Admin direct single or batch worker onboarding (with optional immediate QR activation)
 api.post('/admin/organizations/:id/workers/batch', verifyAdminServer, async (req, res) => {
   const orgId = req.params.id;
