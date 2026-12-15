@@ -3032,7 +3032,7 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
     // 1. Fetch non-deleted profiles for this organization
     const { data: profiles, error: profErr } = await supabase
       .from('profiles')
-      .select('id, full_name, profile_label, blood_type, site_location, safety_officer_name, created_at')
+      .select('id, full_name, profile_label, worker_phone, blood_type, allergies, conditions, medications, site_location, safety_officer_name, safety_officer_phone, equipment_operated, vehicle_type, vehicle_plate, created_at')
       .eq('organization_id', orgId)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
@@ -3044,15 +3044,24 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
     const profileList = profiles || [];
     const profileIds = profileList.map(p => p.id);
 
-    // 2. Fetch emergency contacts existence for these profiles (boolean only)
-    const contactsMap = new Map<string, boolean>();
+    // 2. Fetch primary emergency contact per profile
+    const contactDetailMap = new Map<string, { name: string; phone: string; relationship: string }>();
     if (profileIds.length > 0) {
       const { data: contacts } = await supabase
         .from('emergency_contacts')
-        .select('profile_id')
-        .in('profile_id', profileIds);
+        .select('profile_id, name, phone, relationship, priority_order')
+        .in('profile_id', profileIds)
+        .order('priority_order', { ascending: true });
 
-      (contacts || []).forEach(c => contactsMap.set(c.profile_id, true));
+      (contacts || []).forEach((c: any) => {
+        if (c.profile_id && !contactDetailMap.has(c.profile_id)) {
+          contactDetailMap.set(c.profile_id, {
+            name: c.name || '',
+            phone: c.phone || '',
+            relationship: c.relationship || 'Contact'
+          });
+        }
+      });
     }
 
     // 3. Fetch latest scan date for these profiles
@@ -3096,14 +3105,24 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
         activated_at: st.activated_at,
         scan_url: `/s/${st.pin}`
       } : null;
+      const primaryContact = contactDetailMap.get(p.id) || null;
 
       return {
         id: p.id,
         full_name: p.full_name || p.profile_label || 'Pekerja',
+        worker_phone: p.worker_phone || '',
         blood_type: p.blood_type || 'Unknown',
+        allergies: p.allergies || '',
+        conditions: p.conditions || '',
+        medications: p.medications || '',
         site_location: p.site_location || '',
-        has_emergency_contact: !!contactsMap.get(p.id),
+        has_emergency_contact: !!primaryContact,
+        emergency_contact: primaryContact,
         safety_officer_name: p.safety_officer_name || '',
+        safety_officer_phone: p.safety_officer_phone || '',
+        equipment_operated: p.equipment_operated || '',
+        vehicle_type: p.vehicle_type || '',
+        vehicle_plate: p.vehicle_plate || '',
         last_scan_date: lastScanMap.get(p.id) || null,
         sticker
       };
@@ -3111,6 +3130,229 @@ api.get('/admin/organizations/:id/workers', verifyAdminServer, async (req, res) 
 
     return res.json({ success: true, workers });
   } catch (err: any) {
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
+  }
+});
+
+// 6b-detail. Get single B2B worker profile with full editable details
+api.get('/admin/organizations/:id/workers/:workerId', verifyAdminServer, async (req, res) => {
+  const { id: orgId, workerId } = req.params;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ success: false, error: 'Supabase unavailable' });
+
+  try {
+    const { data: profile, error: profErr } = await supabase
+      .from('profiles')
+      .select('id, organization_id, full_name, profile_label, worker_phone, blood_type, allergies, conditions, medications, site_location, safety_officer_name, safety_officer_phone, equipment_operated, vehicle_type, vehicle_plate, updated_at, created_at')
+      .eq('id', workerId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (profErr) {
+      return res.status(500).json({ success: false, error: 'Failed to load worker details / Gagal memuatkan butiran pekerja' });
+    }
+    if (!profile) {
+      return res.status(404).json({ success: false, error: 'Worker profile not found / Profil pekerja tidak ditemui' });
+    }
+    if (profile.organization_id !== orgId) {
+      return res.status(403).json({ success: false, error: 'Cross-organization access rejected / Akses rentas organisasi ditolak' });
+    }
+
+    const [{ data: contacts }, { data: stickerRow }] = await Promise.all([
+      supabase
+        .from('emergency_contacts')
+        .select('id, name, phone, relationship, priority_order')
+        .eq('profile_id', workerId)
+        .order('priority_order', { ascending: true })
+        .limit(1),
+      supabase
+        .from('stickers')
+        .select('id, pin, status, activated_at')
+        .eq('profile_id', workerId)
+        .maybeSingle()
+    ]);
+
+    const primaryContact = contacts && contacts[0] ? {
+      name: contacts[0].name || '',
+      phone: contacts[0].phone || '',
+      relationship: contacts[0].relationship || 'Contact'
+    } : null;
+
+    return res.json({
+      success: true,
+      worker: {
+        id: profile.id,
+        full_name: profile.full_name || profile.profile_label || '',
+        worker_phone: profile.worker_phone || '',
+        blood_type: profile.blood_type || 'Unknown',
+        allergies: profile.allergies || '',
+        conditions: profile.conditions || '',
+        medications: profile.medications || '',
+        site_location: profile.site_location || '',
+        safety_officer_name: profile.safety_officer_name || '',
+        safety_officer_phone: profile.safety_officer_phone || '',
+        equipment_operated: profile.equipment_operated || '',
+        vehicle_type: profile.vehicle_type || '',
+        vehicle_plate: profile.vehicle_plate || '',
+        emergency_contact: primaryContact,
+        sticker: stickerRow ? {
+          id: stickerRow.id,
+          pin: stickerRow.pin,
+          status: stickerRow.status,
+          activated_at: stickerRow.activated_at,
+          scan_url: `/s/${stickerRow.pin}`
+        } : null
+      }
+    });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
+  }
+});
+
+// 6b-update. Atomically update a B2B worker profile, emergency contact, placeholder user, field collection & audit log
+api.patch('/admin/organizations/:id/workers/:workerId', verifyAdminServer, async (req, res) => {
+  const { id: orgId, workerId } = req.params;
+  const supabase = getSupabaseServer();
+  if (!supabase) return res.status(500).json({ success: false, error: 'Supabase unavailable' });
+
+  const body = req.body || {};
+  const textFields = [
+    body.full_name,
+    body.worker_phone,
+    body.blood_type,
+    body.allergies,
+    body.conditions,
+    body.medications,
+    body.emergency_contact_name,
+    body.emergency_contact_phone,
+    body.emergency_contact_relationship,
+    body.safety_officer_name,
+    body.safety_officer_phone,
+    body.site_location,
+    body.equipment_operated,
+    body.vehicle_type,
+    body.vehicle_plate,
+    body.reason
+  ];
+
+  if (textFields.some(v => v != null && (typeof v !== 'string' || v.length > 10000))) {
+    return res.status(400).json({
+      success: false,
+      error: 'Format butiran pekerja tidak sah / Invalid worker field format or length'
+    });
+  }
+
+  const cleanName = (body.full_name || '').trim();
+  if (cleanName.length < 2 || cleanName.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama pekerja mestilah antara 2 hingga 100 aksara / Worker name must be between 2 and 100 characters.'
+    });
+  }
+
+  const contactName = (body.emergency_contact_name || '').trim();
+  const contactPhoneRaw = (body.emergency_contact_phone || '').trim();
+  if (!contactName || !contactPhoneRaw) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama dan nombor telefon hubungan kecemasan adalah wajib / Emergency contact name and phone are both required.'
+    });
+  }
+
+  const normContactPhone = normalizePhoneE164(contactPhoneRaw);
+  if (!normContactPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon hubungan kecemasan tidak sah (+60...) / Emergency contact phone number is invalid.'
+    });
+  }
+
+  const safetyPhoneRaw = (body.safety_officer_phone || '').trim();
+  if (!safetyPhoneRaw) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon pegawai keselamatan adalah wajib / Safety officer phone number is required.'
+    });
+  }
+
+  const normSafetyPhone = normalizePhoneE164(safetyPhoneRaw);
+  if (!normSafetyPhone) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nombor telefon pegawai keselamatan tidak sah (+60...) / Safety officer phone number is invalid.'
+    });
+  }
+
+  let normWorkerPhone: string | null = null;
+  if (body.worker_phone && body.worker_phone.trim()) {
+    normWorkerPhone = normalizePhoneE164(body.worker_phone.trim());
+    if (!normWorkerPhone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Nombor telefon pekerja tidak sah (+60...) / Worker phone number is invalid.'
+      });
+    }
+  }
+
+  try {
+    const { data: existing, error: fetchErr } = await supabase
+      .from('profiles')
+      .select('id, organization_id')
+      .eq('id', workerId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (fetchErr) {
+      return res.status(500).json({ success: false, error: 'Failed to verify worker record / Gagal mengesahkan rekod pekerja' });
+    }
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Worker profile not found / Profil pekerja tidak ditemui' });
+    }
+    if (!existing.organization_id || existing.organization_id !== orgId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Cross-organization modification rejected / Pengubahsuaian rentas organisasi ditolak'
+      });
+    }
+
+    const actingUser = (req as any).user || (req as any).authUser;
+    const { data: rpcResult, error: rpcErr } = await supabase.rpc('admin_update_b2b_worker', {
+      p_organization_id: orgId,
+      p_profile_id: workerId,
+      p_actor_user_id: actingUser?.id || null,
+      p_actor_email: String(actingUser?.email || 'admin'),
+      p_full_name: cleanName,
+      p_worker_phone: normWorkerPhone,
+      p_blood_type: (body.blood_type || 'Unknown').trim() || 'Unknown',
+      p_allergies: (body.allergies || '').trim(),
+      p_conditions: (body.conditions || '').trim(),
+      p_medications: (body.medications || '').trim(),
+      p_contact_name: contactName,
+      p_contact_phone: normContactPhone,
+      p_contact_relationship: (body.emergency_contact_relationship || '').trim() || 'Contact',
+      p_safety_officer_name: (body.safety_officer_name || '').trim(),
+      p_safety_officer_phone: normSafetyPhone,
+      p_site_location: (body.site_location || '').trim(),
+      p_equipment_operated: (body.equipment_operated || '').trim(),
+      p_vehicle_type: (body.vehicle_type || '').trim(),
+      p_vehicle_plate: (body.vehicle_plate || '').trim(),
+      p_reason: body.reason ? String(body.reason).trim() : null
+    });
+
+    if (rpcErr || !rpcResult) {
+      console.error('[B2B Worker Update RPC Failed]:', rpcErr?.message);
+      return res.status(500).json({
+        success: false,
+        error: 'Gagal mengemaskini butiran pekerja / Failed to update worker details'
+      });
+    }
+
+    return res.json({
+      success: true,
+      profileId: rpcResult.profile_id || workerId,
+      updatedAt: rpcResult.updated_at || new Date().toISOString()
+    });
+  } catch {
     return res.status(500).json({ success: false, error: 'Operation failed. Please retry / Operasi gagal. Sila cuba semula.' });
   }
 });

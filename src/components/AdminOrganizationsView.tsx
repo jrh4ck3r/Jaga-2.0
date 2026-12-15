@@ -23,10 +23,12 @@ import {
   QrCode,
   Search,
   Download,
-  UserPlus
+  UserPlus,
+  Pencil
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { AdminAddWorkersModal } from './AdminAddWorkersModal';
+import { AdminEditWorkerModal } from './AdminEditWorkerModal';
 import { AdminDocumentCentre } from './AdminDocumentCentre';
 import { CorporateQuotationPreview } from './CorporateQuotationPreview';
 import { getT, Language } from '../lib/translations';
@@ -89,6 +91,7 @@ export function AdminOrganizationsView({
   const [selectedWorkerSticker, setSelectedWorkerSticker] = useState<StickerQrData | null>(null);
   const [isUpdatingStickerStatus, setIsUpdatingStickerStatus] = useState<boolean>(false);
   const [addWorkersOrg, setAddWorkersOrg] = useState<Organization | null>(null);
+  const [editingWorker, setEditingWorker] = useState<{ org: Organization; worker: any } | null>(null);
 
   // Main view tab (Organizations vs Workers Roster)
   const [activeMainTab, setActiveMainTab] = useState<'organizations' | 'workers' | 'documents'>('organizations');
@@ -1256,6 +1259,18 @@ export function AdminOrganizationsView({
                                   </button>
                                 )}
 
+                                {org && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingWorker({ org, worker: w })}
+                                    className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-1.5 px-2.5 rounded-xl border border-amber-500/25 transition flex items-center gap-1 cursor-pointer"
+                                    title={lang === 'bm' ? 'Edit Butiran Pekerja' : 'Edit Worker Details'}
+                                  >
+                                    <Pencil size={12} />
+                                    <span>{lang === 'bm' ? 'Edit' : 'Edit'}</span>
+                                  </button>
+                                )}
+
                                 <a
                                   href={`/p/${w.id}`}
                                   target="_blank"
@@ -1762,6 +1777,16 @@ export function AdminOrganizationsView({
                           </span>
                         )}
 
+                        <button
+                          type="button"
+                          onClick={() => setEditingWorker({ org: workersOrg, worker: w })}
+                          className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-2 px-3 rounded-xl border border-amber-500/25 transition flex items-center gap-1 cursor-pointer"
+                          title={lang === 'bm' ? 'Edit Butiran Pekerja' : 'Edit Worker Details'}
+                        >
+                          <Pencil size={12} />
+                          <span>{lang === 'bm' ? 'Edit' : 'Edit'}</span>
+                        </button>
+
                         <a
                           href={`/p/${w.id}`}
                           target="_blank"
@@ -2104,6 +2129,27 @@ export function AdminOrganizationsView({
             await onRefresh();
             if (selectedRosterOrgId === targetId) {
               await loadRosterWorkers(targetId);
+            }
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* EDIT WORKER MODAL */}
+      {editingWorker && (
+        <AdminEditWorkerModal
+          org={editingWorker.org}
+          worker={editingWorker.worker}
+          lang={lang}
+          onClose={() => setEditingWorker(null)}
+          onSaved={async () => {
+            const targetOrgId = editingWorker.org.id;
+            await onRefresh();
+            if (activeMainTab === 'workers' && selectedRosterOrgId === targetOrgId) {
+              await loadRosterWorkers(targetOrgId);
+            }
+            if (workersOrg && workersOrg.id === targetOrgId) {
+              await handleOpenWorkersModal(editingWorker.org);
             }
           }}
           showToast={showToast}
