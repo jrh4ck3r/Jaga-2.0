@@ -62,8 +62,12 @@ import {
   RotateCcw,
   UserX,
   Printer,
-  Crown
+  Crown,
+  ChevronDown,
+  ArrowUpRight,
+  Send
 } from 'lucide-react';
+import { SpotlightCard } from './components/SpotlightCard';
 import QRCode from 'qrcode';
 import { db, getSupabase } from './lib/db';
 import { AdminPagination } from './components/AdminPagination';
@@ -198,6 +202,7 @@ export default function App() {
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [regFullName, setRegFullName] = useState('');
   const [regPhone, setRegPhone] = useState('');
+  const [footerEnquiryEmail, setFooterEnquiryEmail] = useState('');
   
   // Edit Profile States
   const [editBloodType, setEditBloodType] = useState<Profile['blood_type']>('Unknown');
@@ -330,10 +335,37 @@ export default function App() {
   // Global Notification Alerts
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isNavScrolled, setIsNavScrolled] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeStickers, setActiveStickers] = useState<Sticker[]>([]);
   const [viewingStickers, setViewingStickers] = useState<Sticker[]>([]);
   const [configStatus, setConfigStatus] = useState<{ supabaseConfigured: boolean } | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => setIsNavScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   const t = getT(lang);
 
@@ -1950,8 +1982,12 @@ export default function App() {
     window.open(url, '_blank');
   };
 
+  const isAdminWorkspace = Boolean(page.startsWith('admin') && user?.is_admin);
+  const isWorkforceWorkspace = Boolean(page === 'workforce' && user);
+  const isWorkspaceShell = isAdminWorkspace || isWorkforceWorkspace;
+
   return (
-    <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-[#070A12] text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
+    <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-transparent text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
       
       {/* 1. Background Hyperspeed WebGL Effect */}
       {page === 'home' && (
@@ -1986,162 +2022,217 @@ export default function App() {
       {/* Main Container Floating Above Video */}
       <div className="relative z-10 flex-1 flex flex-col min-h-screen">
         
-        {/* Floating Top Nav Bar */}
-        {page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
-          <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
-            <div className="max-w-[1380px] mx-auto liquid-glass rounded-full px-4 sm:px-5 h-16 flex items-center justify-between gap-3 shadow-2xl border border-white/15">
+        {/* Seamless Smart Top Nav Bar — Transparent at Top, Outline-Only on Scroll */}
+        {!isWorkspaceShell && page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
+          <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 pt-3 pb-2 transition-all duration-300">
+            <div
+              className={`mx-auto rounded-full flex items-center justify-between gap-4 transition-all duration-300 ${
+                isNavScrolled
+                  ? 'max-w-[1140px] h-14 px-4 sm:px-5 bg-transparent backdrop-blur-md border border-white/[0.24] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_12px_36px_-14px_rgba(0,0,0,0.45)]'
+                  : 'max-w-[1380px] h-16 px-2 sm:px-4 bg-transparent border border-transparent'
+              }`}
+            >
               
               {/* Brand Logo */}
               <button 
-                onClick={() => setPage('home')}
-                className="flex items-center gap-2 shrink-0 group focus:outline-none"
+                onClick={() => { setPage('home'); setAccountMenuOpen(false); }}
+                className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
               >
                 <img 
                   src="/logo.png" 
                   alt="jagamy Logo" 
-                  className="h-9 sm:h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.4)]"
+                  className="h-9 sm:h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.45)]"
                 />
-                <span className="font-display font-extrabold text-lg sm:text-xl tracking-tighter text-white whitespace-nowrap">
+                <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-white whitespace-nowrap">
                   JAGA<span className="text-[#FF2A2A]">MY</span>
                 </span>
               </button>
 
-              {/* Desktop Nav Actions */}
-              <div className="hidden xl:flex items-center gap-2 min-w-0">
-                
+              {/* Compact Center Pill Navigation (4 Focused Links) */}
+              <nav className="hidden lg:flex items-center gap-1 relative">
+                {[
+                  { id: 'home' as const, label: t.home, active: page === 'home', onClick: () => setPage('home') },
+                  { id: 'shop' as const, label: t.shop, active: page === 'shop', onClick: () => setPage('shop') },
+                  { id: 'activate' as const, label: t.activate, active: page === 'activate', onClick: () => setPage('activate') },
+                ].map((navItem) => (
+                  <button
+                    key={navItem.id}
+                    type="button"
+                    onClick={navItem.onClick}
+                    className={`relative px-3.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${
+                      navItem.active ? 'text-white font-bold' : 'text-white/70 hover:text-white font-medium'
+                    }`}
+                  >
+                    {navItem.active && (
+                      <motion.span
+                        layoutId="sentinel-nav-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-white/[0.10] border border-white/[0.16] -z-10"
+                      />
+                    )}
+                    <span>{navItem.label}</span>
+                  </button>
+                ))}
+
+                <a
+                  href="/company-profile"
+                  className="px-3.5 py-1.5 rounded-full text-xs font-medium text-white/70 hover:text-white hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
+                </a>
+              </nav>
+
+              {/* Smart Right Cluster: Language + Single Account/Workspace Switcher */}
+              <div className="hidden lg:flex items-center gap-2 shrink-0">
                 <button 
                   onClick={toggleLanguage}
-                  className="liquid-glass-pill px-2.5 py-1.5 rounded-full text-xs font-medium text-white/80 hover:text-white flex items-center gap-1.5 hover:scale-105 transition-all shrink-0 whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-full text-[11px] font-mono font-semibold text-white/70 hover:text-white hover:bg-white/[0.06] flex items-center gap-1.5 transition shrink-0 whitespace-nowrap"
                   title={t.toggleLanguage}
                 >
-                  <Globe size={14} className="text-[#FF2A2A] shrink-0" />
+                  <Globe size={13} className="text-[#FF2A2A] shrink-0" />
                   <span>{lang.toUpperCase()}</span>
                 </button>
 
-                <nav className="flex items-center gap-1">
-                  <button 
-                    onClick={() => setPage('home')}
-                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'home' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
-                  >
-                    {t.home}
-                  </button>
-
-                  <a
-                    href="/company-profile"
-                    className="px-2.5 py-1.5 rounded-full text-xs font-semibold text-white/75 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1 whitespace-nowrap shrink-0"
-                  >
-                    <Building2 size={14} className="text-[#FF2A2A] shrink-0" />
-                    <span>{lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}</span>
-                  </a>
-
-                  <button 
-                    onClick={() => setPage('shop')}
-                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'shop' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'text-amber-300 hover:text-amber-200'}`}
-                  >
-                    <ShoppingBag size={14} className="shrink-0" />
-                    <span>{t.shop}</span>
-                  </button>
-
-                  <button 
-                    onClick={() => setPage('activate')}
-                    className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'activate' ? 'bg-emerald-500 text-white font-black shadow-lg shadow-emerald-500/20' : 'text-emerald-300 hover:text-emerald-200'}`}
-                  >
-                    <Tag size={14} className="shrink-0" />
-                    <span>{t.activate}</span>
-                  </button>
-
-                  {/* WORKFORCE SAFETY PORTAL LINK */}
-                  {user && (hasWorkforceAccess || user.is_admin) && (
+                {user ? (
+                  <div className="relative" ref={accountMenuRef}>
                     <button
-                      onClick={() => {
-                        setPage('workforce');
-                        window.history.pushState({}, '', '/workforce');
-                      }}
-                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'workforce' ? 'bg-red-600 text-white shadow-lg' : 'text-red-300 hover:text-red-200 bg-red-500/10 border border-red-500/30'}`}
+                      type="button"
+                      onClick={() => setAccountMenuOpen((prev) => !prev)}
+                      aria-expanded={accountMenuOpen}
+                      aria-haspopup="menu"
+                      className="px-3.5 py-1.5 rounded-full text-xs font-bold text-white bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.16] flex items-center gap-2 transition whitespace-nowrap shrink-0"
                     >
-                      <Building2 size={14} className="shrink-0" />
-                      <span>Workforce</span>
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          user.is_admin ? 'bg-amber-400' : hasWorkforceAccess ? 'bg-[#FF2A2A]' : 'bg-emerald-400'
+                        }`}
+                      />
+                      <span className="max-w-[130px] truncate">{user.full_name}</span>
+                      <ChevronDown size={13} className={`text-white/60 transition-transform duration-200 ${accountMenuOpen ? 'rotate-180' : ''}`} />
                     </button>
-                  )}
 
-                  {/* ADMIN PANEL LINK (Visible if is_admin is true) */}
-                  {user?.is_admin && (
-                    <button 
-                      onClick={async () => {
-                        setPage('admin-dashboard');
-                        window.history.pushState({}, '', '/admin/dashboard');
-                        await checkAdminAccessServer(user.id);
-                        await loadAdminOverview(user.id);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page.startsWith('admin') && page !== 'admin-master' ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-400 hover:text-amber-300 bg-amber-500/10 border border-amber-500/30'}`}
-                    >
-                      <Shield size={14} className="shrink-0" />
-                      <span>{t.adminPanel}</span>
-                    </button>
-                  )}
-
-                  {/* MASTER CONTROL LINK (Exclusive to Founder / Master Admin) */}
-                  {isMasterAdmin && (
-                    <button
-                      onClick={() => {
-                        setPage('admin-master');
-                        window.history.pushState({}, '', '/admin/master');
-                      }}
-                      className={`px-2.5 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${page === 'admin-master' ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-lg neon-amber-glow' : 'text-amber-300 hover:text-amber-200 bg-amber-500/15 border border-amber-400/40 shadow-sm'}`}
-                      title={lang === 'bm' ? 'Pusat Kawalan Utama (Pengasas)' : 'Master Control Center (Founder)'}
-                    >
-                      <Crown size={14} className="text-amber-400 shrink-0" />
-                      <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
-                    </button>
-                  )}
-
-                  {user ? (
-                    <>
-                      <button 
-                        onClick={() => {
-                          setPage('dashboard');
-                          if (user) loadUserData(user.id);
-                        }}
-                        className={`px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${page === 'dashboard' ? 'bg-white/15 text-white font-bold' : 'text-white/70 hover:text-white'}`}
-                      >
-                        {t.dashboard}
-                      </button>
-
-                      <div className="flex items-center gap-1.5 pl-2 border-l border-white/10 shrink-0">
-                        <span className="hidden 2xl:inline text-xs text-white/60 max-w-[100px] truncate">
-                          {user.full_name}
-                        </span>
-                        <button 
-                          onClick={handleSignOut}
-                          className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-[#FF2A2A] transition shrink-0"
-                          title={`${user.full_name} — ${t.logout}`}
+                    <AnimatePresence>
+                      {accountMenuOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                          transition={{ duration: 0.16 }}
+                          role="menu"
+                          className="absolute right-0 mt-2 w-60 bg-[#080C15]/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-2 shadow-2xl space-y-1 z-50"
                         >
-                          <LogOut size={14} />
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex items-center gap-1.5 pl-1.5 shrink-0">
-                      <button 
-                        onClick={() => setPage('login')}
-                        className="text-white/80 hover:text-white text-xs font-semibold py-1.5 px-3 transition whitespace-nowrap"
-                      >
-                        {t.login}
-                      </button>
-                      <button 
-                        onClick={() => setPage('register')}
-                        className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-1.5 px-4 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105 whitespace-nowrap"
-                      >
-                        {t.register}
-                      </button>
-                    </div>
-                  )}
-                </nav>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              setPage('dashboard');
+                              void loadUserData(user.id);
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                              page === 'dashboard' ? 'bg-white/[0.10] text-white font-bold' : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <QrCode size={14} className="text-emerald-400" />
+                              <span>{t.dashboard}</span>
+                            </span>
+                          </button>
 
+                          {(hasWorkforceAccess || user.is_admin) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                setPage('workforce');
+                                window.history.pushState({}, '', '/workforce');
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-white/85 hover:text-white hover:bg-white/[0.06] flex items-center justify-between transition"
+                            >
+                              <span className="flex items-center gap-2">
+                                <Building2 size={14} className="text-[#FF2A2A]" />
+                                <span>Workforce Portal</span>
+                              </span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A]" />
+                            </button>
+                          )}
+
+                          {user.is_admin && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={async () => {
+                                setAccountMenuOpen(false);
+                                setPage('admin-dashboard');
+                                window.history.pushState({}, '', '/admin/dashboard');
+                                await checkAdminAccessServer(user.id);
+                                await loadAdminOverview(user.id);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-amber-200 hover:bg-amber-500/10 flex items-center justify-between transition"
+                            >
+                              <span className="flex items-center gap-2">
+                                <Shield size={14} className="text-amber-400" />
+                                <span>{t.adminPanel}</span>
+                              </span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                            </button>
+                          )}
+
+                          {isMasterAdmin && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                setPage('admin-master');
+                                window.history.pushState({}, '', '/admin/master');
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/25 flex items-center gap-2 transition"
+                            >
+                              <Crown size={14} className="text-amber-400" />
+                              <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
+                            </button>
+                          )}
+
+                          <div className="pt-1 mt-1 border-t border-white/10">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                void handleSignOut();
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-red-400 hover:bg-red-500/10 flex items-center gap-2 transition"
+                            >
+                              <LogOut size={14} />
+                              <span>{t.logout}</span>
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button 
+                      onClick={() => setPage('login')}
+                      className="text-white/80 hover:text-white text-xs font-semibold py-1.5 px-3 transition whitespace-nowrap"
+                    >
+                      {t.login}
+                    </button>
+                    <button 
+                      onClick={() => setPage('register')}
+                      className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-1.5 px-4 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105 whitespace-nowrap"
+                    >
+                      {t.register}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Mobile menu toggle */}
-              <div className="flex items-center gap-2 xl:hidden shrink-0">
+              <div className="flex items-center gap-2 lg:hidden shrink-0">
                 <button 
                   onClick={toggleLanguage}
                   className="liquid-glass-pill p-2 rounded-full text-xs text-white/90"
@@ -2167,7 +2258,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="xl:hidden mt-2 max-w-[1380px] mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
+                  className="lg:hidden mt-2 max-w-[1380px] mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
                 >
                   <button 
                     onClick={() => { setPage('home'); setMobileMenuOpen(false); }}
@@ -2292,14 +2383,14 @@ export default function App() {
 
         {/* Global Loading Overlay */}
         {isLoading && (
-          <div className="fixed inset-0 bg-[#070A12]/90 backdrop-blur-md z-50 flex flex-col items-center justify-center gap-4">
+          <div className="fixed inset-0 bg-[#060911]/85 backdrop-blur-md z-50 flex flex-col items-center justify-center gap-4">
             <div className="w-12 h-12 border-4 border-white/20 border-t-[#FF2A2A] rounded-full animate-spin"></div>
             <p className="text-xs font-mono tracking-widest uppercase text-white/70">Memuatkan Platform Jaga...</p>
           </div>
         )}
 
         {/* Main Content Body */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className={isWorkspaceShell ? 'flex-1 w-full' : 'flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6'}>
           {chipPaymentId && <ChipPaymentStatus paymentId={chipPaymentId} userId={user?.id} lang={lang} onComplete={() => {
             localStorage.removeItem('pending_activation_pin');
             window.history.replaceState({}, '', '/');
@@ -2309,72 +2400,141 @@ export default function App() {
           }} />}
 
 
-          {/* PAGE 1: HERO & LANDING */}
+          {/* PAGE 1: HERO & LANDING — JAGA SENTINEL */}
           {page === 'home' && (
             <div className="space-y-16 py-4">
-              {/* HERO BANNER WITH WORKFORCE POSTER BACKGROUND */}
-              <div className="relative rounded-[2.5rem] overflow-hidden border border-white/15 bg-[#060911] shadow-2xl min-h-[460px] flex items-center">
+              {/* HERO COMMAND STAGE */}
+              <div className="relative rounded-[2.25rem] overflow-hidden border border-white/12 bg-[#04060B] shadow-2xl min-h-[520px] flex items-center">
                 <img
                   src="/hero-workforce-poster.jpg"
                   alt="JAGAMY Workforce Safety"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                  className="absolute inset-0 w-full h-full object-cover object-right opacity-85 pointer-events-none select-none"
+                  className="absolute inset-0 w-full h-full object-cover object-right opacity-65 pointer-events-none select-none"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#060911] via-[#060911]/90 to-[#060911]/25 pointer-events-none" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#060911] via-transparent to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#04060B] via-[#04060B]/92 to-[#04060B]/45 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#04060B] via-transparent to-transparent pointer-events-none" />
 
-                <div className="relative z-10 w-full lg:w-[62%] p-8 sm:p-12 lg:p-14 space-y-6">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src="/logo.png"
-                      alt="jagamy Logo"
-                      className="h-9 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
-                    />
-                    <span className="text-xl font-bold tracking-tighter text-white font-display">JAGA<span className="text-[#FF2A2A]">MY</span></span>
+                <div className="relative z-10 w-full p-7 sm:p-11 lg:p-14 flex flex-col lg:flex-row lg:items-center justify-between gap-10">
+                  <div className="lg:w-[58%] space-y-6">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src="/logo.png"
+                        alt="jagamy Logo"
+                        className="h-9 w-auto object-contain drop-shadow-[0_0_12px_rgba(255,42,42,0.5)]"
+                      />
+                      <span className="text-xl font-bold tracking-tight text-white font-display">JAGA<span className="text-[#FF2A2A]">MY</span></span>
+                      <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/12 font-mono text-[10px] uppercase tracking-widest">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A] animate-pulse" />
+                        <span className="shiny-badge-text font-bold">{lang === 'bm' ? '24/7 QR KECEMASAN · MALAYSIA' : '24/7 APP-FREE EMERGENCY QR · MALAYSIA'}</span>
+                      </span>
+                    </div>
+
+                    <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold leading-[1.06] tracking-[-0.025em] text-white font-display">
+                      {lang === 'bm' ? 'Lindungi Tenaga Kerja dan Keselamatan Peribadi Anda.' : 'Protect Your Workforce and Personal Safety.'}
+                    </h1>
+
+                    <p className="text-white/75 text-sm sm:text-base max-w-xl leading-relaxed">
+                      {lang === 'bm'
+                        ? 'Platform dipercayai untuk identiti kecemasan tempat kerja, pengurusan pekerja, dan keselamatan peribadi — untuk syarikat (B2B) dan individu (B2C).'
+                        : 'A trusted platform for workplace emergency identification, worker management, and personal safety — for companies (B2B) and individuals (B2C).'}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('b2b-workforce')?.scrollIntoView({ behavior: 'smooth' })}
+                        className="bg-white hover:bg-white/90 text-slate-950 font-extrabold text-sm px-7 py-3.5 rounded-full shadow-[0_6px_24px_rgba(255,255,255,0.18)] transition-all duration-300 hover:scale-[1.02] flex items-center gap-2.5"
+                      >
+                        <span>{lang === 'bm' ? 'Terokai Tenaga Kerja (B2B)' : 'Explore Workforce (B2B)'}</span>
+                        <ArrowRight size={16} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('b2c-personal')?.scrollIntoView({ behavior: 'smooth' })}
+                        className="liquid-glass hover:bg-white/[0.08] text-white font-bold text-sm px-6 py-3.5 rounded-full transition-all duration-300 border border-red-500/45 hover:border-red-400 flex items-center gap-2"
+                      >
+                        <span>{lang === 'bm' ? 'Terokai Keselamatan Peribadi (B2C)' : 'Explore Personal Safety (B2C)'}</span>
+                      </button>
+                    </div>
+
+                    {/* Tactical Trust Telemetry Row */}
+                    <div className="pt-4 border-t border-white/[0.10] grid grid-cols-3 gap-4 max-w-lg">
+                      <div>
+                        <p className="font-mono text-sm font-bold text-white">&lt; 2s</p>
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-white/50">{lang === 'bm' ? 'Akses QR' : 'QR Triage'}</p>
+                      </div>
+                      <div className="border-l border-white/[0.08] pl-4">
+                        <p className="font-mono text-sm font-bold text-emerald-400">PDPA 2010</p>
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-white/50">{lang === 'bm' ? 'Kebenaran Jelas' : 'Explicit Consent'}</p>
+                      </div>
+                      <div className="border-l border-white/[0.08] pl-4">
+                        <p className="font-mono text-sm font-bold text-white">24/7</p>
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-white/50">{lang === 'bm' ? 'Sentiasa Aktif' : 'Always Accessible'}</p>
+                      </div>
+                    </div>
                   </div>
 
-                  <p className="text-[#FF2A2A] font-mono text-xs tracking-widest uppercase font-bold">
-                    {lang === 'bm' ? 'JAGA TECHNOLOGIES / PLATFORM KESELAMATAN' : 'JAGA TECHNOLOGIES / SAFETY PLATFORM'}
-                  </p>
+                  {/* Right Live Responder Dossier Preview Card (Desktop Illustration) */}
+                  <div className="hidden lg:block lg:w-[38%]">
+                    <SpotlightCard className="rounded-3xl p-5 border border-white/15 shadow-2xl" spotlightColor="rgba(255, 42, 42, 0.16)">
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>{lang === 'bm' ? 'PRATONTON RESPONDER' : 'LIVE RESPONDER PREVIEW'}</span>
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-white/70 bg-white/[0.05] px-2.5 py-0.5 rounded-md border border-white/10">JGA-5M5P</span>
+                        </div>
 
-                  <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.08] tracking-tight text-white font-display">
-                    {lang === 'bm' ? 'Lindungi Tenaga Kerja dan Keselamatan Peribadi Anda.' : 'Protect Your Workforce and Personal Safety.'}
-                  </h1>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-white/45 block">{lang === 'bm' ? 'CONTOH PROFIL' : 'SAMPLE PROFILE'}</span>
+                            <p className="font-display font-bold text-lg text-white truncate">Ahmad Faris</p>
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 mt-0.5">
+                              <ShieldCheck size={12} className="text-emerald-400" />
+                              <span>{lang === 'bm' ? 'Pelekat Topi Keledar Aktif' : 'Verified Helmet Sticker'}</span>
+                            </span>
+                          </div>
+                          <div className="bg-[#FF2A2A]/15 border border-red-500/45 rounded-2xl px-4 py-2 text-center shrink-0">
+                            <span className="font-mono text-[9px] uppercase text-red-200/80 block">{lang === 'bm' ? 'DARAH' : 'BLOOD'}</span>
+                            <span className="font-display font-extrabold text-3xl text-[#FF4D4D] leading-none">O+</span>
+                          </div>
+                        </div>
 
-                  <p className="text-white/80 text-sm sm:text-base max-w-xl leading-relaxed">
-                    {lang === 'bm'
-                      ? 'Platform dipercayai untuk identiti kecemasan tempat kerja, pengurusan pekerja, dan keselamatan peribadi — untuk syarikat (B2B) dan individu (B2C).'
-                      : 'A trusted platform for workplace emergency identification, worker management, and personal safety — for companies (B2B) and individuals (B2C).'}
-                  </p>
+                        <div className="bg-amber-500/12 border border-amber-400/35 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] uppercase text-amber-300 font-bold flex items-center gap-1.5">
+                            <ShieldAlert size={13} className="text-amber-400" />
+                            <span>{lang === 'bm' ? 'ALAHAN' : 'ALLERGIES'}</span>
+                          </span>
+                          <span className="font-mono text-xs font-bold text-white">PENICILLIN</span>
+                        </div>
 
-                  <div className="flex flex-wrap items-center gap-4 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('b2b-workforce')?.scrollIntoView({ behavior: 'smooth' })}
-                      className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-7 py-3.5 rounded-xl shadow-xl neon-red-glow transition-all duration-300 hover:scale-[1.02] flex items-center gap-2.5"
-                    >
-                      <span>{lang === 'bm' ? 'Terokai Tenaga Kerja (B2B)' : 'Explore Workforce (B2B)'}</span>
-                      <ArrowRight size={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('b2c-personal')?.scrollIntoView({ behavior: 'smooth' })}
-                      className="liquid-glass hover:bg-white/10 text-white font-bold text-sm px-6 py-3.5 rounded-xl transition-all duration-300 border border-white/20 flex items-center gap-2"
-                    >
-                      <span>{lang === 'bm' ? 'Terokai Keselamatan Peribadi (B2C)' : 'Explore Personal Safety (B2C)'}</span>
-                    </button>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <div className="flex items-center gap-2 text-xs text-white/75">
+                            <QrCode size={16} className="text-white/50" />
+                            <span className="font-mono text-[11px]">{lang === 'bm' ? 'Imbas kamera telefon' : 'Camera scan ready'}</span>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 bg-emerald-500 text-slate-950 font-extrabold text-[11px] px-3.5 py-2 rounded-full">
+                            <PhoneCall size={12} />
+                            <span>{lang === 'bm' ? 'Panggil Waris' : '1-Tap Call'}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </SpotlightCard>
                   </div>
                 </div>
               </div>
+
+              <div className="sentinel-divider" />
 
               {/* SECTION 1: B2B / WORKFORCE */}
               <section id="b2b-workforce" className="space-y-8 scroll-mt-24">
                 <div className="space-y-2">
                   <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase">
-                    {lang === 'bm' ? 'B2B / TENAGA KERJA' : 'B2B / WORKFORCE'}
+                    {lang === 'bm' ? '01 · B2B / TENAGA KERJA' : '01 · B2B / WORKFORCE'}
                   </span>
-                  <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                  <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-white tracking-tight">
                     {lang === 'bm' ? 'Keselamatan Tenaga Kerja untuk Majikan.' : 'Workforce Safety for Employers.'}
                   </h2>
                   <p className="text-xs sm:text-sm text-white/70 max-w-2xl">
@@ -2384,33 +2544,31 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* 5-Step B2B Workflow Strip */}
-                <div className="liquid-glass rounded-2xl p-6 border border-white/10">
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 items-center">
-                    {[
-                      { icon: <Building2 size={20} />, label: lang === 'bm' ? 'Daftar Syarikat' : 'Register Company' },
-                      { icon: <Users size={20} />, label: lang === 'bm' ? 'Daftar Pekerja' : 'Onboard Workers' },
-                      { icon: <QrCode size={20} />, label: lang === 'bm' ? 'Agih ID QR' : 'Assign QR ID' },
-                      { icon: <CreditCard size={20} />, label: lang === 'bm' ? 'Urus Bil' : 'Manage Billing' },
-                      { icon: <Download size={20} />, label: lang === 'bm' ? 'Muat Turun Dokumen' : 'Download Documents' }
-                    ].map((step, idx) => (
-                      <div key={idx} className="flex items-center justify-between gap-2">
-                        <div className="flex flex-col items-center text-center gap-2 flex-1">
-                          <div className="w-11 h-11 rounded-xl bg-red-500/15 text-[#FF2A2A] border border-red-500/30 flex items-center justify-center">
-                            {step.icon}
-                          </div>
-                          <span className="text-xs font-semibold text-white/85">{step.label}</span>
+                {/* 5-Step Numbered B2B Workflow Rail */}
+                <div className="sentinel-card rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+                  {[
+                    { idx: '01', icon: <Building2 size={18} />, label: lang === 'bm' ? 'Daftar Syarikat' : 'Register Company' },
+                    { idx: '02', icon: <Users size={18} />, label: lang === 'bm' ? 'Daftar Pekerja' : 'Onboard Workers' },
+                    { idx: '03', icon: <QrCode size={18} />, label: lang === 'bm' ? 'Agih ID QR' : 'Assign QR ID' },
+                    { idx: '04', icon: <CreditCard size={18} />, label: lang === 'bm' ? 'Urus Bil' : 'Manage Billing' },
+                    { idx: '05', icon: <Download size={18} />, label: lang === 'bm' ? 'Muat Turun Dokumen' : 'Download Documents' }
+                  ].map((step) => (
+                    <div key={step.idx} className="p-4 sm:p-5 flex sm:flex-col items-center sm:items-start justify-between gap-3">
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-mono text-[10px] font-bold text-white/40">{step.idx}</span>
+                        <div className="w-9 h-9 rounded-xl bg-red-500/12 text-[#FF2A2A] border border-red-500/25 flex items-center justify-center">
+                          {step.icon}
                         </div>
-                        {idx < 4 && <ArrowRight size={14} className="text-white/30 hidden sm:block shrink-0" />}
                       </div>
-                    ))}
-                  </div>
+                      <span className="text-xs font-bold text-white/90">{step.label}</span>
+                    </div>
+                  ))}
                 </div>
 
                 {/* B2B Workforce Plans (3 Cards) */}
                 <div className="space-y-4">
                   <div>
-                    <h3 className="text-xl font-bold text-white">
+                    <h3 className="text-xl font-display font-bold text-white">
                       {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
                     </h3>
                     <p className="text-xs text-white/60">
@@ -2422,21 +2580,21 @@ export default function App() {
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {/* B2B Card 1: Essential */}
-                    <div className="liquid-glass rounded-2xl p-6 border border-white/15 flex flex-col justify-between space-y-6 hover:border-white/30 transition">
+                    <SpotlightCard className="rounded-2xl p-6 space-y-6 hover:border-white/25 transition" spotlightColor="rgba(255, 255, 255, 0.08)">
                       <div className="space-y-4">
                         <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
                           {lang === 'bm' ? '01 / ASAS' : '01 / ESSENTIAL'}
                         </span>
                         <div>
                           <div className="flex items-baseline gap-1.5">
-                            <span className="text-3xl font-black text-white">RM 3.99</span>
+                            <span className="text-3xl font-display font-extrabold text-white tabular-nums">RM 3.99</span>
                             <span className="text-xs text-white/50">{lang === 'bm' ? '/ pekerja / bln' : '/ worker / mo'}</span>
                           </div>
                           <p className="text-[11px] text-amber-400/90 font-semibold mt-1">
                             {lang === 'bm' ? '+ RM 5.00 / pelekat fizikal' : '+ RM 5.00 / physical sticker'}
                           </p>
                         </div>
-                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/10">
+                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan kecil (1–15 pekerja)' : 'Small teams (1–15 active workers)'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Registri pekerja & profil QR' : 'Worker registry & QR profiles'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Kutipan data tapak & semakan admin' : 'Worksite intake & admin approval'}</span></li>
@@ -2447,27 +2605,28 @@ export default function App() {
                         href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20an%20Essential%20Workforce%20(B2B)%20quotation."
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full bg-white/10 hover:bg-white/15 text-white font-bold text-xs py-3 rounded-xl transition border border-white/15 flex items-center justify-center gap-1.5"
+                        className="w-full bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-xs py-3 rounded-full transition border border-white/15 flex items-center justify-center gap-1.5 mt-6"
                       >
                         <span>{lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quote'}</span>
                       </a>
-                    </div>
+                    </SpotlightCard>
 
                     {/* B2B Card 2: Professional (Featured) */}
-                    <div className="liquid-glass-strong rounded-2xl p-6 border border-[#FF2A2A]/70 flex flex-col justify-between space-y-6 shadow-[0_0_30px_rgba(255,42,42,0.15)]">
+                    <SpotlightCard className="rounded-2xl p-6 border-red-500/45 space-y-6 shadow-[0_0_36px_rgba(255,42,42,0.14)]" spotlightColor="rgba(255, 42, 42, 0.18)">
+                      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
                       <div className="space-y-4">
                         <span className="text-[11px] font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">
                           {lang === 'bm' ? '02 / PROFESIONAL' : '02 / PROFESSIONAL'}
                         </span>
                         <div>
-                          <div className="text-3xl font-black text-white">
+                          <div className="text-3xl font-display font-extrabold text-white">
                             {lang === 'bm' ? 'Sebut Harga' : 'Custom Quote'}
                           </div>
                           <p className="text-[11px] text-white/65 font-semibold mt-1">
                             {lang === 'bm' ? 'Bermula RM 3.99/pekerja · RM 5.00/pelekat' : 'From RM 3.99/worker · RM 5.00/sticker'}
                           </p>
                         </div>
-                        <ul className="space-y-2 text-xs text-white/85 pt-3 border-t border-white/10">
+                        <ul className="space-y-2 text-xs text-white/85 pt-3 border-t border-white/[0.08]">
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan berkembang (16–50+ pekerja)' : 'Growing teams (16–50+ workers)'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Semua ciri Pelan Asas' : 'All Essential features'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Helaian cetak pelekat A4 pukal' : 'Bulk A4 workforce sticker sheets'}</span></li>
@@ -2478,27 +2637,27 @@ export default function App() {
                         href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20a%20Professional%20Workforce%20(B2B)%20quotation."
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-xl transition shadow-lg neon-red-glow flex items-center justify-center gap-1.5"
+                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-full transition shadow-lg neon-red-glow flex items-center justify-center gap-1.5 mt-6"
                       >
                         <span>{lang === 'bm' ? 'Mohon Sebut Harga B2B' : 'Request B2B Quote'}</span>
                       </a>
-                    </div>
+                    </SpotlightCard>
 
                     {/* B2B Card 3: Enterprise */}
-                    <div className="liquid-glass rounded-2xl p-6 border border-white/15 flex flex-col justify-between space-y-6 hover:border-white/30 transition">
+                    <SpotlightCard className="rounded-2xl p-6 space-y-6 hover:border-white/25 transition" spotlightColor="rgba(255, 255, 255, 0.08)">
                       <div className="space-y-4">
                         <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
                           {lang === 'bm' ? '03 / KORPORAT' : '03 / ENTERPRISE'}
                         </span>
                         <div>
-                          <div className="text-3xl font-black text-white">
+                          <div className="text-3xl font-display font-extrabold text-white">
                             {lang === 'bm' ? 'Pelan Korporat' : 'Enterprise Quote'}
                           </div>
                           <p className="text-[11px] text-white/60 font-semibold mt-1">
                             {lang === 'bm' ? 'Perjanjian khas organisasi' : 'Organization-specific agreement'}
                           </p>
                         </div>
-                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/10">
+                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pekerja tanpa had (mengikut perjanjian)' : 'Unlimited workers (by agreement)'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pengurusan berbilang tapak & syarikat' : 'Multi-site & company administration'}</span></li>
                           <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Sebut harga, invois & dokumen korporat' : 'Quotations, invoicing & corporate docs'}</span></li>
@@ -2507,59 +2666,61 @@ export default function App() {
                       </div>
                       <a
                         href="/company-profile"
-                        className="w-full bg-white/10 hover:bg-white/15 text-white font-bold text-xs py-3 rounded-xl transition border border-white/15 flex items-center justify-center gap-1.5"
+                        className="w-full bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-xs py-3 rounded-full transition border border-white/15 flex items-center justify-center gap-1.5 mt-6"
                       >
                         <span>{lang === 'bm' ? 'Hubungi Kami / Profil' : 'Talk to Us'}</span>
                       </a>
-                    </div>
+                    </SpotlightCard>
                   </div>
                 </div>
 
                 {/* Trusted Sectors Strip */}
-                <div className="liquid-glass rounded-2xl px-6 py-4 border border-white/10 flex flex-wrap items-center justify-between gap-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-white/50">
+                <div className="sentinel-card rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-white/50">
                     {lang === 'bm' ? 'Sektor Sesuai' : 'Built For Sectors'}
                   </span>
                   <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-white/80">
                     <span className="flex items-center gap-2"><HardHat size={15} className="text-amber-400" />{lang === 'bm' ? 'Pembinaan' : 'Construction'}</span>
-                    <span className="flex items-center gap-2"><Briefcase size={15} className="text-sky-400" />{lang === 'bm' ? 'Perkilangan' : 'Manufacturing'}</span>
+                    <span className="flex items-center gap-2"><Briefcase size={15} className="text-white/70" />{lang === 'bm' ? 'Perkilangan' : 'Manufacturing'}</span>
                     <span className="flex items-center gap-2"><Building2 size={15} className="text-emerald-400" />{lang === 'bm' ? 'Fasiliti' : 'Facilities'}</span>
                     <span className="flex items-center gap-2"><Truck size={15} className="text-[#FF2A2A]" />{lang === 'bm' ? 'Logistik & Armada' : 'Logistics'}</span>
                   </div>
                 </div>
               </section>
 
+              <div className="sentinel-divider" />
+
               {/* SECTION 2: B2C / PERSONAL SAFETY */}
-              <section id="b2c-personal" className="space-y-10 pt-4 border-t border-white/10 scroll-mt-24">
-                <div className="flex flex-col lg:flex-row gap-8 items-center justify-between liquid-glass-strong rounded-[2.5rem] p-8 lg:p-12 border border-white/15">
+              <section id="b2c-personal" className="space-y-10 scroll-mt-24">
+                <div className="flex flex-col lg:flex-row gap-8 items-center justify-between sentinel-card rounded-[2.25rem] p-8 lg:p-12 border border-white/12">
                   <div className="space-y-5 lg:w-[62%]">
                     <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase">
-                      {lang === 'bm' ? 'B2C / KESELAMATAN PERIBADI' : 'B2C / PERSONAL SAFETY'}
+                      {lang === 'bm' ? '02 · B2C / KESELAMATAN PERIBADI' : '02 · B2C / PERSONAL SAFETY'}
                     </span>
-                    <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight tracking-tight">
+                    <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-white leading-tight tracking-tight">
                       {lang === 'bm' ? 'Keselamatan Peribadi. Maklumat Anda. Kawalan Anda.' : 'Personal Safety. Your Information. Your Control.'}
                     </h2>
-                    <p className="text-white/80 text-sm sm:text-base max-w-xl leading-relaxed">
+                    <p className="text-white/75 text-sm sm:text-base max-w-xl leading-relaxed">
                       {t.heroSubtitle}
                     </p>
                     <div className="flex flex-wrap items-center gap-3 pt-2">
                       <button
                         onClick={() => setPage(user ? 'dashboard' : 'register')}
-                        className="bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm px-7 py-3.5 rounded-full shadow-xl neon-red-glow transition flex items-center gap-2"
+                        className="bg-white hover:bg-white/90 text-slate-950 font-extrabold text-sm px-7 py-3.5 rounded-full shadow-xl transition flex items-center gap-2"
                       >
                         <QrCode size={17} />
                         <span>{t.heroCtaPrimary}</span>
                       </button>
                       <button
                         onClick={() => setPage('activate')}
-                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-extrabold text-sm px-6 py-3.5 rounded-full transition border border-emerald-500/40 flex items-center gap-2"
+                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-sm px-6 py-3.5 rounded-full transition border border-emerald-500/40 flex items-center gap-2"
                       >
                         <Tag size={16} />
                         <span>{t.activate}</span>
                       </button>
                       <button
                         onClick={() => setPage('shop')}
-                        className="liquid-glass hover:bg-white/10 text-amber-300 font-extrabold text-sm px-6 py-3.5 rounded-full transition border border-amber-500/40 flex items-center gap-2"
+                        className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-sm px-6 py-3.5 rounded-full transition border border-amber-500/40 flex items-center gap-2"
                       >
                         <ShoppingBag size={16} />
                         <span>{lang === 'bm' ? 'Pelekat Tambahan RM 5.00' : 'Extra Stickers RM 5.00'}</span>
@@ -2567,15 +2728,15 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="w-full lg:w-[34%] liquid-glass rounded-3xl p-6 border border-red-500/30 text-center space-y-4">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-bold border border-emerald-500/30">
+                  <div className="w-full lg:w-[34%] liquid-glass-card rounded-3xl p-6 border border-red-500/35 text-center space-y-4">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-mono font-bold border border-emerald-500/30">
                       <span>{lang === 'bm' ? 'Aktif 24/7 · Tanpa Aplikasi' : 'Active 24/7 · App-Free'}</span>
                     </div>
                     <div className="w-24 h-24 mx-auto rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-lg">
                       <QrCode size={72} className="text-slate-950" />
                     </div>
                     <div className="space-y-1">
-                      <div className="text-sm font-black text-white">JAGA<span className="text-[#FF2A2A]">MY</span> Personal QR</div>
+                      <div className="text-sm font-display font-extrabold text-white">JAGA<span className="text-[#FF2A2A]">MY</span> Personal QR</div>
                       <p className="text-xs text-white/60">
                         {lang === 'bm' ? 'Jenis darah, alahan ubat & panggilan terus waris.' : 'Blood type, drug allergies & one-tap emergency calling.'}
                       </p>
@@ -2587,18 +2748,18 @@ export default function App() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
                     {/* Card 1: 6-Month Plan */}
-                    <div className="liquid-glass rounded-3xl p-8 border border-white/15 flex flex-col justify-between space-y-6 shadow-2xl relative overflow-hidden group hover:border-amber-400/60 transition-all duration-300">
-                      <div className="absolute top-0 right-0 bg-white/10 text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl border-b border-l border-white/10">
+                    <SpotlightCard className="rounded-3xl p-8 space-y-6 shadow-2xl group hover:border-amber-400/50 transition-all duration-300" spotlightColor="rgba(245, 158, 11, 0.14)">
+                      <div className="absolute top-0 right-0 bg-white/10 text-white text-[10px] font-mono font-bold uppercase px-4 py-1.5 rounded-bl-2xl border-b border-l border-white/10">
                         {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
                       </div>
 
                       <div className="space-y-4">
-                        <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-                          <Tag size={24} />
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                          <Tag size={22} />
                         </div>
 
                         <div>
-                          <h3 className="text-xl font-bold text-white">
+                          <h3 className="text-xl font-display font-bold text-white">
                             {lang === 'bm' ? 'Perlindungan Jaga 6 Bulan' : 'Jaga 6-Month Protection'}
                           </h3>
                           <p className="text-xs text-white/60 mt-1">
@@ -2607,11 +2768,11 @@ export default function App() {
                         </div>
 
                         <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="text-4xl font-black text-gradient-amber whitespace-nowrap">RM 80</span>
+                          <span className="text-4xl font-display font-extrabold text-gradient-amber whitespace-nowrap tabular-nums">RM 80</span>
                           <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ 6 bulan (termasuk daftar RM 20)' : '/ 6 months (incl. RM 20 reg fee)'}</span>
                         </div>
 
-                        <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                        <ul className="space-y-2.5 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
                           <li className="flex items-center gap-2">
                             <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
                             <span className="font-bold text-amber-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
@@ -2632,26 +2793,27 @@ export default function App() {
                           setSelectedB2CPlan('6_month');
                           setPage(user ? 'dashboard' : 'register');
                         }}
-                        className="w-full bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-white border border-white/20 hover:border-amber-400 font-black text-xs py-3.5 rounded-2xl transition shadow-lg flex items-center justify-center gap-2"
+                        className="w-full bg-white/[0.07] hover:bg-amber-400 hover:text-slate-950 text-white border border-white/15 hover:border-amber-400 font-extrabold text-xs py-3.5 rounded-full transition shadow-lg flex items-center justify-center gap-2 mt-6"
                       >
-                        <ShieldAlert size={16} />
+                        <ShieldAlert size={15} />
                         <span>{lang === 'bm' ? 'Pilih Pelan 6 Bulan (RM 80)' : 'Select 6-Month Plan (RM 80)'}</span>
                       </button>
-                    </div>
+                    </SpotlightCard>
 
                     {/* Card 2: 1-Year Plan (Featured) */}
-                    <div className="liquid-glass-strong rounded-3xl p-8 border border-[#FF2A2A] flex flex-col justify-between space-y-6 shadow-2xl shadow-red-950/30 relative overflow-hidden group transition-all duration-300">
-                      <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-black uppercase px-4 py-1 rounded-bl-2xl shadow-md">
+                    <SpotlightCard className="rounded-3xl p-8 border-red-500/60 space-y-6 shadow-[0_0_40px_rgba(255,42,42,0.16)] group transition-all duration-300" spotlightColor="rgba(255, 42, 42, 0.18)">
+                      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
+                      <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-mono font-bold uppercase px-4 py-1.5 rounded-bl-2xl shadow-md">
                         {lang === 'bm' ? 'Jimatan Terbaik · Diskaun RM 20' : 'Best Value · RM 20 Off Year 1'}
                       </div>
 
                       <div className="space-y-4">
-                        <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                          <ShieldAlert size={24} />
+                        <div className="w-12 h-12 rounded-2xl bg-red-500/15 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
+                          <ShieldAlert size={22} />
                         </div>
 
                         <div>
-                          <h3 className="text-xl font-bold text-white">
+                          <h3 className="text-xl font-display font-bold text-white">
                             {lang === 'bm' ? 'Perlindungan Jaga 1 Tahun' : 'Jaga 1-Year Protection'}
                           </h3>
                           <p className="text-xs text-white/60 mt-1">
@@ -2660,12 +2822,12 @@ export default function App() {
                         </div>
 
                         <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="text-4xl font-black text-white whitespace-nowrap">RM 100</span>
-                          <span className="text-xs text-white/50 line-through">RM 120</span>
+                          <span className="text-4xl font-display font-extrabold text-white whitespace-nowrap tabular-nums">RM 100</span>
+                          <span className="text-xs text-white/50 line-through font-mono">RM 120</span>
                           <span className="text-xs text-emerald-400 font-bold">{lang === 'bm' ? '/ tahun pertama (tiada yuran daftar)' : '/ first year (no reg fee)'}</span>
                         </div>
 
-                        <ul className="space-y-2.5 text-xs text-white/80 pt-2 border-t border-white/10">
+                        <ul className="space-y-2.5 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
                           <li className="flex items-center gap-2">
                             <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
                             <span className="font-bold text-emerald-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
@@ -2686,12 +2848,12 @@ export default function App() {
                           setSelectedB2CPlan('1_year');
                           setPage(user ? 'dashboard' : 'register');
                         }}
-                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-2xl transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
+                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-full transition shadow-lg neon-red-glow flex items-center justify-center gap-2 mt-6"
                       >
-                        <QrCode size={16} />
+                        <QrCode size={15} />
                         <span>{lang === 'bm' ? 'Pilih Pelan 1 Tahun (RM 100)' : 'Select 1-Year Plan (RM 100)'}</span>
                       </button>
-                    </div>
+                    </SpotlightCard>
                   </div>
                   <p className="text-center text-xs text-white/60 max-w-2xl mx-auto">
                     {lang === 'bm'
@@ -2701,15 +2863,20 @@ export default function App() {
                 </div>
               </section>
 
-              {/* STATISTIK JALAN RAYA MALAYSIA */}
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 lg:p-10 border border-white/15 space-y-6 shadow-2xl">
-                <span className="text-[11px] font-mono font-bold tracking-widest text-white/50 uppercase block text-center">
-                  {lang === 'bm' ? 'STATISTIK JALAN RAYA MALAYSIA' : 'MALAYSIA ROAD ACCIDENT STATISTICS'}
-                </span>
+              <div className="sentinel-divider" />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-red-500/30">
-                    <h3 className="text-5xl lg:text-6xl font-black text-[#FF2A2A]">{t.heroStatAccidents}</h3>
+              {/* STATISTIK JALAN RAYA MALAYSIA */}
+              <div className="sentinel-card rounded-[2rem] overflow-hidden border border-white/12 shadow-2xl">
+                <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A]" />
+                  <span className="text-[11px] font-mono font-bold tracking-widest text-white/60 uppercase">
+                    {lang === 'bm' ? '03 · STATISTIK JALAN RAYA MALAYSIA' : '03 · MALAYSIA ROAD ACCIDENT STATISTICS'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
+                  <div className="p-8 lg:p-10 text-center space-y-3">
+                    <h3 className="text-5xl lg:text-6xl font-display font-extrabold text-[#FF2A2A] tabular-nums">{t.heroStatAccidents}</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
                       {t.heroStatAccidentsDesc}
                     </p>
@@ -2718,12 +2885,12 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="liquid-glass rounded-3xl p-8 text-center space-y-3 border border-white/15">
-                    <h3 className="text-5xl lg:text-6xl font-black text-white">{t.heroStatBikers}</h3>
+                  <div className="p-8 lg:p-10 text-center space-y-3">
+                    <h3 className="text-5xl lg:text-6xl font-extrabold font-display text-white tabular-nums">{t.heroStatBikers}</h3>
                     <p className="text-sm font-bold text-white leading-relaxed">
                       {t.heroStatBikersDesc}
                     </p>
-                    <span className="text-[11px] text-white/50 block">
+                    <span className="text-[11px] text-white/50 block font-mono">
                       {lang === 'bm' ? 'Daripada jumlah kemalangan maut adalah penunggang & pembonceng motosikal.' : 'Fatalities primarily involve motorcycle riders and pillion passengers.'}
                     </span>
                   </div>
@@ -2731,44 +2898,39 @@ export default function App() {
               </div>
 
               {/* BAGAIMANA IA BERFUNGSI? */}
-              <div className="space-y-8 pt-4">
+              <div className="space-y-8 pt-2">
                 <div className="text-center space-y-2">
-                  <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                  <span className="text-[11px] font-mono font-bold text-white/45 uppercase tracking-widest block">
+                    04 · WORKFLOW
+                  </span>
+                  <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-white tracking-tight">
                     {t.howItWorks}
                   </h2>
-                  <div className="w-12 h-1.5 bg-[#FF2A2A] mx-auto rounded-full neon-red-glow"></div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                      <FileText size={24} />
+                  {[
+                    { idx: '01', icon: <FileText size={22} />, title: t.step1Title, desc: t.step1Desc },
+                    { idx: '02', icon: <QrCode size={22} />, title: t.step2Title, desc: t.step2Desc },
+                    { idx: '03', icon: <MapPin size={22} />, title: t.step3Title, desc: t.step3Desc },
+                  ].map((s) => (
+                    <div key={s.idx} className="h-full">
+                      <SpotlightCard className="h-full rounded-3xl p-7 text-left hover:border-red-500/45 transition duration-300 group" spotlightColor="rgba(255, 42, 42, 0.14)">
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
+                              {s.icon}
+                            </div>
+                            <span className="font-mono text-lg font-bold text-white/25 group-hover:text-[#FF2A2A]/70 transition">{s.idx}</span>
+                          </div>
+                          <h3 className="text-lg font-display font-bold text-white">{s.title}</h3>
+                          <p className="text-xs text-white/65 leading-relaxed">
+                            {s.desc}
+                          </p>
+                        </div>
+                      </SpotlightCard>
                     </div>
-                    <h3 className="text-lg font-bold text-white">{t.step1Title}</h3>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      {t.step1Desc}
-                    </p>
-                  </div>
-
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                      <QrCode size={24} />
-                    </div>
-                    <h3 className="text-lg font-bold text-white">{t.step2Title}</h3>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      {t.step2Desc}
-                    </p>
-                  </div>
-
-                  <div className="liquid-glass rounded-3xl p-8 space-y-4 border border-white/10 text-left hover:border-red-500/40 transition duration-300">
-                    <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                      <MapPin size={24} />
-                    </div>
-                    <h3 className="text-lg font-bold text-white">{t.step3Title}</h3>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      {t.step3Desc}
-                    </p>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -2780,141 +2942,230 @@ export default function App() {
 
           )}
 
-          {/* INTERNAL ADMIN PANEL PAGES */}
+          {/* INTERNAL ADMIN PANEL PAGES — ATTACHED EDGE-TO-EDGE SHELL */}
           {page.startsWith('admin') && user?.is_admin && (
-            <div className="space-y-8 py-4">
-              
-              <form role="search" aria-label={lang==='bm'?'Cari pelanggan pentadbiran':'Administrative customer search'} className="flex flex-wrap items-center gap-3" onSubmit={e=>{e.preventDefault();setAdminUserSearch(adminQuickFind);setPage('admin-users');void loadAdminUsers(adminQuickFind);}}>
-                <label htmlFor="admin-quick-find" className="text-xs font-semibold text-white/70">{lang==='bm'?'Cari pelanggan':'Find a customer'}</label>
-                <input id="admin-quick-find" value={adminQuickFind} onChange={e=>setAdminQuickFind(e.target.value)} placeholder={lang==='bm'?'Nama, e-mel atau telefon':'Name, email or phone'} className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/5 px-4 py-2 text-sm"/>
-                <button type="submit" disabled={isAdminLoading} className="rounded-xl border border-amber-500/40 px-4 py-2 text-xs font-bold text-amber-300 disabled:opacity-40">{lang==='bm'?'Cari':'Search'}</button>
-              </form>
-              {/* Admin Header & Nav Tabs */}
-              {/* Top Navigation & Status Bar */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <span className="bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-3 py-1 rounded-full shadow-md">
-                      INTERNAL ADMIN
-                    </span>
-                    <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{t.adminTitle}</h1>
+            <div className="min-h-screen w-full lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+              {/* FLUSH ATTACHED LEFT ADMIN SIDEBAR */}
+              <aside className="bg-[#060911]/95 backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-white/[0.08] lg:sticky lg:top-0 lg:h-screen flex flex-col justify-between">
+                <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img src="/logo.png" alt="JAGAMY" className="w-8 h-8 object-contain shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-display font-black text-base tracking-tight text-white leading-none">
+                        JAGA<span className="text-[#FF2A2A]">MY</span>
+                      </p>
+                      <span className="inline-block mt-1 bg-amber-500/20 text-amber-300 border border-amber-400/35 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
+                        INTERNAL ADMIN
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-xs text-white/60 mt-1">{t.adminSubtitle}</p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button 
-                    onClick={async () => {
-                      if (user) {
-                        setPage('dashboard');
-                        await loadUserData(user.id);
-                      }
-                    }}
-                    className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white/90 hover:text-white flex items-center gap-1.5 transition border border-white/10"
-                  >
-                    <ArrowRight size={14} className="rotate-180" />
-                    <span>{lang === 'bm' ? 'Papan Pemuka Pengguna' : 'User Dashboard'}</span>
-                  </button>
-
-                  <button 
-                    onClick={async () => {
-                      if (user) {
-                        if (page === 'admin-dashboard') await loadAdminOverview(user.id);
-                        else if (page === 'admin-users') await loadAdminUsers(adminUserSearch);
-                        else if (page === 'admin-stickers') await loadAdminStickers();
-                        else if (page === 'admin-orders') await loadAdminOrders();
-                        else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
-                        else if (page === 'admin-organizations' || page === 'admin-review') await loadAdminOrganizations();
-                      }
-                    }}
-                    disabled={isAdminLoading}
-                    className="liquid-glass hover:bg-white/15 px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
-                  >
-                    <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
-                    <span>{lang === 'bm' ? 'Segarkan Data' : 'Refresh Data'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Admin Navigation Pill Tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-white/10">
-                <button 
-                  onClick={async () => { setPage('admin-dashboard'); if (user) await loadAdminOverview(user.id); }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-dashboard' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Activity size={16} /> {t.tabOverview}
-                </button>
-                <button 
-                  onClick={async () => { setPage('admin-users'); await loadAdminUsers(); }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-users' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Users size={16} /> {t.tabUsers}
-                </button>
-                <button 
-                  onClick={async () => { setPage('admin-stickers'); await loadAdminStickers(); }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-stickers' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Tag size={16} /> {t.tabStickers}
-                </button>
-                <button 
-                  onClick={async () => { setPage('admin-orders'); await loadAdminOrders(); }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-orders' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <PackageCheck size={16} /> {t.tabOrders}
-                </button>
-                <button 
-                  onClick={async () => { setPage('admin-subscriptions'); await loadAdminSubscriptions(); }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-subscriptions' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <CreditCard size={16} /> {t.tabSubs}
-                </button>
-                <button 
-                  onClick={async () => { 
-                    setPage('admin-organizations'); 
-                    window.history.pushState({}, '', '/admin/organizations');
-                    if (user) await loadAdminOrganizations(user.id); 
-                  }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-organizations' || page === 'admin-review' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Building2 size={16} /> {t.tabOrganizations}
-                </button>
-                <button 
-                  onClick={() => { 
-                    setPage('admin-sticker-lookup'); 
-                    window.history.pushState({}, '', '/admin/sticker-lookup');
-                  }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-sticker-lookup' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Search size={16} /> {t.tabStickerLookup}
-                </button>
-                <button 
-                  onClick={() => { 
-                    setPage('admin-b2c-print'); 
-                    window.history.pushState({}, '', '/admin/b2c-print');
-                  }}
-                  className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${page === 'admin-b2c-print' ? 'bg-amber-500 text-slate-950 shadow-lg font-black' : 'liquid-glass text-white/80 hover:text-white'}`}
-                >
-                  <Printer size={16} /> {t.tabB2CPrint}
-                </button>
-
-                {/* Exclusive Master Admin Control Tab */}
-                {isMasterAdmin && (
                   <button
-                    onClick={() => {
-                      setPage('admin-master');
-                      window.history.pushState({}, '', '/admin/master');
-                    }}
-                    className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 shrink-0 border ${
-                      page === 'admin-master'
-                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg font-black'
-                        : 'bg-gradient-to-r from-amber-500/20 to-amber-600/20 text-amber-300 border-amber-500/40 hover:from-amber-500/30 hover:to-amber-600/30'
-                    }`}
+                    type="button"
+                    onClick={toggleLanguage}
+                    className="px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 font-mono text-[10px] font-bold text-white/75 shrink-0"
+                    title={t.toggleLanguage}
                   >
-                    <Crown size={16} className="text-amber-400" />
-                    <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
+                    {lang.toUpperCase()}
                   </button>
-                )}
-              </div>
+                </div>
+
+                {/* Admin Navigation Items */}
+                <nav aria-label={lang === 'bm' ? 'Navigasi Pentadbir' : 'Admin Navigation'} className="flex-1 overflow-y-auto p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
+                  {[
+                    {
+                      id: 'admin-dashboard' as const,
+                      label: t.tabOverview,
+                      icon: <Activity size={16} />,
+                      active: page === 'admin-dashboard',
+                      onClick: async () => { setPage('admin-dashboard'); if (user) await loadAdminOverview(user.id); }
+                    },
+                    {
+                      id: 'admin-users' as const,
+                      label: t.tabUsers,
+                      icon: <Users size={16} />,
+                      active: page === 'admin-users',
+                      onClick: async () => { setPage('admin-users'); await loadAdminUsers(); }
+                    },
+                    {
+                      id: 'admin-stickers' as const,
+                      label: t.tabStickers,
+                      icon: <Tag size={16} />,
+                      active: page === 'admin-stickers',
+                      onClick: async () => { setPage('admin-stickers'); await loadAdminStickers(); }
+                    },
+                    {
+                      id: 'admin-orders' as const,
+                      label: t.tabOrders,
+                      icon: <PackageCheck size={16} />,
+                      active: page === 'admin-orders',
+                      onClick: async () => { setPage('admin-orders'); await loadAdminOrders(); }
+                    },
+                    {
+                      id: 'admin-subscriptions' as const,
+                      label: t.tabSubs,
+                      icon: <CreditCard size={16} />,
+                      active: page === 'admin-subscriptions',
+                      onClick: async () => { setPage('admin-subscriptions'); await loadAdminSubscriptions(); }
+                    },
+                    {
+                      id: 'admin-organizations' as const,
+                      label: t.tabOrganizations,
+                      icon: <Building2 size={16} />,
+                      active: page === 'admin-organizations' || page === 'admin-review',
+                      onClick: async () => {
+                        setPage('admin-organizations');
+                        window.history.pushState({}, '', '/admin/organizations');
+                        if (user) await loadAdminOrganizations(user.id);
+                      }
+                    },
+                    {
+                      id: 'admin-sticker-lookup' as const,
+                      label: t.tabStickerLookup,
+                      icon: <Search size={16} />,
+                      active: page === 'admin-sticker-lookup',
+                      onClick: () => {
+                        setPage('admin-sticker-lookup');
+                        window.history.pushState({}, '', '/admin/sticker-lookup');
+                      }
+                    },
+                    {
+                      id: 'admin-b2c-print' as const,
+                      label: t.tabB2CPrint,
+                      icon: <Printer size={16} />,
+                      active: page === 'admin-b2c-print',
+                      onClick: () => {
+                        setPage('admin-b2c-print');
+                        window.history.pushState({}, '', '/admin/b2c-print');
+                      }
+                    },
+                  ].map((item, idx) => (
+                    <button
+                      key={item.id}
+                      onClick={item.onClick}
+                      className={`px-3.5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2.5 shrink-0 lg:w-full text-left border ${
+                        item.active
+                          ? 'bg-amber-500/18 text-amber-300 border-amber-400/40 border-l-2 border-l-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.14)] font-black'
+                          : 'text-white/70 hover:text-white hover:bg-white/[0.06] border-transparent'
+                      }`}
+                    >
+                      <span className={`font-mono text-[10px] shrink-0 ${item.active ? 'text-amber-300' : 'text-white/35'}`}>
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className={item.active ? 'text-amber-300' : 'text-white/50'}>{item.icon}</span>
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  ))}
+                </nav>
+
+                {/* Pinned Bottom Actions */}
+                <div className="p-3 border-t border-white/[0.08] space-y-2 shrink-0">
+                  {isMasterAdmin && (
+                    <button
+                      onClick={() => {
+                        setPage('admin-master');
+                        window.history.pushState({}, '', '/admin/master');
+                      }}
+                      className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2.5 border ${
+                        page === 'admin-master'
+                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg font-black'
+                          : 'bg-gradient-to-r from-amber-500/18 to-amber-600/15 text-amber-300 border-amber-500/35 hover:from-amber-500/28 hover:to-amber-600/25'
+                      }`}
+                    >
+                      <Crown size={15} className={page === 'admin-master' ? 'text-slate-950' : 'text-amber-400'} />
+                      <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
+                    </button>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {hasWorkforceAccess && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPage('workforce');
+                          window.history.pushState({}, '', '/workforce');
+                        }}
+                        className="flex-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Building2 size={13} className="text-[#FF2A2A]" />
+                        <span>Workforce</span>
+                      </button>
+                    )}
+
+                    <button
+                      onClick={async () => {
+                        if (user) {
+                          setPage('dashboard');
+                          await loadUserData(user.id);
+                        }
+                      }}
+                      className="flex-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center justify-center gap-1.5 transition"
+                    >
+                      <ArrowRight size={13} className="rotate-180 text-white/50" />
+                      <span>{lang === 'bm' ? 'Dashboard' : 'Dashboard'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPage('home')}
+                      className="px-2.5 py-2 rounded-xl text-[11px] font-semibold text-white/60 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition"
+                      title={t.home}
+                    >
+                      {t.home}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px]">
+                    <span className="text-white/55 truncate">{user.full_name}</span>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-red-400 hover:text-red-300 font-semibold flex items-center gap-1 shrink-0"
+                    >
+                      <LogOut size={12} />
+                      <span>{t.logout}</span>
+                    </button>
+                  </div>
+                </div>
+              </aside>
+
+              {/* RIGHT MAIN WORKSPACE COLUMN */}
+              <div className="min-w-0 flex flex-col min-h-screen">
+                {/* Flush Sticky Workspace Bar */}
+                <div className="sticky top-0 z-30 bg-[#04060B]/80 backdrop-blur-xl border-b border-white/[0.08] px-5 sm:px-8 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white tracking-tight">{t.adminTitle}</h1>
+                    <p className="text-xs text-white/55 mt-0.5">{t.adminSubtitle}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <form role="search" aria-label={lang==='bm'?'Cari pelanggan pentadbiran':'Administrative customer search'} className="flex items-center gap-2" onSubmit={e=>{e.preventDefault();setAdminUserSearch(adminQuickFind);setPage('admin-users');void loadAdminUsers(adminQuickFind);}}>
+                      <label htmlFor="admin-quick-find" className="sr-only">{lang==='bm'?'Cari pelanggan':'Find a customer'}</label>
+                      <input id="admin-quick-find" value={adminQuickFind} onChange={e=>setAdminQuickFind(e.target.value)} placeholder={lang==='bm'?'Cari nama, e-mel atau telefon':'Search name, email or phone'} className="w-48 sm:w-60 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-amber-400/50"/>
+                      <button type="submit" disabled={isAdminLoading} className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 px-3.5 py-2 text-xs font-bold text-amber-300 disabled:opacity-40 transition">{lang==='bm'?'Cari':'Search'}</button>
+                    </form>
+
+                    <button 
+                      onClick={async () => {
+                        if (user) {
+                          if (page === 'admin-dashboard') await loadAdminOverview(user.id);
+                          else if (page === 'admin-users') await loadAdminUsers(adminUserSearch);
+                          else if (page === 'admin-stickers') await loadAdminStickers();
+                          else if (page === 'admin-orders') await loadAdminOrders();
+                          else if (page === 'admin-subscriptions') await loadAdminSubscriptions();
+                          else if (page === 'admin-organizations' || page === 'admin-review') await loadAdminOrganizations();
+                        }
+                      }}
+                      disabled={isAdminLoading}
+                      className="liquid-glass hover:bg-white/15 px-3.5 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 transition border border-white/10"
+                    >
+                      <RefreshCw size={14} className={isAdminLoading ? 'animate-spin' : ''} />
+                      <span>{lang === 'bm' ? 'Segarkan Data' : 'Refresh'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Main Admin Content Container */}
+                <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 sm:p-8 space-y-6">
 
               {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
               {page === 'admin-dashboard' && adminStats && (
@@ -4011,7 +4262,8 @@ export default function App() {
                   </div>
                 )
               )}
-
+                </div>
+              </div>
             </div>
           )}
 
@@ -5110,10 +5362,10 @@ export default function App() {
           {/* DASHBOARD PAGE */}
           {page === 'dashboard' && profile && (
             <div className="space-y-8 py-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="liquid-glass-card rounded-[2rem] p-5 sm:p-6 border border-white/12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="text-3xl font-black text-white tracking-tight">{user?.full_name}</h1>
-                  <p className="text-xs text-white/60">{t.activeProtectionSub}</p>
+                  <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{user?.full_name}</h1>
+                  <p className="text-xs text-white/60 mt-0.5">{t.activeProtectionSub}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button 
@@ -5191,7 +5443,7 @@ export default function App() {
               )}
 
               {subscription?.status === 'cancelled' && (
-                <div className="bg-slate-900/80 border border-red-500/30 rounded-3xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+                <div className="liquid-glass-card border border-red-500/30 rounded-3xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
                   <div className="flex items-start gap-3.5">
                     <div className="w-10 h-10 rounded-2xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
                       <ShieldCheck size={20} className="text-emerald-400" />
@@ -5580,7 +5832,7 @@ export default function App() {
 
                   {/* Physical Stickers Section */}
                   {activeStickers.length > 0 ? (
-                    <div className="w-full bg-[#0B1120] border border-emerald-500/40 rounded-2xl p-4 space-y-3 text-center shadow-lg">
+                    <div className="w-full liquid-glass border border-emerald-500/35 rounded-2xl p-4 space-y-3 text-center shadow-lg">
                       <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold font-mono uppercase tracking-wider">
                         <CheckCircle2 size={15} />
                         <span>{t.registeredStickersTitle}</span>
@@ -6445,7 +6697,7 @@ export default function App() {
               </div>
 
               {/* NON-BLOCKING EMERGENCY CONSENT BANNER (Feature 5) */}
-              <div className="bg-slate-900/90 border border-white/15 rounded-2xl p-3.5 text-center shadow-lg text-xs text-white/90 leading-relaxed backdrop-blur-md">
+              <div className="liquid-glass border border-white/15 rounded-2xl p-3.5 text-center shadow-lg text-xs text-white/90 leading-relaxed">
                 <span className="inline-flex items-center justify-center gap-2">
                   <ShieldAlert size={14} className="text-[#FF2A2A] shrink-0 inline" />
                   <span>{t.emergencyConsentBanner}</span>
@@ -6504,60 +6756,67 @@ export default function App() {
               ) : (
                 <>
 
-                  {/* Emergency Visual Banner */}
-                  <div className="bg-[#FF2A2A] neon-red-glow text-white p-6 rounded-[2.5rem] text-center space-y-3 shadow-2xl relative overflow-hidden">
-                    <div className="flex items-center justify-center gap-2">
-                      <ShieldAlert size={28} className="animate-pulse" />
-                      <h1 className="font-display font-black text-xl sm:text-2xl tracking-widest uppercase">
-                        {t.emergencyHeader}
-                      </h1>
+                  {/* Emergency Visual Banner — High-Contrast Obsidian Crimson */}
+                  <div className="liquid-glass-strong rounded-[2.25rem] border border-red-500/45 bg-gradient-to-br from-[#FF2A2A]/25 via-[#180A0D]/90 to-[#0B0E17]/95 text-white p-5 sm:p-7 space-y-4 shadow-[0_0_45px_rgba(255,42,42,0.18)] relative overflow-hidden">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-[#FF2A2A] flex items-center justify-center shadow-[0_0_20px_rgba(255,42,42,0.5)]">
+                          <ShieldAlert size={20} className="text-white animate-pulse" />
+                        </div>
+                        <span className="font-display font-black text-xs sm:text-sm tracking-[0.18em] uppercase text-red-200">
+                          {t.emergencyHeader}
+                        </span>
+                      </div>
+                      <img src="/logo.png" alt="JAGAMY" className="w-8 h-8 object-contain shrink-0" />
                     </div>
 
-                    {viewingUser && (
-                      <p className="text-2xl font-black tracking-tight bg-white text-slate-900 px-6 py-2.5 rounded-full inline-block max-w-full truncate shadow-lg">
-                        {viewingUser.full_name}
-                      </p>
-                    )}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+                      <div className="space-y-2 min-w-0">
+                        {viewingUser && (
+                          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white break-words">
+                            {viewingUser.full_name}
+                          </h1>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <CheckCircle size={13} className="text-emerald-400 shrink-0" />
+                            <span>{lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged'}</span>
+                          </span>
+                          {viewingStickers && viewingStickers.length > 0 && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
+                              <span>{t.verifiedPhysicalSticker}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                    {/* Clean Status Banner Indicator */}
-                    <div className="bg-black/25 p-3 rounded-2xl text-xs space-y-2 inline-block w-full backdrop-blur-md">
-                      <span className="font-semibold text-emerald-300 flex items-center justify-center gap-1.5">
-                        <CheckCircle size={14} className="text-emerald-400" />
-                        {lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged'}
-                      </span>
-                      {viewingStickers && viewingStickers.length > 0 && (
-                        <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-white/10 text-[11px] text-emerald-300 font-semibold">
-                          <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
-                          <span>{t.verifiedPhysicalSticker}</span>
+                      {/* BLOOD TYPE (GIANT LUMINOUS CRIMSON BADGE) */}
+                      {viewingProfile.visible_fields?.blood_type !== false && viewingProfile.blood_type && (
+                        <div className="bg-[#FF2A2A]/15 border border-red-500/45 rounded-2xl px-5 py-3 text-center shrink-0 shadow-[0_0_24px_rgba(255,42,42,0.2)]">
+                          <span className="text-[10px] font-mono font-black text-red-200/80 tracking-wider uppercase block">
+                            {t.bloodTypeHeader}
+                          </span>
+                          <p className="text-5xl sm:text-6xl font-display font-black text-[#FF4D4D] tracking-tighter leading-none mt-1">
+                            {viewingProfile.blood_type}
+                          </p>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* CORE MEDICAL DATA CARD */}
-                  <div className="bg-white rounded-[2.5rem] shadow-2xl border-4 border-[#FF2A2A] overflow-hidden text-slate-900">
-                    
-                    {/* BLOOD TYPE (GIANT HIGH IMPACT BADGE) */}
-                    {viewingProfile.visible_fields?.blood_type !== false && viewingProfile.blood_type && (
-                      <div className="bg-red-50/50 border-b-2 border-slate-100 p-8 text-center space-y-1">
-                        <span className="text-[11px] font-mono font-black text-slate-500 tracking-wider uppercase">
-                          {t.bloodTypeHeader}
-                        </span>
-                        <p className="text-8xl font-display font-black text-[#FF2A2A] tracking-tighter leading-none">
-                          {viewingProfile.blood_type}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="p-6 sm:p-8 space-y-6">
+                  {/* CORE MEDICAL DATA CARD — OBSIDIAN LIQUID GLASS */}
+                  <div className="liquid-glass-strong rounded-[2.25rem] shadow-2xl border border-white/15 overflow-hidden text-white">
+                    <div className="p-6 sm:p-7 space-y-5">
                       
                       {/* CRITICAL ALLERGIES WARNING BOX */}
                       {viewingProfile.visible_fields?.allergies !== false && (
-                        <div className="bg-red-50 border-2 border-red-200 p-5 rounded-2xl space-y-1.5">
-                          <span className="text-[10px] font-mono font-black text-[#FF2A2A] tracking-wider uppercase">
-                            {t.allergiesHeader}
+                        <div className="bg-amber-500/12 border border-amber-400/40 p-5 rounded-2xl space-y-1.5 shadow-[0_0_25px_rgba(245,158,11,0.08)]">
+                          <span className="text-[10px] font-mono font-black text-amber-300 tracking-wider uppercase flex items-center gap-1.5">
+                            <ShieldAlert size={13} className="text-amber-400" />
+                            <span>{t.allergiesHeader}</span>
                           </span>
-                          <p className="text-xl font-black text-[#FF2A2A] leading-relaxed select-all">
+                          <p className="text-xl font-black text-white leading-relaxed select-all">
                             {viewingProfile.allergies || t.noAllergies}
                           </p>
                         </div>
@@ -6565,11 +6824,11 @@ export default function App() {
 
                       {/* Conditions */}
                       {viewingProfile.visible_fields?.conditions !== false && (
-                        <div className="border-b border-slate-100 pb-4 space-y-1">
-                          <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                        <div className="border-b border-white/10 pb-4 space-y-1">
+                          <span className="text-[10px] font-mono font-bold text-white/45 tracking-wider uppercase">
                             {t.conditionsHeader}
                           </span>
-                          <p className="text-base text-slate-900 font-bold leading-relaxed">
+                          <p className="text-base text-white font-bold leading-relaxed">
                             {viewingProfile.conditions || t.noConditions}
                           </p>
                         </div>
@@ -6577,35 +6836,36 @@ export default function App() {
 
                       {/* Medications */}
                       {viewingProfile.visible_fields?.medications !== false && (
-                        <div className="border-b border-slate-100 pb-4 space-y-1">
-                          <span className="text-[10px] font-mono font-bold text-slate-400 tracking-wider uppercase">
+                        <div className="border-b border-white/10 pb-4 space-y-1">
+                          <span className="text-[10px] font-mono font-bold text-white/45 tracking-wider uppercase">
                             {t.medicationsHeader}
                           </span>
-                          <p className="text-base text-slate-800 font-semibold leading-relaxed">
+                          <p className="text-base text-white/90 font-semibold leading-relaxed">
                             {viewingProfile.medications || t.noMedications}
                           </p>
                         </div>
                       )}
 
-                      {/* Organ Donor status */}
-                      {viewingProfile.visible_fields?.organ_donor !== false && (
-                        <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-100">
-                          <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF2A2A] fill-[#FF2A2A]" : "text-slate-300"} />
-                          <span className="text-xs font-bold text-slate-800">
-                            {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
-                          </span>
-                        </div>
-                      )}
+                      {/* Organ Donor & Doctor Contact */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {viewingProfile.visible_fields?.organ_donor !== false && (
+                          <div className="flex items-center gap-2.5 bg-white/[0.04] px-4 py-3.5 rounded-2xl border border-white/10">
+                            <Heart size={18} className={viewingProfile.organ_donor ? "text-[#FF4D4D] fill-[#FF4D4D] shrink-0" : "text-white/30 shrink-0"} />
+                            <span className="text-xs font-bold text-white/90">
+                              {viewingProfile.organ_donor ? t.organDonorYes : t.organDonorNo}
+                            </span>
+                          </div>
+                        )}
 
-                      {/* Doctor Contact */}
-                      {viewingProfile.doctor_contact && (
-                        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-1">
-                          <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">
-                            {t.doctorContactHeader}
-                          </span>
-                          <p className="text-xs font-semibold text-slate-800">{viewingProfile.doctor_contact}</p>
-                        </div>
-                      )}
+                        {viewingProfile.doctor_contact && (
+                          <div className="bg-white/[0.04] px-4 py-3.5 rounded-2xl border border-white/10 space-y-1">
+                            <span className="text-[10px] font-mono font-bold text-white/45 uppercase block">
+                              {t.doctorContactHeader}
+                            </span>
+                            <p className="text-xs font-semibold text-white/90">{viewingProfile.doctor_contact}</p>
+                          </div>
+                        )}
+                      </div>
 
                     </div>
                   </div>
@@ -6623,7 +6883,7 @@ export default function App() {
                     }
 
                     return (
-                      <div className="bg-slate-900/90 border border-slate-700/60 rounded-[2.5rem] p-6 sm:p-8 space-y-5 shadow-2xl backdrop-blur-md text-white">
+                      <div className="liquid-glass-card border border-white/12 rounded-[2.25rem] p-6 sm:p-8 space-y-5 shadow-2xl text-white">
                         <div className="space-y-1">
                           <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
                             <Shield size={18} className="text-slate-400" />
@@ -6732,12 +6992,12 @@ export default function App() {
                   {/* EMERGENCY CONTACTS (PIECE 4 SECURITY: TAP-TO-CALL BUTTONS ONLY, NO RAW PHONE TEXT) */}
                   {viewingProfile.visible_fields?.contacts !== false && (
                     <div className="space-y-4">
-                      <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block text-center">
+                      <span className="text-xs font-mono font-black tracking-widest text-emerald-400 uppercase block text-center">
                         {t.emergencyContactsHeader}
                       </span>
 
                       {viewingContacts.length === 0 ? (
-                        <div className="bg-white p-6 rounded-3xl border border-slate-200 text-center text-sm font-semibold text-slate-500">
+                        <div className="liquid-glass-card p-6 rounded-[2rem] border border-white/10 text-center text-sm font-semibold text-white/50">
                           {lang === 'bm' ? 'Tiada waris didaftarkan.' : 'No emergency contacts registered.'}
                         </div>
                       ) : (
@@ -6749,17 +7009,17 @@ export default function App() {
                                 key={contact.id || index}
                                 href={`tel:${cleanPhone}`}
                                 aria-label={`${t.tapToCall} ${contact.name} (${contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')})`}
-                                className="w-full bg-white hover:bg-slate-50 border-2 border-slate-200 py-5 px-6 rounded-3xl flex items-center justify-between text-slate-900 shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
+                                className="w-full liquid-glass-card hover:bg-white/[0.08] border border-emerald-500/30 hover:border-emerald-400/60 py-5 px-6 rounded-[2rem] flex items-center justify-between text-white shadow-xl transition-all hover:scale-[1.01] group focus-visible:ring-2 focus-visible:ring-emerald-400"
                               >
                                 <div className="space-y-1 text-left">
-                                  <span className="text-[10px] font-mono font-bold text-[#FF2A2A] uppercase">
+                                  <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase">
                                     {lang === 'bm' ? 'WARIS' : 'CONTACT'} {index + 1}
                                   </span>
-                                  <h4 className="text-lg font-black tracking-tight text-slate-900">{contact.name}</h4>
-                                  <p className="text-xs font-bold text-slate-500">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
+                                  <h4 className="text-lg font-black tracking-tight text-white">{contact.name}</h4>
+                                  <p className="text-xs font-bold text-white/55">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
                                 </div>
                                 
-                                <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                                <div className="bg-emerald-500 text-slate-950 px-5 py-3 rounded-2xl font-black text-xs shadow-[0_0_20px_rgba(16,185,129,0.3)] flex items-center gap-2 group-hover:bg-emerald-400 transition">
                                   <PhoneCall size={18} className="animate-pulse" />
                                   <span>{t.tapToCall}</span>
                                 </div>
@@ -6773,14 +7033,14 @@ export default function App() {
 
                   {/* FEATURE 4: SITE SAFETY OFFICER CONTACT (B2B ONLY - TAP-TO-CALL ONLY, NO RAW PHONE TEXT) */}
                   {viewingProfile.organization_id && (viewingProfile.safety_officer_name || viewingProfile.safety_officer_phone) && (
-                    <div className="space-y-4 pt-4 border-t border-slate-100">
-                      <div className="text-center space-y-1">
-                        <span className="text-xs font-mono font-black tracking-widest text-[#FF2A2A] uppercase block">
+                    <div className="space-y-4 pt-4 border-t border-white/10">
+                      <div className="text-center space-y-1.5">
+                        <span className="text-xs font-mono font-black tracking-widest text-amber-400 uppercase block">
                           {t.siteSafetyOfficerContactTitle}
                         </span>
                         {viewingProfile.site_location && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
-                            <MapPin size={12} className="text-[#FF2A2A]" />
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-white/70 bg-white/[0.06] border border-white/10 px-3 py-1 rounded-full">
+                            <MapPin size={12} className="text-[#FF4D4D]" />
                             <span>{viewingProfile.site_location}</span>
                           </span>
                         )}
@@ -6790,7 +7050,7 @@ export default function App() {
                         <a
                           href={`tel:${viewingProfile.safety_officer_phone.replace(/[^\d+]/g, '')}`}
                           aria-label={`${t.callSafetyOfficerBtn} ${viewingProfile.safety_officer_name || ''}`}
-                          className="w-full bg-slate-900 hover:bg-slate-800 border-2 border-slate-700 py-5 px-6 rounded-3xl flex items-center justify-between text-white shadow-xl transition-transform hover:scale-[1.02] group focus-visible:ring-2 focus-visible:ring-[#FF2A2A]"
+                          className="w-full liquid-glass-card hover:bg-white/[0.08] border border-amber-500/35 hover:border-amber-400/60 py-5 px-6 rounded-[2rem] flex items-center justify-between text-white shadow-xl transition-all hover:scale-[1.01] group focus-visible:ring-2 focus-visible:ring-amber-400"
                         >
                           <div className="space-y-1 text-left">
                             <span className="text-[10px] font-mono font-bold text-amber-400 uppercase">
@@ -6799,35 +7059,38 @@ export default function App() {
                             <h4 className="text-lg font-black tracking-tight text-white">
                               {viewingProfile.safety_officer_name || (lang === 'bm' ? 'Pegawai Keselamatan Tapak' : 'Site Safety Officer')}
                             </h4>
-                            <p className="text-xs font-bold text-slate-400">
+                            <p className="text-xs font-bold text-white/55">
                               {lang === 'bm' ? 'Hubungan Kecemasan Tapak / Syarikat' : 'Site / Company Safety Dispatch'}
                             </p>
                           </div>
 
-                          <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-md flex items-center gap-2 group-hover:bg-red-600 transition">
+                          <div className="bg-[#FF2A2A] text-white px-5 py-3 rounded-2xl font-black text-xs shadow-[0_0_20px_rgba(255,42,42,0.35)] flex items-center gap-2 group-hover:bg-red-500 transition">
                             <PhoneCall size={18} className="animate-pulse" />
                             <span>{t.callSafetyOfficerBtn}</span>
                           </div>
                         </a>
                       ) : (
-                        <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200 text-center">
-                          <h4 className="text-base font-black text-slate-900">{viewingProfile.safety_officer_name}</h4>
-                          <p className="text-xs text-slate-500">{lang === 'bm' ? 'Pegawai Keselamatan Tapak' : 'Site Safety Officer'}</p>
+                        <div className="liquid-glass-card p-5 rounded-[2rem] border border-white/10 text-center">
+                          <h4 className="text-base font-black text-white">{viewingProfile.safety_officer_name}</h4>
+                          <p className="text-xs text-white/55">{lang === 'bm' ? 'Pegawai Keselamatan Tapak' : 'Site Safety Officer'}</p>
                         </div>
                       )}
                     </div>
                   )}
 
                   {/* Instructions for First Responders */}
-                  <div className="bg-white/80 backdrop-blur-md border border-slate-200 p-5 rounded-3xl space-y-2 text-slate-700 text-xs text-center font-sans">
-                    <p className="font-bold text-slate-900 uppercase tracking-wider">{t.firstResponderHeading}</p>
+                  <div className="liquid-glass border border-white/10 p-5 rounded-[2rem] space-y-2 text-white/75 text-xs text-center font-sans">
+                    <p className="font-bold text-white uppercase tracking-wider">{t.firstResponderHeading}</p>
                     <p>{t.firstResponderNotice}</p>
                   </div>
 
                   {/* Public Footer */}
-                  <p className="text-white/60 font-semibold tracking-wider text-xs text-center pt-4">
-                    {t.poweredBy}
-                  </p>
+                  <div className="flex items-center justify-center gap-2 pt-3">
+                    <img src="/logo.png" alt="JAGAMY" className="w-5 h-5 object-contain opacity-80" />
+                    <p className="text-white/55 font-semibold tracking-wider text-xs">
+                      {t.poweredBy}
+                    </p>
+                  </div>
                 </>
               )}
 
@@ -6910,85 +7173,274 @@ export default function App() {
 
         </main>
 
-        {/* Global Footer */}
-        {page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
-          <footer className="liquid-glass border-t border-white/10 py-10 mt-16 text-center text-xs text-white/50 font-medium">
-            <div className="max-w-7xl mx-auto px-4 space-y-4">
-              <div className="flex items-center justify-center gap-2">
-                <img src="/logo.png" alt="jagamy" className="h-7 w-auto object-contain drop-shadow-[0_0_8px_rgba(255,42,42,0.4)]" />
-                <span className="text-white font-display font-extrabold text-sm tracking-tight">JAGAMY</span>
+        {/* Global Footer — Excluded inside Admin & Workforce Workspaces */}
+        {!isWorkspaceShell && page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
+          <footer className="relative overflow-hidden bg-[#04060B] border-t border-white/[0.08] mt-20 text-left">
+            <div
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(255,42,42,0.06),transparent_70%)]"
+              aria-hidden="true"
+            />
+            <div className="relative max-w-[1280px] mx-auto px-6 sm:px-8 pt-16 pb-10">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.55fr_0.95fr_1.15fr_0.95fr] gap-10 lg:gap-12 pb-12">
+                {/* Column 1: Brand + Micro-Tagline + Direct Enquiry Pill */}
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <img src="/logo.png" alt="JAGAMY" className="h-8 w-auto object-contain" />
+                    <span className="font-display font-extrabold text-xl tracking-tight text-white">
+                      JAGA<span className="text-[#FF2A2A]">MY</span>
+                    </span>
+                  </div>
+                  <p className="font-mono text-[10px] tracking-[0.22em] text-slate-400 uppercase leading-relaxed mt-3">
+                    {lang === 'bm'
+                      ? 'QR KECEMASAN · KESELAMATAN PEKERJA · DIBINA DI MALAYSIA'
+                      : 'EMERGENCY QR · WORKFORCE SAFETY · BUILT IN MALAYSIA'}
+                  </p>
+                  <p className="font-mono text-[10px] tracking-[0.22em] text-slate-500 uppercase mt-7">
+                    {lang === 'bm' ? 'PERTANYAAN PANTAS' : 'DIRECT ENQUIRY'}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1.5 leading-relaxed max-w-xs">
+                    {lang === 'bm'
+                      ? 'Dapatkan sebut harga korporat B2B atau bantuan pelekat peribadi.'
+                      : 'Request a B2B workforce quote or personal sticker support.'}
+                  </p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const sender = footerEnquiryEmail.trim();
+                      const subject = encodeURIComponent(
+                        lang === 'bm' ? 'Pertanyaan JAGA (B2B / Peribadi)' : 'JAGA Enquiry (B2B / Personal)'
+                      );
+                      const body = encodeURIComponent(
+                        sender
+                          ? `${lang === 'bm' ? 'E-mel saya:' : 'My email:'} ${sender}\n\n${lang === 'bm' ? 'Saya ingin bertanya mengenai JAGA.' : 'I would like to enquire about JAGA.'}`
+                          : lang === 'bm'
+                            ? 'Saya ingin bertanya mengenai JAGA.'
+                            : 'I would like to enquire about JAGA.'
+                      );
+                      window.location.href = `mailto:jagamybiz@gmail.com?subject=${subject}&body=${body}`;
+                      setFooterEnquiryEmail('');
+                      showToast(
+                        lang === 'bm'
+                          ? 'Membuka e-mel pertanyaan ke jagamybiz@gmail.com...'
+                          : 'Opening email enquiry to jagamybiz@gmail.com...',
+                        'success'
+                      );
+                    }}
+                    className="mt-4 flex items-center gap-2 max-w-sm"
+                  >
+                    <input
+                      type="email"
+                      id="footer-enquiry-email"
+                      name="footerEnquiryEmail"
+                      value={footerEnquiryEmail}
+                      onChange={(e) => setFooterEnquiryEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      aria-label={lang === 'bm' ? 'Alamat e-mel anda' : 'Your email address'}
+                      className="flex-1 min-w-0 h-11 px-4 rounded-full bg-white/[0.03] border border-white/[0.12] focus:border-[#FF2A2A]/60 text-xs text-white placeholder:text-slate-500 outline-none transition-colors"
+                    />
+                    <button
+                      type="submit"
+                      aria-label={lang === 'bm' ? 'Hantar pertanyaan e-mel' : 'Send email enquiry'}
+                      className="w-11 h-11 shrink-0 rounded-full bg-[#FF2A2A]/15 hover:bg-[#FF2A2A]/25 border border-[#FF2A2A]/45 text-[#FF4D4D] hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                    >
+                      <Send size={15} />
+                    </button>
+                  </form>
+                </div>
+
+                {/* Column 2: Quick Links */}
+                <div>
+                  <h4 className="font-mono text-[11px] tracking-[0.22em] text-slate-500 uppercase mb-5">
+                    {lang === 'bm' ? 'PAUTAN PANTAS' : 'QUICK LINKS'}
+                  </h4>
+                  <ul className="space-y-3 text-sm text-slate-300">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.history.pushState({}, '', '/');
+                          setPage('home');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        {lang === 'bm' ? 'Utama' : 'Home'}
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPage('shop');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        {lang === 'bm' ? 'Kedai Pelekat' : 'Shop Stickers'}
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPage('activate');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        {lang === 'bm' ? 'Aktifkan QR' : 'Activate QR'}
+                      </button>
+                    </li>
+                    <li>
+                      <a href="/company-profile" className="hover:text-white transition-colors">
+                        {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
+                      </a>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.history.pushState({}, '', '/privacy');
+                          setPage('privacy');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        {t.footerPrivacy}
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.history.pushState({}, '', '/terms');
+                          setPage('terms');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:text-white transition-colors cursor-pointer"
+                      >
+                        {t.footerTerms}
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Column 3: Contact */}
+                <div>
+                  <h4 className="font-mono text-[11px] tracking-[0.22em] text-slate-500 uppercase mb-5">
+                    {lang === 'bm' ? 'HUBUNGI' : 'CONTACT'}
+                  </h4>
+                  <div className="space-y-3 text-sm text-slate-300">
+                    <p>Sungai Petani, Kedah</p>
+                    <p>Malaysia</p>
+                    <a
+                      href="tel:+601171113184"
+                      className="block hover:text-white transition-colors font-mono text-[13px]"
+                    >
+                      +60 11-7111 3184
+                    </a>
+                    <a
+                      href="mailto:jagamybiz@gmail.com"
+                      className="block hover:text-white transition-colors"
+                    >
+                      jagamybiz@gmail.com
+                    </a>
+                    <div className="pt-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-emerald-400 uppercase">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span>{lang === 'bm' ? 'QR KECEMASAN 24/7 AKTIF' : '24/7 EMERGENCY QR LIVE'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Column 4: Social */}
+                <div>
+                  <h4 className="font-mono text-[11px] tracking-[0.22em] text-slate-500 uppercase mb-5">
+                    {lang === 'bm' ? 'SOSIAL' : 'SOCIAL'}
+                  </h4>
+                  <div className="space-y-3.5 text-sm text-slate-300">
+                    <a
+                      href="https://www.instagram.com/jagamy_official/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2.5 hover:text-white transition-colors group"
+                      title="Official Instagram @jagamy_official"
+                    >
+                      <Instagram size={15} className="text-slate-400 group-hover:text-white transition-colors" />
+                      <span>Instagram</span>
+                      <ArrowUpRight
+                        size={13}
+                        className="text-slate-500 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                      />
+                    </a>
+                    <a
+                      href="https://www.tiktok.com/@jagamy_official"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2.5 hover:text-white transition-colors group"
+                      title="Official TikTok @jagamy_official"
+                    >
+                      <TikTokIcon size={15} className="text-slate-400 group-hover:text-white transition-colors" />
+                      <span>TikTok</span>
+                      <ArrowUpRight
+                        size={13}
+                        className="text-slate-500 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                      />
+                    </a>
+                    <a
+                      href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20to%20discuss%20a%20business%20enquiry."
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2.5 hover:text-white transition-colors group"
+                      title="WhatsApp Business"
+                    >
+                      <PhoneCall size={15} className="text-slate-400 group-hover:text-white transition-colors" />
+                      <span>WhatsApp</span>
+                      <ArrowUpRight
+                        size={13}
+                        className="text-slate-500 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                      />
+                    </a>
+                    <a
+                      href="/founder"
+                      className="flex items-center gap-2.5 hover:text-white transition-colors group"
+                    >
+                      <Building2 size={15} className="text-slate-400 group-hover:text-white transition-colors" />
+                      <span>{lang === 'bm' ? 'Kad Pengasas' : 'Founder Card'}</span>
+                      <ArrowUpRight
+                        size={13}
+                        className="text-slate-500 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+                      />
+                    </a>
+                  </div>
+                </div>
               </div>
-              <p className="max-w-md mx-auto text-white/60">Copyright © 2026 jagamy - {t.footerSlogan}</p>
 
-              {/* Official Email & Social Media */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                <a
-                  href="mailto:business@jagamy.com"
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-red-500/40 text-white/80 hover:text-white transition group shadow-sm"
-                  title="Official Business Email"
-                >
-                  <Mail size={13} className="text-[#FF2A2A] group-hover:scale-110 transition-transform" />
-                  <span className="font-mono text-[11px] font-semibold tracking-tight">business@jagamy.com</span>
-                </a>
-
-                <a
-                  href="https://www.instagram.com/jagamy_official/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-pink-500/40 text-white/80 hover:text-white transition group shadow-sm"
-                  title="Official Instagram @jagamy_official"
-                >
-                  <Instagram size={13} className="text-pink-400 group-hover:scale-110 transition-transform" />
-                  <span className="text-[11px] font-semibold tracking-tight">Instagram</span>
-                </a>
-
-                <a
-                  href="https://www.tiktok.com/@jagamy_official"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/40 text-white/80 hover:text-white transition group shadow-sm"
-                  title="Official TikTok @jagamy_official"
-                >
-                  <TikTokIcon size={13} className="text-cyan-400 group-hover:scale-110 transition-transform" />
-                  <span className="text-[11px] font-semibold tracking-tight">TikTok</span>
-                </a>
-              </div>
-
-              <div className="pt-1 text-white/70 font-mono text-[11px] space-y-0.5">
-                <p className="font-semibold text-white/90">Jaga Technologies 202603261151 (JM1050899-T)</p>
-                <p className="text-white/50 text-[10px]">No. Pendaftaran SSM / SSM Registration No: 202603261151 (JM1050899-T)</p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-6 pt-1">
-                <a
-                  href="/company-profile"
-                  className="text-white/70 hover:text-white underline transition flex items-center gap-1"
-                >
-                  <Building2 size={12} className="text-[#FF2A2A]" />
-                  <span>{lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}</span>
-                </a>
-
-                <button
-                  onClick={() => {
-                    window.history.pushState({}, '', '/privacy');
-                    setPage('privacy');
-                  }}
-                  className="text-white/70 hover:text-white underline transition flex items-center gap-1 cursor-pointer"
-                >
-                  <Shield size={12} className="text-[#FF2A2A]" />
-                  <span>{t.footerPrivacy}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    window.history.pushState({}, '', '/terms');
-                    setPage('terms');
-                  }}
-                  className="text-white/70 hover:text-white underline transition flex items-center gap-1 cursor-pointer"
-                >
-                  <FileText size={12} className="text-[#FF2A2A]" />
-                  <span>{t.footerTerms}</span>
-                </button>
+              {/* Bottom Hairline Trust & Legal Strip */}
+              <div className="border-t border-white/[0.08] pt-7 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[10px] tracking-[0.18em] text-slate-400 uppercase">
+                    <span>
+                      <span className="text-[#FF2A2A] font-bold mr-1.5">+</span>PDPA 2010 COMPLIANT
+                    </span>
+                    <span>
+                      <span className="text-[#FF2A2A] font-bold mr-1.5">+</span>SSM REGISTERED (JM1050899-T)
+                    </span>
+                    <span>
+                      <span className="text-[#FF2A2A] font-bold mr-1.5">+</span>24/7 APP-FREE QR
+                    </span>
+                    <span>
+                      <span className="text-[#FF2A2A] font-bold mr-1.5">+</span>BUILT IN MALAYSIA
+                    </span>
+                  </div>
+                  <p className="font-mono text-[11px] text-slate-500">
+                    © 2026 JAGA TECHNOLOGIES · 202603261151 (JM1050899-T)
+                  </p>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  {lang === 'bm'
+                    ? 'JAGA menyediakan akses maklumat kecemasan dan tidak menggantikan 999, perkhidmatan ambulans, atau tindak balas kecemasan profesional.'
+                    : 'JAGA provides emergency information access and does not replace 999, ambulance services, or professional emergency response.'}
+                </p>
               </div>
             </div>
           </footer>

@@ -508,7 +508,7 @@ export const translations = {
       {
         id: "faq-12",
         question: "Bagaimana saya boleh mendapatkan bantuan atau menghubungi Jaga?",
-        answer: "Anda boleh menghubungi kami melalui e-mel rasmi di business@jagamy.com atau support@jagamy.com, atau berhubung dengan kami melalui saluran media sosial rasmi kami di Instagram (@jagamy.official) dan TikTok (@jagamy.official)."
+        answer: "Anda boleh menghubungi kami melalui e-mel rasmi di jagamybiz@gmail.com atau support@jagamy.com, atau berhubung dengan kami melalui saluran media sosial rasmi kami di Instagram (@jagamy.official) dan TikTok (@jagamy.official)."
       }
     ],
 
@@ -1418,7 +1418,7 @@ export const translations = {
       {
         id: "faq-12",
         question: "How can I get help or contact Jaga?",
-        answer: "You can reach us via our official email at business@jagamy.com or support@jagamy.com, or connect with us on our official social media channels on Instagram (@jagamy.official) and TikTok (@jagamy.official)."
+        answer: "You can reach us via our official email at jagamybiz@gmail.com or support@jagamy.com, or connect with us on our official social media channels on Instagram (@jagamy.official) and TikTok (@jagamy.official)."
       }
     ],
 

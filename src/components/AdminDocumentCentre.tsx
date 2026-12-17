@@ -245,7 +245,7 @@ export interface DynamicLineItem {
   unitPrice: string; // RM as string
 }
 
-const inputClasses = 'w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500';
+const inputClasses = 'w-full rounded-xl border border-white/15 bg-[#0B1120]/85 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500';
 const labelClasses = 'block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5';
 
 export function AdminDocumentCentre({
@@ -298,7 +298,7 @@ export function AdminDocumentCentre({
   const [worksiteName, setWorksiteName] = useState('');
   const [billingCutoff, setBillingCutoff] = useState('Last business day of each calendar month at 17:00 MYT');
   const [supportTerms, setSupportTerms] = useState('Standard business hours (Monday to Friday, 9:00 AM - 6:00 PM MYT)');
-  const [supportContact, setSupportContact] = useState('business@jagamy.com');
+  const [supportContact, setSupportContact] = useState('jagamybiz@gmail.com');
 
   // Invoice Specific Snapshot fields
   const [billingPeriodStart, setBillingPeriodStart] = useState(() => {
@@ -1259,7 +1259,7 @@ export function AdminDocumentCentre({
               className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
                 isActive
                   ? 'bg-red-600 text-white shadow-lg shadow-red-600/20'
-                  : 'bg-slate-900/80 text-white/70 hover:bg-slate-800 hover:text-white border border-white/5'
+                  : 'liquid-glass text-white/70 hover:bg-white/[0.08] hover:text-white border border-white/10'
               }`}
             >
               <Icon size={16} />
@@ -1301,27 +1301,27 @@ export function AdminDocumentCentre({
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-5 shadow-lg">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-lg">
               <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">Total Saved</span>
               <div className="mt-2 text-3xl font-extrabold text-white" data-testid="document-total-count">{stats.total}</div>
               <p className="mt-1 text-xs text-slate-500">Immutable document snapshots</p>
             </div>
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-5 shadow-lg">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-lg">
               <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400">Active Drafts</span>
               <div className="mt-2 text-3xl font-extrabold text-amber-400">{stats.drafts}</div>
               <p className="mt-1 text-xs text-slate-500">Editable proposals</p>
             </div>
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-5 shadow-lg">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-lg">
               <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400">Issued / Finalized</span>
               <div className="mt-2 text-3xl font-extrabold text-emerald-400">{stats.issued}</div>
               <p className="mt-1 text-xs text-slate-500">Official execution records</p>
             </div>
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-5 shadow-lg">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-lg">
               <span className="text-[10px] font-mono uppercase tracking-widest text-blue-400">Paid Invoices</span>
               <div className="mt-2 text-3xl font-extrabold text-blue-400">{stats.paid}</div>
               <p className="mt-1 text-xs text-slate-500">With verified payment evidence</p>
             </div>
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-5 shadow-lg">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-lg">
               <span className="text-[10px] font-mono uppercase tracking-widest text-purple-400">Client Companies</span>
               <div className="mt-2 text-3xl font-extrabold text-purple-400">{stats.companies}</div>
               <p className="mt-1 text-xs text-slate-500">Companies with saved documents in this scope</p>
@@ -1330,7 +1330,7 @@ export function AdminDocumentCentre({
 
           <div className="grid gap-6 lg:grid-cols-3">
             {/* Corporate Identity Card */}
-            <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-6 shadow-xl space-y-4">
+            <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <ShieldCheck className="text-emerald-400" size={18} />
@@ -1373,7 +1373,7 @@ export function AdminDocumentCentre({
             </div>
 
             {/* Quick Create Launchers */}
-            <div className="lg:col-span-2 rounded-3xl border border-white/10 bg-slate-900/60 p-6 shadow-xl space-y-4">
+            <div className="lg:col-span-2 liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Sparkles className="text-amber-400" size={18} />
                 Generate Business Documents
@@ -1396,7 +1396,7 @@ export function AdminDocumentCentre({
                     onClick={() => {
                       beginDraft(item.id);
                     }}
-                    className="flex flex-col text-left rounded-2xl border border-white/5 bg-slate-950/60 p-3.5 hover:border-red-500/50 hover:bg-slate-950 transition group"
+                    className="flex flex-col text-left rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 hover:border-red-500/50 hover:bg-white/[0.08] transition group"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white group-hover:text-red-400 transition">{item.title}</span>
@@ -1410,7 +1410,7 @@ export function AdminDocumentCentre({
           </div>
 
           {/* Recent Saved Documents Table */}
-          <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-6 shadow-xl space-y-4">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Clock className="text-blue-400" size={18} />
@@ -1485,7 +1485,7 @@ export function AdminDocumentCentre({
       {activeTab === 'create' && (
         <div className="space-y-4">
           {/* Mobile View Toggle Bar (Only visible on screens < lg) */}
-          <div className="flex lg:hidden items-center justify-between rounded-2xl border border-white/10 bg-slate-900 p-1.5">
+          <div className="flex lg:hidden items-center justify-between rounded-2xl border border-white/10 liquid-glass p-1.5">
             <button
               type="button"
               onClick={() => setMobileMode('editor')}
@@ -1512,7 +1512,7 @@ export function AdminDocumentCentre({
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Left Panel: Editor (7 cols) */}
             <div className={`space-y-6 lg:col-span-7 ${mobileMode === 'preview' ? 'hidden lg:block' : 'block'}`}>
-              <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl space-y-6">
+              <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-2xl space-y-6">
                 {/* Guided Stepper Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1536,7 +1536,7 @@ export function AdminDocumentCentre({
                           className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
                             active
                               ? 'bg-red-600 text-white shadow shadow-red-600/30'
-                              : 'bg-slate-950/70 text-slate-300 hover:bg-slate-800 hover:text-white border border-white/10'
+                              : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/10'
                           }`}
                         >
                           {item.label}
@@ -1595,7 +1595,7 @@ export function AdminDocumentCentre({
                     </select>
                   </div>
 
-                  <div className="rounded-2xl border border-white/5 bg-slate-950/60 p-4 text-xs space-y-1.5">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-xs space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white">{activeFamily.title}</span>
                       <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-300">
@@ -1841,7 +1841,7 @@ export function AdminDocumentCentre({
 
                   {/* Dynamic Editable Line Items Table */}
                   {(activeFamily.kind === 'quotation' || activeFamily.kind === 'invoice') && (
-                    <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4 space-y-4">
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-4">
                       <div className="flex items-center justify-between border-b border-white/10 pb-2">
                         <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                           <DollarSign size={14} /> Financial Line Items
@@ -1865,7 +1865,7 @@ export function AdminDocumentCentre({
                           {lineItems.map((item, idx) => {
                             const calc = calculateLineItem(item.quantity, item.unitPrice || 0);
                             return (
-                              <div key={item.id} className="rounded-xl border border-white/5 bg-slate-900/60 p-3 space-y-2">
+                              <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[10px] font-mono text-slate-400">Line {idx + 1}</span>
                                   {lineItems.length > 1 && (
@@ -1924,7 +1924,7 @@ export function AdminDocumentCentre({
 
                       <label className="block text-xs text-slate-300">{language==='bm'?'Sebab pelarasan komersial (jika jumlah berbeza daripada asas)':'Commercial adjustment reason (if amounts differ from source basis)'}<input aria-label="Commercial adjustment reason" className={inputClasses} value={financialAdjustmentReason} onChange={e=>setFinancialAdjustmentReason(e.target.value)}/></label>
                       {/* Calculated Financial Summary */}
-                      <div className="rounded-xl border border-white/5 bg-slate-900/80 p-3 text-xs space-y-1.5">
+                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs space-y-1.5">
                         <div className="flex justify-between text-slate-400">
                           <span>{ui('Subtotal')}:</span>
                           <span className="font-mono text-white">RM {financialSummary.summary.subtotal.toFixed(2)}</span>
@@ -1983,7 +1983,7 @@ export function AdminDocumentCentre({
 
                   <div className="space-y-3">
                     {clauses.map((clause, idx) => (
-                      <details key={idx} className="rounded-2xl border border-white/10 bg-slate-950/60 p-3.5">
+                      <details key={idx} className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
                         <summary className="cursor-pointer text-xs font-bold text-slate-200">
                           {idx + 1}. {clause.heading}
                         </summary>
@@ -2035,7 +2035,7 @@ export function AdminDocumentCentre({
                   <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 5</span>
                   <h3 className="text-base font-bold text-white">{ui('Signatures & Actions')}</h3>
 
-                    <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/60 p-4">
+                    <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                           {language === 'bm' ? 'Tetapan Tandatangan Dokumen' : 'Quotation Signature Settings'}
@@ -2154,8 +2154,8 @@ export function AdminDocumentCentre({
                           id="quotation-acceptance-instruction"
                           type="text"
                           placeholder={language === 'bm'
-                            ? 'cth. Sila kemukakan Pesanan Pembelian (PO) rasmi atau tandatangan dan emelkan ke business@jagamy.com.'
-                            : 'e.g. To accept this quotation, please issue an official Purchase Order or sign and return via email to business@jagamy.com.'}
+                            ? 'cth. Sila kemukakan Pesanan Pembelian (PO) rasmi atau tandatangan dan emelkan ke jagamybiz@gmail.com.'
+                            : 'e.g. To accept this quotation, please issue an official Purchase Order or sign and return via email to jagamybiz@gmail.com.'}
                           className={inputClasses}
                           value={quotationAcceptanceInstruction}
                           onChange={e => setQuotationAcceptanceInstruction(e.target.value)}
@@ -2310,7 +2310,7 @@ export function AdminDocumentCentre({
 
             {/* Right Panel: Sticky Live A4 Preview Surface (5 cols) */}
             <div className={`space-y-4 lg:col-span-5 ${mobileMode === 'editor' ? 'hidden lg:block' : 'block'}`}>
-              <div className="sticky top-6 rounded-3xl border border-white/10 bg-slate-900/80 p-5 shadow-2xl">
+              <div className="sticky top-6 liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <FileText className="text-red-400" size={16} />
@@ -2333,7 +2333,7 @@ export function AdminDocumentCentre({
                 {previewSnapshot ? (
                   <CorporateDocumentPreview snapshot={previewSnapshot} controls={true} />
                 ) : (
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-slate-950/40 py-24 px-6 text-center text-slate-500">
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.03] py-24 px-6 text-center text-slate-500">
                     <FileText size={40} className="text-white/20 mb-3" />
                     <p className="text-xs font-semibold text-slate-400">{ui('Preview not yet generated')}</p>
                     <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
@@ -2359,7 +2359,7 @@ export function AdminDocumentCentre({
       {/* ========================================================================= */}
       {activeTab === 'saved' && (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-5 shadow-xl space-y-4">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-5 shadow-xl space-y-4">
             <div className="grid gap-3 sm:grid-cols-4">
               <div className="sm:col-span-2 relative">
                 <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
@@ -2407,7 +2407,7 @@ export function AdminDocumentCentre({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-4">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white">Saved Documents & Version History</h3>
@@ -2586,7 +2586,7 @@ export function AdminDocumentCentre({
       {/* ========================================================================= */}
       {activeTab === 'companies' && (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl">
             <div className="border-b border-white/10 pb-4 mb-6">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Building2 className="text-purple-400" size={20} />
@@ -2608,7 +2608,7 @@ export function AdminDocumentCentre({
                   return (
                     <div
                       key={org.id}
-                      className="rounded-2xl border border-white/10 bg-slate-950/60 p-5 space-y-4 hover:border-purple-500/40 transition shadow-lg flex flex-col justify-between"
+                      className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 space-y-4 hover:border-purple-500/40 transition shadow-lg flex flex-col justify-between"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
@@ -2655,7 +2655,7 @@ export function AdminDocumentCentre({
       {/* ========================================================================= */}
       {activeTab === 'templates' && (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl">
             <div className="border-b border-white/10 pb-4 mb-6">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <BookOpen className="text-blue-400" size={20} />
@@ -2670,7 +2670,7 @@ export function AdminDocumentCentre({
               {documentFamilies.map(fam => (
                 <div
                   key={fam.id}
-                  className="rounded-2xl border border-white/10 bg-slate-950/60 p-5 space-y-4 hover:border-blue-500/40 transition shadow-lg flex flex-col justify-between"
+                  className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 space-y-4 hover:border-blue-500/40 transition shadow-lg flex flex-col justify-between"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -2713,7 +2713,7 @@ export function AdminDocumentCentre({
       {/* ========================================================================= */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-6">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -2907,7 +2907,7 @@ export function AdminDocumentCentre({
           </div>
 
           {/* Authorized Handwritten Signature Asset Management */}
-          <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-6">
+          <div className="liquid-glass-card rounded-3xl border border-white/10 p-6 shadow-xl space-y-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -2929,7 +2929,7 @@ export function AdminDocumentCentre({
 
             <div className="grid gap-6 md:grid-cols-2 items-start">
               {/* Preview card */}
-              <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4 space-y-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-3">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">Signature Raster Preview</span>
                 {settings.signatureAssetDataUrl ? (
                   <div className="rounded-xl border border-white/10 bg-white p-3 flex flex-col items-center justify-center min-h-[120px]">
@@ -2944,7 +2944,7 @@ export function AdminDocumentCentre({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-white/10 bg-slate-900/40 p-8 text-center text-slate-500 text-xs">
+                  <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.03] p-8 text-center text-slate-500 text-xs">
                     No authorized signature image uploaded yet.
                   </div>
                 )}
@@ -2995,8 +2995,8 @@ export function AdminDocumentCentre({
 
       {/* Record Payment Evidence Modal */}
       {paymentDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="max-w-md w-full rounded-3xl border border-white/20 bg-slate-900 p-6 shadow-2xl space-y-5 text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060911]/85 backdrop-blur-md">
+          <div className="max-w-md w-full liquid-glass-strong rounded-3xl border border-white/18 p-6 shadow-2xl space-y-5 text-left">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <CreditCard className="text-emerald-400" size={20} />
@@ -3107,8 +3107,8 @@ export function AdminDocumentCentre({
 
       {/* Quotation Acceptance / Transition Action Modal */}
       {acceptanceDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="max-w-md w-full rounded-3xl border border-white/20 bg-slate-900 p-6 shadow-2xl space-y-5 text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060911]/85 backdrop-blur-md">
+          <div className="max-w-md w-full liquid-glass-strong rounded-3xl border border-white/18 p-6 shadow-2xl space-y-5 text-left">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <UserCheck className="text-blue-400" size={20} />
@@ -3125,7 +3125,7 @@ export function AdminDocumentCentre({
               </button>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1 text-xs">
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-1 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Reference:</span>
                 <span className="font-mono font-bold text-white">{acceptanceDoc.reference}</span>
@@ -3234,8 +3234,8 @@ export function AdminDocumentCentre({
 
       {/* Quotation Acceptance History Audit Trail Modal */}
       {historyDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="max-w-lg w-full rounded-3xl border border-white/20 bg-slate-900 p-6 shadow-2xl space-y-5 text-left max-h-[85vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060911]/85 backdrop-blur-md">
+          <div className="max-w-lg w-full liquid-glass-strong rounded-3xl border border-white/18 p-6 shadow-2xl space-y-5 text-left max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <Clock className="text-slate-300" size={20} />
@@ -3250,7 +3250,7 @@ export function AdminDocumentCentre({
               </button>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1 text-xs">
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-1 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Reference:</span>
                 <span className="font-mono font-bold text-white">{historyDoc.reference}</span>
@@ -3283,7 +3283,7 @@ export function AdminDocumentCentre({
               ) : (
                 <div className="space-y-2.5">
                   {historyData.history.map((record: any, idx: number) => (
-                    <div key={record.id || idx} className="rounded-xl border border-white/10 bg-slate-950/50 p-3 space-y-1.5 text-xs">
+                    <div key={record.id || idx} className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between">
                         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-mono font-bold uppercase ${
                           record.status === 'accepted' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :

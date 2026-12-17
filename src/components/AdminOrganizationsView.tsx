@@ -1029,7 +1029,7 @@ export function AdminOrganizationsView({
                   )}
 
                   {/* Field Access & Documents Strip (Compact) */}
-                  <div className="bg-slate-950/70 border border-white/10 rounded-2xl p-3 space-y-2.5">
+                  <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[10px] font-mono text-white/40 uppercase block">
@@ -1676,7 +1676,7 @@ export function AdminOrganizationsView({
               </div>
 
               {/* Automatic Calculation Display */}
-              <div className="bg-slate-950/80 border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
+              <div className="liquid-glass border border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-white/60">{t.stickerCostLabel} ({qWorkerCount} × RM{qStickerPrice.toFixed(2)}):</span>
                   <span className="font-mono font-bold text-white">RM {totalStickerCost.toFixed(2)}</span>

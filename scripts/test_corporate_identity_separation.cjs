@@ -82,7 +82,7 @@ const spsLegalValues = {
   billing_frequency: 'monthly',
   payment_terms: '14 days',
   support_terms: 'Standard business hours',
-  support_contact: 'business@jagamy.com',
+  support_contact: 'jagamybiz@gmail.com',
   privacy_notice_version: '1.0.0',
   processing_schedule: 'Emergency profiles',
   hosting_and_subprocessors: 'Supabase Singapore, Vercel',

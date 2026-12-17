@@ -756,7 +756,7 @@ export function AdminAddWorkersModal({
                   </button>
 
                   {showOptionalSingle && (
-                    <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-950/40">
+                    <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3 bg-white/[0.03]">
                       <div>
                         <label className="text-[10px] text-white/60 block mb-1">
                           {lang === 'bm' ? 'Telefon Pekerja' : 'Worker Phone'}
@@ -1122,7 +1122,7 @@ export function AdminAddWorkersModal({
 
         {/* Footer */}
         {!batchSummary && (
-          <div className="px-6 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-950/50">
+          <div className="px-6 py-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-white/[0.03]">
             <span className="text-xs text-white/50">
               {activeWorkers.length > 0
                 ? (lang === 'bm'

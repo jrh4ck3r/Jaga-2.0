@@ -194,6 +194,29 @@ export function canExecuteCorrectiveActions(role: OrgMemberRole): boolean {
   );
 }
 
+export function canViewSafetyIntelligence(role: OrgMemberRole): boolean {
+  return (
+    role === 'company_owner' ||
+    role === 'safety_manager' ||
+    role === 'site_safety_officer'
+  );
+}
+
+export function canGenerateMonthlyReport(role: OrgMemberRole, scopeType: 'company' | 'site'): boolean {
+  if (scopeType === 'company') {
+    return role === 'company_owner' || role === 'safety_manager';
+  }
+  return (
+    role === 'company_owner' ||
+    role === 'safety_manager' ||
+    role === 'site_safety_officer'
+  );
+}
+
+export function canDeleteMonthlyReport(role: OrgMemberRole): boolean {
+  return role === 'company_owner' || role === 'safety_manager';
+}
+
 export function isActionOpen(status: string | null | undefined): boolean {
   return !!status && status !== 'verified_complete';
 }

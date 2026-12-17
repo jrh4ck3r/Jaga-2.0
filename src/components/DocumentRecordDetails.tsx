@@ -33,7 +33,7 @@ export function DocumentRecordDetails({id,language,onClose,onChanged}:{id:string
   };
   const h=data?.document;
   const input='w-full rounded-lg border border-white/20 bg-slate-900 p-2 text-white';
-  return <section role="dialog" aria-modal="true" aria-label={bm?'Butiran dokumen':'Document details'} className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/95 p-4 sm:p-8 text-white">
+  return <section role="dialog" aria-modal="true" aria-label={bm?'Butiran dokumen':'Document details'} className="fixed inset-0 z-[100] overflow-y-auto bg-[#060911]/92 backdrop-blur-xl p-4 sm:p-8 text-white">
     <div className="mx-auto max-w-6xl space-y-4">
       <button type="button" onClick={onClose} className="rounded-lg border px-4 py-2">{bm?'Tutup':'Close'}</button>
       {error&&<p role="alert" className="text-red-300">{error}</p>}

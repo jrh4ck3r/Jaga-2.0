@@ -975,7 +975,7 @@ export function AdminReviewQueueView({
               )}
             </div>
 
-            <div className="bg-slate-950/80 border border-white/10 rounded-2xl p-4 space-y-2 text-left">
+            <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-2 text-left">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-white/50 font-mono uppercase">Kod PIN Pelekat:</span>
                 <span className="font-mono font-black text-emerald-400 text-base">{approvalResult.pin}</span>

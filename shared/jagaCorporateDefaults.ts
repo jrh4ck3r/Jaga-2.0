@@ -16,7 +16,7 @@ export const verifiedJagaCorporateSettings: CorporateSettings = {
   signatory: 'THARSHANN RAO A/L NAGESRAW',
   signatoryDesignation: 'Founder & Proprietor',
   website: 'https://jagamy.com',
-  email: 'business@jagamy.com',
+  email: 'jagamybiz@gmail.com',
   telephone: '+601171113184',
   contactDetailsApproved: true,
 };

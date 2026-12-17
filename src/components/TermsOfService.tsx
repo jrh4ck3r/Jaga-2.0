@@ -252,7 +252,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({
             <div className="pt-2 font-mono text-xs text-white/70 space-y-1">
               <p>Jaga Technologies 202603261151 (JM1050899-T)</p>
               <p>
-                E-mel: <a href="mailto:business@jagamy.com" className="text-[#FF4D4D] hover:underline">business@jagamy.com</a>
+                E-mel: <a href="mailto:jagamybiz@gmail.com" className="text-[#FF4D4D] hover:underline">jagamybiz@gmail.com</a>
               </p>
             </div>
           </div>

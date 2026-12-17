@@ -92,6 +92,7 @@ export function SafetyReportsSection({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [detailData, setDetailData] = useState<{ report: any; attachments: any[]; events: any[]; actions: any[] } | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [reviewSeverity, setReviewSeverity] = useState<SafetyReportSeverity>('medium');
@@ -149,6 +150,12 @@ export function SafetyReportsSection({
     if (bucketTab === 'rejected') return r.status === 'rejected';
     return true;
   });
+
+  useEffect(() => {
+    if (visibleReports.length > 0 && !selectedReportId && typeof window !== 'undefined' && window.innerWidth >= 1280) {
+      void openReportDetail(visibleReports[0].id, false);
+    }
+  }, [reports, bucketTab]);
 
   const openSubmitModal = () => {
     const active = sites.filter((s) => s.status === 'active');
@@ -242,8 +249,9 @@ export function SafetyReportsSection({
     }
   };
 
-  const openReportDetail = async (reportId: string) => {
+  const openReportDetail = async (reportId: string, openMobileModal = true) => {
     setSelectedReportId(reportId);
+    if (openMobileModal) setMobileDetailOpen(true);
     setDetailData(null);
     setIsLoadingDetail(true);
     setReviewNotes('');
@@ -430,6 +438,446 @@ export function SafetyReportsSection({
     }
   };
 
+  const renderInspectorPanel = (isModal = false) => (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-xs font-black text-amber-300">
+            {detailData?.report?.reference_code || (selectedReportId ? 'Loading...' : '')}
+          </p>
+          <h3 className="text-lg font-black text-white">
+            {detailData?.report
+              ? CATEGORY_LABELS[detailData.report.category as SafetyReportCategory]?.[lang] || detailData.report.category
+              : (lang === 'bm' ? 'Pemeriksa Laporan' : 'Report Inspector')}
+          </h3>
+        </div>
+        {isModal && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileDetailOpen(false);
+            }}
+            className="text-white/50 hover:text-white cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        )}
+      </div>
+
+      {!selectedReportId ? (
+        <div className="py-16 text-center text-xs text-white/45 space-y-2">
+          <FileSearch size={28} className="mx-auto text-white/25" />
+          <p>{lang === 'bm' ? 'Pilih laporan dari senarai kiri untuk menyemak butiran & CAPA.' : 'Select a report from the queue to inspect evidence, investigation & CAPA.'}</p>
+        </div>
+      ) : isLoadingDetail || !detailData ? (
+        <p className="text-xs text-white/50 py-10 text-center">{lang === 'bm' ? 'Memuatkan butiran...' : 'Loading details...'}</p>
+      ) : (
+        <>
+          <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2 text-xs">
+            <div className="flex flex-wrap gap-2 text-[11px] font-mono text-white/65">
+              <span>Site: {detailData.report.organization_sites?.name}</span>
+              <span>·</span>
+              <span>Reported: {detailData.report.reported_severity}</span>
+              <span>·</span>
+              <span>By: {detailData.report.submitted_by_name}</span>
+            </div>
+            <p className="text-white leading-relaxed">{detailData.report.description}</p>
+            {detailData.report.immediate_action && (
+              <p className="text-emerald-300">
+                <strong>{lang === 'bm' ? 'Tindakan Segera:' : 'Immediate Action:'}</strong> {detailData.report.immediate_action}
+              </p>
+            )}
+            {detailData.report.equipment_ref && (
+              <p className="text-white/70 font-mono">Equipment: {detailData.report.equipment_ref}</p>
+            )}
+          </div>
+
+          {detailData.attachments.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-xs font-mono uppercase text-white/60 flex items-center gap-1.5">
+                <FileImage size={14} />
+                <span>{lang === 'bm' ? 'Bukti Lampiran' : 'Attached Evidence'}</span>
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {detailData.attachments.map((att) => (
+                  <a
+                    key={att.id}
+                    href={att.signed_url || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl overflow-hidden border border-white/15 bg-black/40 block hover:border-amber-400/50 transition"
+                  >
+                    {att.mime_type?.startsWith('image/') && att.signed_url ? (
+                      <img src={att.signed_url} alt={att.file_name || 'Evidence'} className="w-full h-28 object-cover" />
+                    ) : (
+                      <div className="h-28 flex items-center justify-center text-[11px] font-mono text-white/70 p-2 text-center">
+                        {att.file_name || 'Attachment'}
+                      </div>
+                    )}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {canReviewSafetyReports(role) && detailData.report.status !== 'closed' && (
+            <div className="rounded-2xl bg-slate-950/70 border border-amber-500/25 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+                <ShieldCheck size={15} />
+                <span>{lang === 'bm' ? 'Panel Semakan Pegawai Keselamatan' : 'Safety Officer Verification Panel'}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
+                    {lang === 'bm' ? 'Keterukan Disahkan' : 'Verified Severity'}
+                  </label>
+                  <select
+                    value={reviewSeverity}
+                    onChange={(e) => setReviewSeverity(e.target.value as SafetyReportSeverity)}
+                    className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                  >
+                    {SAFETY_REPORT_SEVERITIES.map((s) => (
+                      <option key={s} value={s}>
+                        {SEVERITY_LABELS[s][lang]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
+                    {lang === 'bm' ? 'Nota Semakan / Sebab Keputusan' : 'Review Notes / Decision Reason'}
+                  </label>
+                  <input
+                    type="text"
+                    value={reviewNotes}
+                    onChange={(e) => setReviewNotes(e.target.value)}
+                    placeholder={lang === 'bm' ? 'Wajib diisi jika ditolak atau perlu info lanjut' : 'Required for Reject or More Info'}
+                    className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={isReviewing}
+                  onClick={() => handleReviewDecision('under_review')}
+                  className="liquid-glass hover:bg-white/10 text-white font-bold text-xs px-3 py-2 rounded-xl border border-white/15 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Clock size={13} />
+                  <span>{lang === 'bm' ? 'Dalam Semakan' : 'Under Review'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isReviewing}
+                  onClick={() => handleReviewDecision('more_info_required')}
+                  className="liquid-glass hover:bg-amber-500/15 text-amber-300 font-bold text-xs px-3 py-2 rounded-xl border border-amber-500/30 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MessageSquare size={13} />
+                  <span>{lang === 'bm' ? 'Perlu Info Lanjut' : 'Need More Info'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isReviewing}
+                  onClick={() => handleReviewDecision('verified')}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 size={13} />
+                  <span>{lang === 'bm' ? 'Sahkan Laporan' : 'Verify Report'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isReviewing}
+                  onClick={() => handleReviewDecision('rejected')}
+                  className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                >
+                  <XCircle size={13} />
+                  <span>{lang === 'bm' ? 'Tolak' : 'Reject'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* PHASE 3: STRUCTURED INVESTIGATION */}
+          {isVerifiedReportStatus(detailData.report.status) && (
+            <div className="rounded-2xl bg-white/[0.04] border border-white/15 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <FileSearch size={15} className="text-amber-300" />
+                <span>{lang === 'bm' ? 'Siasatan & Punca Kejadian (Fasa 3)' : 'Investigation & Root Cause Analysis'}</span>
+              </div>
+
+              {canReviewSafetyReports(role) && detailData.report.status !== 'closed' ? (
+                <form onSubmit={handleSaveInvestigation} className="space-y-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
+                        {lang === 'bm' ? 'Kategori Punca' : 'Root Cause Category'}
+                      </label>
+                      <select
+                        value={rootCauseCategory}
+                        onChange={(e) => setRootCauseCategory(e.target.value as RootCauseCategory)}
+                        className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                      >
+                        {ROOT_CAUSE_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {ROOT_CAUSE_LABELS[c][lang]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
+                        {lang === 'bm' ? 'Ringkasan Punca Utama' : 'Root Cause Summary'}
+                      </label>
+                      <input
+                        type="text"
+                        value={rootCauseSummary}
+                        onChange={(e) => setRootCauseSummary(e.target.value)}
+                        placeholder={lang === 'bm' ? 'cth: Penebat kabel rosak berhampiran perancah basah' : 'e.g. Damaged cable insulation near wet scaffolding'}
+                        className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={investigationNotes}
+                    onChange={(e) => setInvestigationNotes(e.target.value)}
+                    placeholder={lang === 'bm' ? 'Nota siasatan terperinci / keterangan saksi...' : 'Detailed investigation findings / witness statements...'}
+                    className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSavingInvestigation}
+                    className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs px-3.5 py-2 rounded-xl border border-amber-500/30 cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingInvestigation
+                      ? (lang === 'bm' ? 'Menyimpan...' : 'Saving...')
+                      : (lang === 'bm' ? 'Simpan Hasil Siasatan' : 'Save Investigation Findings')}
+                  </button>
+                </form>
+              ) : (
+                <div className="text-xs text-white/75 space-y-1">
+                  {detailData.report.root_cause_category && (
+                    <p className="font-mono text-[11px] text-amber-300">
+                      {ROOT_CAUSE_LABELS[detailData.report.root_cause_category as RootCauseCategory]?.[lang] || detailData.report.root_cause_category}
+                    </p>
+                  )}
+                  <p>{detailData.report.root_cause_summary || (lang === 'bm' ? 'Tiada ringkasan punca direkodkan.' : 'No root cause summary recorded yet.')}</p>
+                  {detailData.report.investigation_notes && <p className="text-white/60">{detailData.report.investigation_notes}</p>}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PHASE 4: LINKED CORRECTIVE ACTIONS (CAPA) */}
+          {isVerifiedReportStatus(detailData.report.status) && (
+            <div className="rounded-2xl bg-white/[0.04] border border-white/15 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <CheckSquare size={15} className="text-emerald-400" />
+                  <span>
+                    {lang === 'bm' ? 'Tindakan Pembetulan (CAPA)' : 'Corrective Actions'} ({detailData.actions.length})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {onNavigateToActions && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileDetailOpen(false);
+                        onNavigateToActions();
+                      }}
+                      className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
+                    >
+                      {lang === 'bm' ? 'Buka Papan CAPA →' : 'Open Actions Board →'}
+                    </button>
+                  )}
+                  {canCreateOrVerifyActions(role) && detailData.report.status !== 'closed' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateActionForm((prev) => !prev)}
+                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus size={12} />
+                      <span>{lang === 'bm' ? 'Cipta Tindakan' : 'Create Action'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {showCreateActionForm && (
+                <form onSubmit={handleCreateAction} className="rounded-xl bg-slate-950/80 border border-emerald-500/30 p-3.5 space-y-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={actionTitle}
+                      onChange={(e) => setActionTitle(e.target.value)}
+                      placeholder={lang === 'bm' ? 'Tajuk tindakan *' : 'Action title *'}
+                      className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white sm:col-span-2"
+                    />
+                    <textarea
+                      required
+                      rows={2}
+                      value={actionRequired}
+                      onChange={(e) => setActionRequired(e.target.value)}
+                      placeholder={lang === 'bm' ? 'Langkah pembetulan diperlukan *' : 'Required corrective action *'}
+                      className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white sm:col-span-2"
+                    />
+                    <select
+                      value={actionPriority}
+                      onChange={(e) => setActionPriority(e.target.value as CorrectiveActionPriority)}
+                      className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                    >
+                      {CORRECTIVE_ACTION_PRIORITIES.map((p) => (
+                        <option key={p} value={p}>
+                          {ACTION_PRIORITY_LABELS[p][lang]}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      required
+                      value={actionDueDate}
+                      onChange={(e) => setActionDueDate(e.target.value)}
+                      className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                    {members.length > 0 && (
+                      <select
+                        value={actionAssigneeUserId}
+                        onChange={(e) => {
+                          setActionAssigneeUserId(e.target.value);
+                          const found = members.find((m) => m.user_id === e.target.value);
+                          if (found?.users?.full_name) setActionAssigneeName(found.users.full_name);
+                        }}
+                        className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                      >
+                        <option value="">{lang === 'bm' ? '-- Pilih Ahli Pasukan --' : '-- Pick Team Member (Optional) --'}</option>
+                        {members.map((m) => (
+                          <option key={m.id} value={m.user_id}>
+                            {m.users?.full_name || m.users?.email}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      type="text"
+                      required={!actionAssigneeUserId}
+                      value={actionAssigneeName}
+                      onChange={(e) => setActionAssigneeName(e.target.value)}
+                      placeholder={lang === 'bm' ? 'Nama PIC / Kontraktor *' : 'Assigned person / PIC name *'}
+                      className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setShowCreateActionForm(false)} className="liquid-glass text-white/70 text-xs font-bold px-3 py-1.5 rounded-xl border border-white/15 cursor-pointer">
+                      {lang === 'bm' ? 'Batal' : 'Cancel'}
+                    </button>
+                    <button type="submit" disabled={isCreatingAction} className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50">
+                      {isCreatingAction ? (lang === 'bm' ? 'Menyimpan...' : 'Assigning...') : (lang === 'bm' ? 'Tugaskan Tindakan' : 'Assign Action')}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {detailData.actions.length === 0 ? (
+                <p className="text-xs text-white/50">
+                  {lang === 'bm' ? 'Tiada tindakan pembetulan dicipta lagi.' : 'No corrective actions created for this report yet.'}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {detailData.actions.map((act) => (
+                    <div key={act.id} className="rounded-xl bg-black/30 border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-black text-amber-300">{act.reference_code}</span>
+                          <span className="font-bold text-white">{act.title}</span>
+                          {act.is_overdue && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-600 text-white font-bold">
+                              OVERDUE
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-mono text-white/50">
+                          {act.assigned_to_name} · Due {act.due_date}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+                          act.status === 'verified_complete'
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-200 border-amber-500/30'
+                        }`}
+                      >
+                        {ACTION_STATUS_LABELS[act.status as CorrectiveActionStatus]?.[lang] || act.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* REPORT CLOSURE PANEL */}
+              {canReviewSafetyReports(role) && detailData.report.status !== 'closed' && (
+                (() => {
+                  const closureCheck = canCloseSafetyReport(detailData.report.status, detailData.actions);
+                  return (
+                    <div className="border-t border-white/10 pt-3 space-y-2">
+                      {!closureCheck.allowed && (
+                        <p className="text-[11px] text-amber-300 flex items-center gap-1.5">
+                          <Lock size={13} />
+                          <span>{closureCheck.reason}</span>
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          value={closureNotes}
+                          onChange={(e) => setClosureNotes(e.target.value)}
+                          placeholder={lang === 'bm' ? 'Nota penutupan laporan (pilihan)...' : 'Closure summary notes (optional)...'}
+                          className="flex-1 min-w-[180px] rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={!closureCheck.allowed || isClosingReport}
+                          onClick={handleCloseReport}
+                          className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 size={14} />
+                          <span>{isClosingReport ? (lang === 'bm' ? 'Menutup...' : 'Closing...') : (lang === 'bm' ? 'Tutup Laporan' : 'Close Report')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-mono uppercase text-white/60">
+              {lang === 'bm' ? 'Rekod Jejak Audit' : 'Audit Timeline'}
+            </h4>
+            <div className="space-y-2">
+              {detailData.events.map((ev) => (
+                <div key={ev.id} className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-white">{ev.actor_name || ev.actor_role}</span>
+                    <span className="text-white/50"> → </span>
+                    <span className="font-mono text-amber-300">{ev.to_status}</span>
+                    {ev.comment && <p className="text-[11px] text-white/65 mt-0.5">{ev.comment}</p>}
+                  </div>
+                  <span className="text-[10px] font-mono text-white/40 shrink-0">
+                    {new Date(ev.created_at).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-5">
       <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-200">
@@ -456,7 +904,7 @@ export function SafetyReportsSection({
               onClick={() => setBucketTab(tab.id)}
               className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
                 bucketTab === tab.id
-                  ? 'bg-red-600 text-white border-red-500'
+                  ? 'bg-red-600 text-white border-red-500 shadow-lg'
                   : 'liquid-glass text-white/75 border-white/15 hover:bg-white/10'
               }`}
             >
@@ -492,29 +940,48 @@ export function SafetyReportsSection({
         </div>
       </div>
 
-      {isLoading ? (
-        <div className="liquid-glass rounded-3xl border border-white/10 p-10 text-center text-xs text-white/50">
-          {lang === 'bm' ? 'Memuatkan laporan keselamatan...' : 'Loading safety reports...'}
-        </div>
-      ) : visibleReports.length === 0 ? (
-        <div className="liquid-glass rounded-3xl border border-white/10 p-10 text-center text-xs text-white/50">
-          {lang === 'bm' ? 'Tiada laporan dalam kategori ini.' : 'No reports in this category.'}
-        </div>
-      ) : (
+      {/* DESKTOP SPLIT-PANE MASTER-DETAIL WORKSPACE */}
+      <div className="xl:grid xl:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] gap-5 items-start">
         <div className="space-y-3">
-          {visibleReports.map((r) => {
-            const catLabel = CATEGORY_LABELS[r.category as SafetyReportCategory]?.[lang] || r.category;
-            const statusLabel = REPORT_STATUS_LABELS[r.status as keyof typeof REPORT_STATUS_LABELS]?.[lang] || r.status;
-            const sev = (r.verified_severity || r.reported_severity) as SafetyReportSeverity;
-            return (
-              <div
-                key={r.id}
-                onClick={() => openReportDetail(r.id)}
-                className="liquid-glass rounded-2xl border border-white/15 hover:border-white/30 p-4 flex flex-wrap items-center justify-between gap-3 transition cursor-pointer"
-              >
-                <div className="space-y-1 max-w-2xl">
-                  <div className="flex flex-wrap items-center gap-2">
+          {isLoading ? (
+            <div className="liquid-glass rounded-3xl border border-white/10 p-10 text-center text-xs text-white/50">
+              {lang === 'bm' ? 'Memuatkan laporan keselamatan...' : 'Loading safety reports...'}
+            </div>
+          ) : visibleReports.length === 0 ? (
+            <div className="liquid-glass rounded-3xl border border-white/10 p-10 text-center text-xs text-white/50">
+              {lang === 'bm' ? 'Tiada laporan dalam kategori ini.' : 'No reports in this category.'}
+            </div>
+          ) : (
+            visibleReports.map((r) => {
+              const catLabel = CATEGORY_LABELS[r.category as SafetyReportCategory]?.[lang] || r.category;
+              const statusLabel = REPORT_STATUS_LABELS[r.status as keyof typeof REPORT_STATUS_LABELS]?.[lang] || r.status;
+              const sev = (r.verified_severity || r.reported_severity) as SafetyReportSeverity;
+              const isSelected = selectedReportId === r.id;
+              return (
+                <div
+                  key={r.id}
+                  onClick={() => openReportDetail(r.id, typeof window !== 'undefined' ? window.innerWidth < 1280 : true)}
+                  className={`liquid-glass rounded-2xl p-4 space-y-2 transition cursor-pointer ${
+                    isSelected
+                      ? 'border-red-500/60 bg-white/[0.06] shadow-lg shadow-red-600/10'
+                      : 'border-white/15 hover:border-white/30'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-xs font-black text-amber-300">{r.reference_code}</span>
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        isVerifiedReportStatus(r.status)
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : r.status === 'rejected'
+                          ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                          : 'bg-amber-500/20 text-amber-200 border-amber-500/30'
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-white/10 text-white/80">
                       {r.organization_sites?.name || 'Site'}
                     </span>
@@ -536,25 +1003,15 @@ export function SafetyReportsSection({
                     {r.submitted_by_name} · {new Date(r.occurred_at).toLocaleString()}
                   </p>
                 </div>
-
-                <div>
-                  <span
-                    className={`text-[11px] font-bold px-3 py-1 rounded-full border ${
-                      isVerifiedReportStatus(r.status)
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                        : r.status === 'rejected'
-                        ? 'bg-red-500/20 text-red-300 border-red-500/30'
-                        : 'bg-amber-500/20 text-amber-200 border-amber-500/30'
-                    }`}
-                  >
-                    {statusLabel}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
-      )}
+
+        <div className="hidden xl:block liquid-glass-strong rounded-3xl p-6 sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto">
+          {renderInspectorPanel(false)}
+        </div>
+      </div>
 
       {/* SUBMIT REPORT MODAL */}
       {showSubmitModal && (
@@ -721,439 +1178,11 @@ export function SafetyReportsSection({
         </div>
       )}
 
-      {/* REPORT DETAIL & OFFICER REVIEW MODAL */}
-      {selectedReportId && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="liquid-glass rounded-3xl border border-white/20 w-full max-w-2xl p-6 space-y-5 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-mono text-xs font-black text-amber-300">
-                  {detailData?.report?.reference_code || 'Loading...'}
-                </p>
-                <h3 className="text-lg font-black text-white">
-                  {detailData?.report
-                    ? CATEGORY_LABELS[detailData.report.category as SafetyReportCategory]?.[lang] || detailData.report.category
-                    : 'Safety Report'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedReportId(null);
-                  setDetailData(null);
-                }}
-                className="text-white/50 hover:text-white cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {isLoadingDetail || !detailData ? (
-              <p className="text-xs text-white/50 py-10 text-center">{lang === 'bm' ? 'Memuatkan butiran...' : 'Loading details...'}</p>
-            ) : (
-              <>
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-2 text-xs">
-                  <div className="flex flex-wrap gap-2 text-[11px] font-mono text-white/65">
-                    <span>Site: {detailData.report.organization_sites?.name}</span>
-                    <span>·</span>
-                    <span>Reported: {detailData.report.reported_severity}</span>
-                    <span>·</span>
-                    <span>By: {detailData.report.submitted_by_name}</span>
-                  </div>
-                  <p className="text-white leading-relaxed">{detailData.report.description}</p>
-                  {detailData.report.immediate_action && (
-                    <p className="text-emerald-300">
-                      <strong>{lang === 'bm' ? 'Tindakan Segera:' : 'Immediate Action:'}</strong> {detailData.report.immediate_action}
-                    </p>
-                  )}
-                  {detailData.report.equipment_ref && (
-                    <p className="text-white/70 font-mono">Equipment: {detailData.report.equipment_ref}</p>
-                  )}
-                </div>
-
-                {detailData.attachments.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-mono uppercase text-white/60 flex items-center gap-1.5">
-                      <FileImage size={14} />
-                      <span>{lang === 'bm' ? 'Bukti Lampiran' : 'Attached Evidence'}</span>
-                    </h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      {detailData.attachments.map((att) => (
-                        <a
-                          key={att.id}
-                          href={att.signed_url || '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-xl overflow-hidden border border-white/15 bg-black/40 block hover:border-amber-400/50 transition"
-                        >
-                          {att.mime_type?.startsWith('image/') && att.signed_url ? (
-                            <img src={att.signed_url} alt={att.file_name || 'Evidence'} className="w-full h-28 object-cover" />
-                          ) : (
-                            <div className="h-28 flex items-center justify-center text-[11px] font-mono text-white/70 p-2 text-center">
-                              {att.file_name || 'Attachment'}
-                            </div>
-                          )}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {canReviewSafetyReports(role) && detailData.report.status !== 'closed' && (
-                  <div className="rounded-2xl bg-slate-950/70 border border-amber-500/25 p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
-                      <ShieldCheck size={15} />
-                      <span>{lang === 'bm' ? 'Panel Semakan Pegawai Keselamatan' : 'Safety Officer Verification Panel'}</span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
-                          {lang === 'bm' ? 'Keterukan Disahkan' : 'Verified Severity'}
-                        </label>
-                        <select
-                          value={reviewSeverity}
-                          onChange={(e) => setReviewSeverity(e.target.value as SafetyReportSeverity)}
-                          className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                        >
-                          {SAFETY_REPORT_SEVERITIES.map((s) => (
-                            <option key={s} value={s}>
-                              {SEVERITY_LABELS[s][lang]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
-                          {lang === 'bm' ? 'Nota Semakan / Sebab Keputusan' : 'Review Notes / Decision Reason'}
-                        </label>
-                        <input
-                          type="text"
-                          value={reviewNotes}
-                          onChange={(e) => setReviewNotes(e.target.value)}
-                          placeholder={lang === 'bm' ? 'Wajib diisi jika ditolak atau perlu info lanjut' : 'Required for Reject or More Info'}
-                          className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={isReviewing}
-                        onClick={() => handleReviewDecision('under_review')}
-                        className="liquid-glass hover:bg-white/10 text-white font-bold text-xs px-3 py-2 rounded-xl border border-white/15 flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Clock size={13} />
-                        <span>{lang === 'bm' ? 'Dalam Semakan' : 'Under Review'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isReviewing}
-                        onClick={() => handleReviewDecision('more_info_required')}
-                        className="liquid-glass hover:bg-amber-500/15 text-amber-300 font-bold text-xs px-3 py-2 rounded-xl border border-amber-500/30 flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <MessageSquare size={13} />
-                        <span>{lang === 'bm' ? 'Perlu Info Lanjut' : 'Need More Info'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isReviewing}
-                        onClick={() => handleReviewDecision('verified')}
-                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <CheckCircle2 size={13} />
-                        <span>{lang === 'bm' ? 'Sahkan Laporan' : 'Verify Report'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isReviewing}
-                        onClick={() => handleReviewDecision('rejected')}
-                        className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <XCircle size={13} />
-                        <span>{lang === 'bm' ? 'Tolak' : 'Reject'}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* PHASE 3: STRUCTURED INVESTIGATION */}
-                {isVerifiedReportStatus(detailData.report.status) && (
-                  <div className="rounded-2xl bg-white/5 border border-white/15 p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-white">
-                      <FileSearch size={15} className="text-amber-300" />
-                      <span>{lang === 'bm' ? 'Siasatan & Punca Kejadian (Fasa 3)' : 'Investigation & Root Cause Analysis'}</span>
-                    </div>
-
-                    {canReviewSafetyReports(role) && detailData.report.status !== 'closed' ? (
-                      <form onSubmit={handleSaveInvestigation} className="space-y-2.5 text-xs">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
-                              {lang === 'bm' ? 'Kategori Punca' : 'Root Cause Category'}
-                            </label>
-                            <select
-                              value={rootCauseCategory}
-                              onChange={(e) => setRootCauseCategory(e.target.value as RootCauseCategory)}
-                              className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                            >
-                              {ROOT_CAUSE_CATEGORIES.map((c) => (
-                                <option key={c} value={c}>
-                                  {ROOT_CAUSE_LABELS[c][lang]}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase text-white/55 mb-1">
-                              {lang === 'bm' ? 'Ringkasan Punca Utama' : 'Root Cause Summary'}
-                            </label>
-                            <input
-                              type="text"
-                              value={rootCauseSummary}
-                              onChange={(e) => setRootCauseSummary(e.target.value)}
-                              placeholder={lang === 'bm' ? 'cth: Penebat kabel rosak berhampiran perancah basah' : 'e.g. Damaged cable insulation near wet scaffolding'}
-                              className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                            />
-                          </div>
-                        </div>
-                        <textarea
-                          rows={2}
-                          value={investigationNotes}
-                          onChange={(e) => setInvestigationNotes(e.target.value)}
-                          placeholder={lang === 'bm' ? 'Nota siasatan terperinci / keterangan saksi...' : 'Detailed investigation findings / witness statements...'}
-                          className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                        />
-                        <button
-                          type="submit"
-                          disabled={isSavingInvestigation}
-                          className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs px-3.5 py-2 rounded-xl border border-amber-500/30 cursor-pointer disabled:opacity-50"
-                        >
-                          {isSavingInvestigation
-                            ? (lang === 'bm' ? 'Menyimpan...' : 'Saving...')
-                            : (lang === 'bm' ? 'Simpan Hasil Siasatan' : 'Save Investigation Findings')}
-                        </button>
-                      </form>
-                    ) : (
-                      <div className="text-xs text-white/75 space-y-1">
-                        {detailData.report.root_cause_category && (
-                          <p className="font-mono text-[11px] text-amber-300">
-                            {ROOT_CAUSE_LABELS[detailData.report.root_cause_category as RootCauseCategory]?.[lang] || detailData.report.root_cause_category}
-                          </p>
-                        )}
-                        <p>{detailData.report.root_cause_summary || (lang === 'bm' ? 'Tiada ringkasan punca direkodkan.' : 'No root cause summary recorded yet.')}</p>
-                        {detailData.report.investigation_notes && <p className="text-white/60">{detailData.report.investigation_notes}</p>}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* PHASE 4: LINKED CORRECTIVE ACTIONS (CAPA) */}
-                {isVerifiedReportStatus(detailData.report.status) && (
-                  <div className="rounded-2xl bg-white/5 border border-white/15 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-white">
-                        <CheckSquare size={15} className="text-emerald-400" />
-                        <span>
-                          {lang === 'bm' ? 'Tindakan Pembetulan (CAPA)' : 'Corrective Actions'} ({detailData.actions.length})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {onNavigateToActions && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedReportId(null);
-                              onNavigateToActions();
-                            }}
-                            className="text-[11px] font-bold text-amber-300 hover:underline cursor-pointer"
-                          >
-                            {lang === 'bm' ? 'Buka Papan CAPA →' : 'Open Actions Board →'}
-                          </button>
-                        )}
-                        {canCreateOrVerifyActions(role) && detailData.report.status !== 'closed' && (
-                          <button
-                            type="button"
-                            onClick={() => setShowCreateActionForm((prev) => !prev)}
-                            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus size={12} />
-                            <span>{lang === 'bm' ? 'Cipta Tindakan' : 'Create Action'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {showCreateActionForm && (
-                      <form onSubmit={handleCreateAction} className="rounded-xl bg-slate-950/80 border border-emerald-500/30 p-3.5 space-y-2.5 text-xs">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <input
-                            type="text"
-                            required
-                            value={actionTitle}
-                            onChange={(e) => setActionTitle(e.target.value)}
-                            placeholder={lang === 'bm' ? 'Tajuk tindakan *' : 'Action title *'}
-                            className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white sm:col-span-2"
-                          />
-                          <textarea
-                            required
-                            rows={2}
-                            value={actionRequired}
-                            onChange={(e) => setActionRequired(e.target.value)}
-                            placeholder={lang === 'bm' ? 'Langkah pembetulan diperlukan *' : 'Required corrective action *'}
-                            className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white sm:col-span-2"
-                          />
-                          <select
-                            value={actionPriority}
-                            onChange={(e) => setActionPriority(e.target.value as CorrectiveActionPriority)}
-                            className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                          >
-                            {CORRECTIVE_ACTION_PRIORITIES.map((p) => (
-                              <option key={p} value={p}>
-                                {ACTION_PRIORITY_LABELS[p][lang]}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="date"
-                            required
-                            value={actionDueDate}
-                            onChange={(e) => setActionDueDate(e.target.value)}
-                            className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                          />
-                          {members.length > 0 && (
-                            <select
-                              value={actionAssigneeUserId}
-                              onChange={(e) => {
-                                setActionAssigneeUserId(e.target.value);
-                                const found = members.find((m) => m.user_id === e.target.value);
-                                if (found?.users?.full_name) setActionAssigneeName(found.users.full_name);
-                              }}
-                              className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                            >
-                              <option value="">{lang === 'bm' ? '-- Pilih Ahli Pasukan --' : '-- Pick Team Member (Optional) --'}</option>
-                              {members.map((m) => (
-                                <option key={m.id} value={m.user_id}>
-                                  {m.users?.full_name || m.users?.email}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <input
-                            type="text"
-                            required={!actionAssigneeUserId}
-                            value={actionAssigneeName}
-                            onChange={(e) => setActionAssigneeName(e.target.value)}
-                            placeholder={lang === 'bm' ? 'Nama PIC / Kontraktor *' : 'Assigned person / PIC name *'}
-                            className="w-full rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                          />
-                        </div>
-                        <div className="flex justify-end gap-2">
-                          <button type="button" onClick={() => setShowCreateActionForm(false)} className="liquid-glass text-white/70 text-xs font-bold px-3 py-1.5 rounded-xl border border-white/15 cursor-pointer">
-                            {lang === 'bm' ? 'Batal' : 'Cancel'}
-                          </button>
-                          <button type="submit" disabled={isCreatingAction} className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-1.5 rounded-xl cursor-pointer disabled:opacity-50">
-                            {isCreatingAction ? (lang === 'bm' ? 'Menyimpan...' : 'Assigning...') : (lang === 'bm' ? 'Tugaskan Tindakan' : 'Assign Action')}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {detailData.actions.length === 0 ? (
-                      <p className="text-xs text-white/50">
-                        {lang === 'bm' ? 'Tiada tindakan pembetulan dicipta lagi.' : 'No corrective actions created for this report yet.'}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {detailData.actions.map((act) => (
-                          <div key={act.id} className="rounded-xl bg-black/30 border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono font-black text-amber-300">{act.reference_code}</span>
-                                <span className="font-bold text-white">{act.title}</span>
-                                {act.is_overdue && (
-                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-600 text-white font-bold">
-                                    OVERDUE
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] font-mono text-white/50">
-                                {act.assigned_to_name} · Due {act.due_date}
-                              </p>
-                            </div>
-                            <span
-                              className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
-                                act.status === 'verified_complete'
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                                  : 'bg-amber-500/15 text-amber-200 border-amber-500/30'
-                              }`}
-                            >
-                              {ACTION_STATUS_LABELS[act.status as CorrectiveActionStatus]?.[lang] || act.status}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* REPORT CLOSURE PANEL */}
-                    {canReviewSafetyReports(role) && detailData.report.status !== 'closed' && (
-                      (() => {
-                        const closureCheck = canCloseSafetyReport(detailData.report.status, detailData.actions);
-                        return (
-                          <div className="border-t border-white/10 pt-3 space-y-2">
-                            {!closureCheck.allowed && (
-                              <p className="text-[11px] text-amber-300 flex items-center gap-1.5">
-                                <Lock size={13} />
-                                <span>{closureCheck.reason}</span>
-                              </p>
-                            )}
-                            <div className="flex flex-wrap gap-2">
-                              <input
-                                type="text"
-                                value={closureNotes}
-                                onChange={(e) => setClosureNotes(e.target.value)}
-                                placeholder={lang === 'bm' ? 'Nota penutupan laporan (pilihan)...' : 'Closure summary notes (optional)...'}
-                                className="flex-1 min-w-[180px] rounded-xl bg-slate-900 border border-white/15 px-3 py-2 text-xs text-white"
-                              />
-                              <button
-                                type="button"
-                                disabled={!closureCheck.allowed || isClosingReport}
-                                onClick={handleCloseReport}
-                                className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <CheckCircle2 size={14} />
-                                <span>{isClosingReport ? (lang === 'bm' ? 'Menutup...' : 'Closing...') : (lang === 'bm' ? 'Tutup Laporan' : 'Close Report')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })()
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <h4 className="text-xs font-mono uppercase text-white/60">
-                    {lang === 'bm' ? 'Rekod Jejak Audit' : 'Audit Timeline'}
-                  </h4>
-                  <div className="space-y-2">
-                    {detailData.events.map((ev) => (
-                      <div key={ev.id} className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs flex items-center justify-between gap-2">
-                        <div>
-                          <span className="font-bold text-white">{ev.actor_name || ev.actor_role}</span>
-                          <span className="text-white/50"> → </span>
-                          <span className="font-mono text-amber-300">{ev.to_status}</span>
-                          {ev.comment && <p className="text-[11px] text-white/65 mt-0.5">{ev.comment}</p>}
-                        </div>
-                        <span className="text-[10px] font-mono text-white/40 shrink-0">
-                          {new Date(ev.created_at).toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
+      {/* MOBILE / TABLET REPORT DETAIL MODAL (< xl) */}
+      {mobileDetailOpen && selectedReportId && (
+        <div className="xl:hidden fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="liquid-glass-strong rounded-3xl w-full max-w-2xl p-6 max-h-[92vh] overflow-y-auto">
+            {renderInspectorPanel(true)}
           </div>
         </div>
       )}

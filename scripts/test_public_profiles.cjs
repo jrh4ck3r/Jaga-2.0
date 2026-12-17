@@ -20,7 +20,7 @@ async function run() {
   const card = createFounderVCard();
   check(card.startsWith('BEGIN:VCARD\r\nVERSION:3.0\r\n') && card.endsWith('END:VCARD\r\n'), 'vCard 3.0 CRLF framing');
   check(card.includes('N:Rao;Tharshann;;;\r\n') && card.includes('FN:Tharshann Rao\r\n') && card.includes('TITLE:Founder & Proprietor'), 'structured importable identity');
-  check(card.includes('TEL;TYPE=WORK,VOICE:+601171113184') && card.includes('EMAIL;TYPE=INTERNET,WORK:business@jagamy.com'), 'approved business contacts only');
+  check(card.includes('TEL;TYPE=WORK,VOICE:+601171113184') && card.includes('EMAIL;TYPE=INTERNET,WORK:jagamybiz@gmail.com'), 'approved business contacts only');
   check(!/ADR:|BDAY:|UID:|MyKad/i.test(card), 'no address or private personal identifiers in vCard');
   assert.equal(escapeVCardText('A\\B;C,D\r\nTEL:injected'), 'A\\\\B\\;C\\,D\\nTEL:injected');
   check(true, 'delimiter escaping and property-injection protection');
@@ -65,7 +65,7 @@ async function run() {
       check(await page.locator('h1').count() === 1, `${route} independent semantic page`);
       await page.reload(); await page.waitForLoadState('networkidle');
       check(await page.locator('h1').isVisible(), `${route} survives browser refresh`);
-      check(await page.locator('a[href^="https://wa.me/601171113184?"]').count() > 0 && await page.locator('a[href^="mailto:business@jagamy.com"]').count() > 0, `${route} correct business WhatsApp/email links`);
+      check(await page.locator('a[href^="https://wa.me/601171113184?"]').count() > 0 && await page.locator('a[href^="mailto:jagamybiz@gmail.com"]').count() > 0, `${route} correct business WhatsApp/email links`);
       await page.screenshot({ path: path.join(output, `${route.slice(1)}-desktop.png`), fullPage: true });
       if (route === '/company-profile') await page.screenshot({ path: path.join(output, 'company-profile-desktop-preview.png') });
       for (const width of [320, 390, 768]) {
@@ -86,7 +86,7 @@ async function run() {
         await download.saveAs(path.join(output, download.suggestedFilename()));
         check(fs.readFileSync(path.join(output, download.suggestedFilename()), 'utf8') === card, 'downloaded vCard is byte-for-byte correct');
         await page.getByRole('button', { name: 'Copy business email' }).click();
-        check(await page.evaluate(() => navigator.clipboard.readText()) === 'business@jagamy.com', 'copy email action works');
+        check(await page.evaluate(() => navigator.clipboard.readText()) === 'jagamybiz@gmail.com', 'copy email action works');
         await page.getByRole('button', { name: 'Copy card link' }).click();
         check(await page.evaluate(() => navigator.clipboard.readText()) === 'https://jagamy.com/founder', 'copy full HTTPS card link works');
         await page.context().grantPermissions([], { origin: base });

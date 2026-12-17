@@ -12,12 +12,16 @@ import {
   Plus,
   RefreshCw,
   CheckSquare,
+  Clock,
+  Activity,
+  BarChart3,
 } from 'lucide-react';
 import type { Language } from '../../lib/translations';
 import { db } from '../../lib/db';
 import {
   ORG_MEMBER_ROLES,
   canManageOrgMembers,
+  canViewSafetyIntelligence,
   type OrgMemberRole,
   type PdpaSafeWorkerSummary,
 } from '../../../shared/workforceSafety';
@@ -31,6 +35,7 @@ import { SitesSection } from './SitesSection';
 import { WorkforceRosterSection } from './WorkforceRosterSection';
 import { SafetyReportsSection } from './SafetyReportsSection';
 import { CorrectiveActionsSection } from './CorrectiveActionsSection';
+import { SafetyIntelligenceSection } from './SafetyIntelligenceSection';
 
 interface WorkforcePortalPageProps {
   lang: Language;
@@ -47,7 +52,7 @@ export function WorkforcePortalPage({
 }: WorkforcePortalPageProps) {
   const [orgs, setOrgs] = useState<PortalOrganization[]>([]);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId || '');
-  const [activeTab, setActiveTab] = useState<'overview' | 'sites' | 'workers' | 'reports' | 'actions' | 'team'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'sites' | 'workers' | 'reports' | 'actions' | 'intelligence' | 'team'>('overview');
   const [siteFilter, setSiteFilter] = useState('');
 
   const [isLoadingOrgs, setIsLoadingOrgs] = useState(true);
@@ -215,121 +220,213 @@ export function WorkforcePortalPage({
     hasActivatedQr: false,
   };
 
+  const navTabs = [
+    { id: 'overview', label: lang === 'bm' ? 'Ringkasan Syarikat' : 'Company Overview', icon: Building2 },
+    { id: 'sites', label: lang === 'bm' ? 'Tapak Projek' : 'Sites', icon: MapPin },
+    { id: 'workers', label: lang === 'bm' ? 'Pekerja & Kesediaan' : 'Workforce Roster', icon: Users },
+    { id: 'reports', label: lang === 'bm' ? 'Laporan Keselamatan' : 'Safety Reports', icon: AlertTriangle, badge: kpis.pendingReportsCount || 0 },
+    { id: 'actions', label: lang === 'bm' ? 'Tindakan Pembetulan' : 'Corrective Actions', icon: CheckSquare, badge: kpis.overdueActionsCount || 0 },
+    ...(canViewSafetyIntelligence(role)
+      ? [{ id: 'intelligence', label: lang === 'bm' ? 'Analitik & Laporan Bulanan' : 'Intelligence & Reports', icon: BarChart3 }]
+      : []),
+    ...(canManageOrgMembers(role)
+      ? [{ id: 'team', label: lang === 'bm' ? 'Pasukan & Peranan' : 'Team & Roles', icon: UserCog }]
+      : []),
+  ];
+
+  const activeNavItem = navTabs.find((item) => item.id === activeTab) || navTabs[0];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* HEADER */}
-      <div className="liquid-glass rounded-3xl border border-white/15 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-mono uppercase font-black px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
-              JAGA WORKFORCE
-            </span>
-            <span className="text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              {ROLE_LABELS[role]?.[lang] || role}
-            </span>
-            <span
-              className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full ${
-                planTier === 'workforce_safety_pro'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-white/10 text-white/70 border border-white/15'
-              }`}
-            >
-              {planTier === 'workforce_safety_pro' ? 'Workforce Safety Pro' : 'Workforce QR'}
-            </span>
+    <div className="min-h-screen w-full lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+      {/* FLUSH ATTACHED LEFT WORKFORCE SIDEBAR */}
+      <aside className="bg-[#060911]/95 backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-white/[0.08] lg:sticky lg:top-0 lg:h-screen flex flex-col justify-between">
+        <div className="p-4 border-b border-white/[0.08] flex items-center gap-2.5">
+          <img
+            src="/logo.png"
+            alt="jagamy Logo"
+            className="h-8 w-auto object-contain drop-shadow-[0_0_10px_rgba(255,42,42,0.45)] shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-display font-black tracking-tight text-white truncate">
+              JAGA <span className="text-[#FF2A2A]">WORKFORCE</span>
+            </div>
+            <div className="text-[10px] font-mono uppercase text-white/45 truncate">
+              Safety Management
+            </div>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-display font-black text-white">
-            {activeOrg?.name || 'Organization Portal'}
-          </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {orgs.length > 1 && (
-            <select
-              value={selectedOrgId}
-              onChange={(e) => {
-                setSelectedOrgId(e.target.value);
-                window.history.pushState({}, '', `/workforce/${e.target.value}`);
-              }}
-              className="rounded-2xl bg-slate-950 border border-white/20 px-3.5 py-2 text-xs text-white font-bold"
-            >
-              {orgs.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          )}
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+          {/* Organization Selector */}
+          <div className="space-y-1.5">
+            <label className="block text-[10px] font-mono uppercase tracking-wider text-white/45 px-1">
+              {lang === 'bm' ? 'Organisasi Aktif' : 'Organization'}
+            </label>
+            {orgs.length > 1 ? (
+              <select
+                value={selectedOrgId}
+                onChange={(e) => {
+                  setSelectedOrgId(e.target.value);
+                  window.history.pushState({}, '', `/workforce/${e.target.value}`);
+                }}
+                className="w-full rounded-xl bg-slate-950/80 border border-white/15 px-3 py-2 text-xs text-white font-bold cursor-pointer"
+              >
+                {orgs.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-xs font-bold text-white truncate">
+                {activeOrg?.name || 'Organization Portal'}
+              </div>
+            )}
+          </div>
+
+          {/* Vertical Nav Rail */}
+          <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+            {navTabs.map((tab, idx) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition shrink-0 cursor-pointer border ${
+                    isActive
+                      ? 'bg-gradient-to-r from-red-600/22 to-white/[0.06] text-white border-red-500/40 border-l-2 border-l-[#FF2A2A] shadow-lg'
+                      : 'text-white/65 hover:text-white hover:bg-white/[0.05] border-transparent'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className={`font-mono text-[10px] shrink-0 ${isActive ? 'text-[#FF4D4D]' : 'text-white/35'}`}>
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <Icon size={15} className={isActive ? 'text-[#FF2A2A]' : 'text-white/50'} />
+                    <span className="whitespace-nowrap">{tab.label}</span>
+                  </span>
+                  {typeof (tab as any).badge === 'number' && (tab as any).badge > 0 && (
+                    <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-red-600/25 text-red-300 border border-red-500/35">
+                      {(tab as any).badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Role & Tier Summary + Back Footer */}
+        <div className="p-3.5 border-t border-white/[0.08] space-y-2.5 shrink-0">
+          <div className="hidden lg:block space-y-1.5 px-1">
+            <div className="flex items-center justify-between text-[10px] font-mono">
+              <span className="text-white/45">ROLE</span>
+              <span className="text-amber-300 font-bold uppercase">{ROLE_LABELS[role]?.[lang] || role}</span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-mono">
+              <span className="text-white/45">PLAN</span>
+              <span className={planTier === 'workforce_safety_pro' ? 'text-emerald-300 font-bold' : 'text-white/75 font-bold'}>
+                {planTier === 'workforce_safety_pro' ? 'SAFETY PRO' : 'WORKFORCE QR'}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition text-center cursor-pointer"
+          >
+            ← {lang === 'bm' ? 'Kembali ke Dashboard' : 'Back to Dashboard'}
+          </button>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT COLUMN */}
+      <div className="min-w-0 flex flex-col min-h-screen">
+        {/* FLUSH STICKY WORKSPACE HEADER */}
+        <div className="sticky top-0 z-30 bg-[#04060B]/80 backdrop-blur-xl border-b border-white/[0.08] px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-mono uppercase font-black px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                {ROLE_LABELS[role]?.[lang] || role}
+              </span>
+              <span
+                className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full ${
+                  planTier === 'workforce_safety_pro'
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-white/10 text-white/70 border border-white/15'
+                }`}
+              >
+                {planTier === 'workforce_safety_pro' ? 'Workforce Safety Pro' : 'Workforce QR'}
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white truncate">
+              {activeNavItem.label} — <span className="text-white/65 font-semibold">{activeOrg?.name || 'Portal'}</span>
+            </h1>
+          </div>
+
           <button
             type="button"
             onClick={() => loadOrgData(selectedOrgId)}
-            className="liquid-glass hover:bg-white/10 text-white/80 font-bold text-xs px-3.5 py-2 rounded-2xl border border-white/15 flex items-center gap-1.5 cursor-pointer"
+            className="liquid-glass-pill hover:bg-white/10 text-white/85 font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
           >
             <RefreshCw size={13} className={isLoadingDashboard ? 'animate-spin' : ''} />
             <span>{lang === 'bm' ? 'Muat Semula' : 'Refresh'}</span>
           </button>
         </div>
-      </div>
 
-      {/* NAV TABS */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: 'overview', label: lang === 'bm' ? 'Ringkasan Syarikat' : 'Company Overview', icon: Building2 },
-          { id: 'sites', label: lang === 'bm' ? 'Tapak Projek' : 'Sites', icon: MapPin },
-          { id: 'workers', label: lang === 'bm' ? 'Pekerja & Kesediaan' : 'Workforce', icon: Users },
-          { id: 'reports', label: lang === 'bm' ? 'Laporan Keselamatan' : 'Safety Reports', icon: AlertTriangle },
-          { id: 'actions', label: lang === 'bm' ? 'Tindakan Pembetulan' : 'Corrective Actions', icon: CheckSquare },
-          ...(canManageOrgMembers(role)
-            ? [{ id: 'team', label: lang === 'bm' ? 'Pasukan & Peranan' : 'Team & Roles', icon: UserCog }]
-            : []),
-        ].map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-red-600 text-white shadow-lg'
-                  : 'liquid-glass text-white/75 border border-white/15 hover:bg-white/10'
-              }`}
-            >
-              <Icon size={14} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 sm:p-8 space-y-6">
 
-      {/* OVERVIEW TAB */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5">
-              <p className="text-[10px] font-mono uppercase text-white/50">{lang === 'bm' ? 'Jumlah Pekerja' : 'Total Workforce'}</p>
-              <p className="text-3xl font-black text-white mt-1">{kpis.totalWorkforce}</p>
-            </div>
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5">
-              <p className="text-[10px] font-mono uppercase text-white/50">{lang === 'bm' ? 'Tapak Aktif' : 'Active Sites'}</p>
-              <p className="text-3xl font-black text-white mt-1">{kpis.activeSites}</p>
-            </div>
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5">
-              <p className="text-[10px] font-mono uppercase text-white/50">{lang === 'bm' ? 'Kesediaan Kecemasan' : 'Emergency Readiness'}</p>
-              <p className="text-3xl font-black text-emerald-400 mt-1">{kpis.readinessPct}%</p>
-            </div>
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5">
-              <p className="text-[10px] font-mono uppercase text-white/50">{lang === 'bm' ? 'Laporan Belum Disemak' : 'Pending Reports'}</p>
-              <p className="text-3xl font-black text-amber-300 mt-1">{kpis.pendingReportsCount}</p>
-            </div>
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5">
-              <p className="text-[10px] font-mono uppercase text-white/50">{lang === 'bm' ? 'Tindakan Terbuka' : 'Open Actions'}</p>
-              <p className="text-3xl font-black text-white mt-1">{kpis.openActionsCount ?? 0}</p>
-            </div>
-            <div className="liquid-glass rounded-3xl border border-red-500/25 p-5">
-              <p className="text-[10px] font-mono uppercase text-red-300/80">{lang === 'bm' ? 'Tindakan Lewat' : 'Overdue Tasks'}</p>
-              <p className="text-3xl font-black text-red-400 mt-1">{kpis.overdueActionsCount ?? 0}</p>
-            </div>
-          </div>
+          {/* OVERVIEW TAB */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              {/* Sentinel 6-Cell Hairline Telemetry Bar */}
+              <div className="sentinel-card rounded-3xl overflow-hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-center justify-between text-white/45 mb-2">
+                    <span className="text-[10px] font-mono uppercase">01 {lang === 'bm' ? 'Pekerja' : 'Workforce'}</span>
+                    <Users size={14} className="text-white/45" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.totalWorkforce}</p>
+                </div>
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-center justify-between text-white/45 mb-2">
+                    <span className="text-[10px] font-mono uppercase">02 {lang === 'bm' ? 'Tapak Aktif' : 'Active Sites'}</span>
+                    <MapPin size={14} className="text-white/45" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.activeSites}</p>
+                </div>
+                <div className="p-4 sm:p-5 bg-emerald-500/[0.03]">
+                  <div className="flex items-center justify-between text-emerald-300/70 mb-2">
+                    <span className="text-[10px] font-mono uppercase">03 {lang === 'bm' ? 'Kesediaan' : 'Readiness'}</span>
+                    <ShieldCheck size={14} className="text-emerald-400" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-emerald-400 tabular-nums">{kpis.readinessPct}%</p>
+                </div>
+                <div className="p-4 sm:p-5 bg-amber-500/[0.03]">
+                  <div className="flex items-center justify-between text-amber-300/75 mb-2">
+                    <span className="text-[10px] font-mono uppercase">04 {lang === 'bm' ? 'Belum Disemak' : 'Pending'}</span>
+                    <AlertTriangle size={14} className="text-amber-300" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-amber-300 tabular-nums">{kpis.pendingReportsCount}</p>
+                </div>
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-center justify-between text-white/45 mb-2">
+                    <span className="text-[10px] font-mono uppercase">05 {lang === 'bm' ? 'Tindakan' : 'Actions'}</span>
+                    <Clock size={14} className="text-white/55" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.openActionsCount ?? 0}</p>
+                </div>
+                <div className={`p-4 sm:p-5 ${(kpis.overdueActionsCount ?? 0) > 0 ? 'bg-red-950/35' : ''}`}>
+                  <div className="flex items-center justify-between text-red-300/80 mb-2">
+                    <span className="text-[10px] font-mono uppercase">06 {lang === 'bm' ? 'Lewat Tempoh' : 'Overdue'}</span>
+                    <Activity size={14} className="text-red-400" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-red-400 tabular-nums">{kpis.overdueActionsCount ?? 0}</p>
+                </div>
+              </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
@@ -496,6 +593,33 @@ export function WorkforcePortalPage({
         )
       )}
 
+      {/* INTELLIGENCE & MONTHLY REPORTS TAB */}
+      {activeTab === 'intelligence' && canViewSafetyIntelligence(role) && (
+        planTier !== 'workforce_safety_pro' ? (
+          <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-3 max-w-xl mx-auto">
+            <Lock size={30} className="mx-auto text-amber-400" />
+            <h3 className="text-xl font-black text-white">
+              {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Safety Pro' : 'Upgrade to JAGA Workforce Safety Pro'}
+            </h3>
+            <p className="text-xs text-white/70 leading-relaxed">
+              {lang === 'bm'
+                ? 'Modul Analitik Keselamatan, Perbandingan Tapak & Laporan Bulanan PDF tersedia dalam pelan Workforce Safety Pro.'
+                : 'Safety Intelligence, Multi-Site Comparison, and Monthly PDF Reports require JAGA Workforce Safety Pro.'}
+            </p>
+          </div>
+        ) : (
+          <SafetyIntelligenceSection
+            orgId={selectedOrgId}
+            role={role}
+            sites={sites}
+            siteFilter={siteFilter}
+            onSiteFilterChange={setSiteFilter}
+            lang={lang}
+            showToast={showToast}
+          />
+        )
+      )}
+
       {/* TEAM & ROLES TAB */}
       {activeTab === 'team' && canManageOrgMembers(role) && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -596,6 +720,8 @@ export function WorkforcePortalPage({
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

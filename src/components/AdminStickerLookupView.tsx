@@ -397,7 +397,7 @@ export function AdminStickerLookupView({
           {/* QR Code and Quick Actions Layout */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             {/* QR Visual */}
-            <div className="md:col-span-5 flex flex-col items-center justify-center p-4 bg-slate-950/60 rounded-3xl border border-white/10 text-center">
+            <div className="md:col-span-5 flex flex-col items-center justify-center p-4 liquid-glass rounded-3xl border border-white/10 text-center">
               {!foundSticker.organization?.name ? (
                 <B2CStickerCard pin={foundSticker.pin} qrDataUrl={qrDataUrl} />
               ) : (
@@ -445,7 +445,7 @@ export function AdminStickerLookupView({
             {/* Metadata & Links Details */}
             <div className="md:col-span-7 space-y-4 text-xs">
               {/* Scan URL copy box */}
-              <div className="bg-slate-950/80 border border-white/10 rounded-2xl p-3 space-y-1">
+              <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3 space-y-1">
                 <span className="text-[10px] font-mono text-white/50 uppercase block">
                   {lang === 'bm' ? 'Pautan Imbasan QR Fizikal (/s/:pin)' : 'Physical QR Scan URL (/s/:pin)'}
                 </span>

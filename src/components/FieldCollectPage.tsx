@@ -281,7 +281,7 @@ export function FieldCollectPage({
   // If not authenticated via shared pass-gate
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#070A12] text-white flex flex-col justify-center items-center px-4 py-12">
+      <div className="min-h-screen bg-transparent text-white flex flex-col justify-center items-center px-4 py-12">
         <div className="max-w-md w-full liquid-glass-strong rounded-3xl p-8 border border-white/20 shadow-2xl text-center space-y-6">
           <div className="w-16 h-16 rounded-2xl bg-[#FF2A2A]/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-[#FF2A2A]/30">
             <Lock size={30} />
@@ -344,7 +344,7 @@ export function FieldCollectPage({
   // Loading or Error State for Org
   if (isLoadingOrg) {
     return (
-      <div className="min-h-screen bg-[#070A12] text-white flex items-center justify-center">
+      <div className="min-h-screen bg-transparent text-white flex items-center justify-center">
         <div className="text-center space-y-3">
           <RefreshCw size={28} className="animate-spin text-[#FF2A2A] mx-auto" />
           <p className="text-xs font-mono text-white/70 uppercase tracking-widest">
@@ -357,7 +357,7 @@ export function FieldCollectPage({
 
   if (orgError || !org) {
     return (
-      <div className="min-h-screen bg-[#070A12] text-white flex items-center justify-center p-4">
+      <div className="min-h-screen bg-transparent text-white flex items-center justify-center p-4">
         <div className="max-w-md w-full liquid-glass rounded-3xl p-8 border border-red-500/30 text-center space-y-4">
           <AlertTriangle size={36} className="text-red-400 mx-auto" />
           <h2 className="text-xl font-bold text-white">{lang === 'bm' ? 'Ralat Organisasi' : 'Organization Error'}</h2>
@@ -377,7 +377,7 @@ export function FieldCollectPage({
   const isFleet = org.category === 'fleet_gig_logistics';
 
   return (
-    <div className="min-h-screen bg-[#070A12] text-white selection:bg-[#FF2A2A] selection:text-white pb-16">
+    <div className="min-h-screen bg-transparent text-white selection:bg-[#FF2A2A] selection:text-white pb-16">
       {/* Top Mobile-First Header Bar */}
       <header className="sticky top-0 z-30 liquid-glass border-b border-white/10 backdrop-blur-xl px-4 py-3">
         <div className="max-w-xl mx-auto flex items-center justify-between">

@@ -6,7 +6,7 @@ export const business = {
   structure: 'Sole Proprietorship / Pemilikan Tunggal',
   location: 'Sungai Petani, Kedah, Malaysia',
   website: 'https://jagamy.com',
-  email: 'business@jagamy.com',
+  email: 'jagamybiz@gmail.com',
   phone: '+601171113184',
   displayPhone: '+60 11-7111 3184',
   logo: '/logo.png',

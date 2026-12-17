@@ -429,19 +429,19 @@ export function AdminB2CPrintQueueView({
 
           {/* Quick Counters */}
           <div className="flex items-center gap-3">
-            <div className="bg-slate-900/80 border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
+            <div className="liquid-glass-card border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
               <span className="block text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider">
                 {lang === 'bm' ? 'Belum Cetak' : 'Pending'}
               </span>
               <span className="text-2xl font-black text-amber-400">{counts.unprinted}</span>
             </div>
-            <div className="bg-slate-900/80 border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
+            <div className="liquid-glass-card border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
               <span className="block text-[10px] font-mono text-emerald-400 font-bold uppercase tracking-wider">
                 {lang === 'bm' ? 'Hari Ini' : 'Today'}
               </span>
               <span className="text-2xl font-black text-emerald-400">{counts.today_unprinted}</span>
             </div>
-            <div className="bg-slate-900/80 border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
+            <div className="liquid-glass-card border border-white/10 rounded-2xl px-4 py-3 text-center min-w-[100px]">
               <span className="block text-[10px] font-mono text-blue-400 font-bold uppercase tracking-wider">
                 {lang === 'bm' ? 'Telah Cetak' : 'Printed'}
               </span>
@@ -621,7 +621,7 @@ export function AdminB2CPrintQueueView({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Current Batch Identifier */}
-          <div className="flex items-center gap-1.5 bg-slate-950/80 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-mono">
+          <div className="flex items-center gap-1.5 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-1.5 text-xs font-mono">
             <span className="text-white/40 text-[10px] uppercase font-bold tracking-wider">BATCH:</span>
             <span className="text-amber-300 font-bold">{batchId}</span>
             <button
@@ -787,7 +787,7 @@ export function AdminB2CPrintQueueView({
                         className={`p-3.5 rounded-2xl border transition flex flex-col justify-between gap-3 cursor-pointer select-none ${
                           isSelected
                             ? 'bg-amber-500/10 border-amber-500/40 shadow-lg'
-                            : 'bg-slate-950/40 border-white/5 hover:border-white/20'
+                            : 'bg-white/[0.03] border-white/10 hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -832,7 +832,7 @@ export function AdminB2CPrintQueueView({
 
                         {/* Batch / Meta Details */}
                         {isPrinted && sticker.batch_id && (
-                          <div className="text-[10px] font-mono text-white/50 bg-slate-900/60 p-1.5 rounded-lg border border-white/5 truncate">
+                          <div className="text-[10px] font-mono text-white/50 bg-white/[0.04] p-1.5 rounded-lg border border-white/10 truncate">
                             <span className="text-white/30 mr-1">BATCH:</span>
                             {sticker.batch_id}
                           </div>
@@ -893,8 +893,8 @@ export function AdminB2CPrintQueueView({
 
       {/* Single Sticker Preview Modal */}
       {previewSticker && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 max-w-sm w-full space-y-5 text-center shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-[#060911]/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="liquid-glass-strong border border-white/15 rounded-3xl p-6 max-w-sm w-full space-y-5 text-center shadow-2xl relative">
             <button
               onClick={() => setPreviewSticker(null)}
               className="absolute top-4 right-4 text-white/40 hover:text-white transition"

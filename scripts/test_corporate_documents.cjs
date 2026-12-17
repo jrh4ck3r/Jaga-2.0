@@ -50,7 +50,7 @@ async function run() {
     check(!lib.validCorporateSettings({ ...verified, signatoryDesignation: 'Company Director' }), 'incorporated-company director designation rejected');
     check(!lib.validCorporateSettings({ ...verified, registrationExpiry: '2027-02-30' }), 'invalid renewal date rejected');
     const withheldHtml = lib.renderCorporateDocument({ ...sample(), settings: { ...verified, contactDetailsApproved: false } });
-    check(!withheldHtml.includes('business@jagamy.com') && !withheldHtml.includes('+601171113184'), 'unapproved business contacts omitted from generated HTML');
+    check(!withheldHtml.includes('jagamybiz@gmail.com') && !withheldHtml.includes('+601171113184'), 'unapproved business contacts omitted from generated HTML');
     for (const kind of lib.documentKinds) {
       const draft = sample(kind); check(lib.validCorporateDocument(draft.document), `${kind} document validation`);
       const saved = await request('documents', 'POST', draft.document);

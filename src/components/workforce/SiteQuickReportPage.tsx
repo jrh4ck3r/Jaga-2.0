@@ -7,6 +7,13 @@ import {
   Lock,
   ShieldAlert,
   ArrowLeft,
+  HardHat,
+  Wrench,
+  Flame,
+  Leaf,
+  Ban,
+  MoreHorizontal,
+  HeartPulse,
 } from 'lucide-react';
 import type { Language } from '../../lib/translations';
 import {
@@ -137,23 +144,35 @@ export function SiteQuickReportPage({
     }
   };
 
+  const categoryIcons: Record<SafetyReportCategory, React.ReactNode> = {
+    accident_injury: <HeartPulse size={18} className="text-red-400" />,
+    near_miss: <AlertTriangle size={18} className="text-amber-300" />,
+    unsafe_condition: <HardHat size={18} className="text-amber-400" />,
+    equipment_hazard: <Wrench size={18} className="text-sky-300" />,
+    fire_electrical: <Flame size={18} className="text-orange-400" />,
+    environmental: <Leaf size={18} className="text-emerald-400" />,
+    procedure_violation: <Ban size={18} className="text-rose-400" />,
+    other: <MoreHorizontal size={18} className="text-white/70" />,
+  };
+
   return (
-    <div className="min-h-screen px-4 py-6 max-w-xl mx-auto space-y-5">
+    <div className="min-h-screen px-4 py-6 max-w-lg mx-auto space-y-5">
       <div className="flex items-center justify-between">
         <button
           type="button"
           onClick={onBackHome}
-          className="liquid-glass px-3 py-1.5 rounded-full text-xs text-white/75 border border-white/15 flex items-center gap-1 cursor-pointer"
+          className="liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-bold text-white/85 flex items-center gap-2 cursor-pointer hover:bg-white/10 transition"
         >
-          <ArrowLeft size={13} />
-          <span>JAGAMY</span>
+          <ArrowLeft size={13} className="text-[#FF2A2A]" />
+          <img src="/logo.png" alt="JAGAMY" className="h-5 w-auto object-contain" />
+          <span className="font-display font-extrabold tracking-tight">JAGAMY</span>
         </button>
         <button
           type="button"
           onClick={onToggleLanguage}
-          className="liquid-glass px-3 py-1.5 rounded-full text-xs font-bold text-white border border-white/15 flex items-center gap-1.5 cursor-pointer"
+          className="liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer hover:bg-white/10 transition"
         >
-          <Globe size={13} />
+          <Globe size={13} className="text-[#FF2A2A]" />
           <span>{lang === 'bm' ? 'EN' : 'BM'}</span>
         </button>
       </div>
@@ -235,19 +254,20 @@ export function SiteQuickReportPage({
             <label className="block text-[11px] font-mono uppercase text-white/60 mb-1.5">
               {lang === 'bm' ? 'Kategori Laporan *' : 'Report Category *'}
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {SAFETY_REPORT_CATEGORIES.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCategory(c)}
-                  className={`p-2.5 rounded-xl border text-left text-xs font-bold transition cursor-pointer ${
+                  className={`p-3 rounded-2xl border text-left text-xs font-bold transition cursor-pointer flex flex-col gap-1.5 ${
                     category === c
-                      ? 'bg-red-600/25 border-red-500 text-white'
-                      : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                      ? 'bg-red-600/25 border-red-500 text-white shadow-lg shadow-red-600/15'
+                      : 'bg-white/[0.04] border-white/10 text-white/75 hover:bg-white/10'
                   }`}
                 >
-                  {CATEGORY_LABELS[c][lang]}
+                  <span>{categoryIcons[c]}</span>
+                  <span>{CATEGORY_LABELS[c][lang]}</span>
                 </button>
               ))}
             </div>

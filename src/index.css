@@ -1,17 +1,28 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Poppins", sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-serif: "Source Serif 4", Georgia, serif;
   --color-brand-red: #FF2A2A;
-  --color-brand-dark: #070A12;
+  --color-brand-dark: #04060B;
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   body {
     font-family: var(--font-sans);
-    background-color: #070A12;
+    background-color: #04060B;
+    background-image:
+      radial-gradient(ellipse 75% 42% at 50% -8%, rgba(255, 42, 42, 0.10), transparent 68%),
+      radial-gradient(ellipse 55% 38% at 88% 12%, rgba(16, 185, 129, 0.045), transparent 60%),
+      radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 28px 28px;
+    background-repeat: no-repeat, no-repeat, repeat;
     color: #ffffff;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -19,42 +30,61 @@
   }
 }
 
-/* World-Class Liquid Glass Surfaces */
+/* Obsidian Liquid Glass 2.0 — Apple Pro Frosted Surfaces */
 @utility liquid-glass {
-  background: rgba(255, 255, 255, 0.03);
-  background-blend-mode: luminosity;
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 20px 40px -15px rgba(0, 0, 0, 0.7);
+  background: rgba(15, 22, 38, 0.56);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 40px -16px rgba(0, 0, 0, 0.72);
   position: relative;
 }
 
 @utility liquid-glass-strong {
-  background: rgba(255, 255, 255, 0.07);
-  background-blend-mode: luminosity;
-  -webkit-backdrop-filter: blur(48px);
-  backdrop-filter: blur(48px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 30px 60px -15px rgba(0, 0, 0, 0.8);
+  background: rgba(13, 19, 34, 0.78);
+  -webkit-backdrop-filter: blur(40px) saturate(150%);
+  backdrop-filter: blur(40px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 28px 60px -16px rgba(0, 0, 0, 0.85);
   position: relative;
 }
 
 @utility liquid-glass-card {
-  background: rgba(12, 16, 26, 0.8);
-  background-blend-mode: luminosity;
-  -webkit-backdrop-filter: blur(32px);
-  backdrop-filter: blur(32px);
+  background: rgba(12, 16, 26, 0.76);
+  -webkit-backdrop-filter: blur(30px) saturate(140%);
+  backdrop-filter: blur(30px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 44px rgba(0, 0, 0, 0.65);
+}
+
+@utility liquid-glass-sidebar {
+  background: linear-gradient(180deg, rgba(16, 23, 40, 0.78) 0%, rgba(9, 13, 24, 0.88) 100%);
+  -webkit-backdrop-filter: blur(32px) saturate(145%);
+  backdrop-filter: blur(32px) saturate(145%);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1), 0 16px 48px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 22px 48px -18px rgba(0, 0, 0, 0.8);
 }
 
 @utility liquid-glass-pill {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+@utility sentinel-divider {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 42, 42, 0.45) 50%, transparent 100%);
+}
+
+@utility sentinel-card {
+  background: rgba(10, 14, 23, 0.78);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 44px -18px rgba(0, 0, 0, 0.78);
 }
 
 @utility neon-red-glow {
@@ -137,4 +167,22 @@ textarea:focus-visible {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 42, 42, 0.7);
+}
+
+@keyframes sentinel-shine {
+  0% {
+    background-position: 180% 0;
+  }
+  100% {
+    background-position: -80% 0;
+  }
+}
+
+.shiny-badge-text {
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.65) 35%, #ffffff 50%, rgba(255, 255, 255, 0.65) 65%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: sentinel-shine 4.5s linear infinite;
 }

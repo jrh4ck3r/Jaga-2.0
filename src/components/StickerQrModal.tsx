@@ -259,7 +259,7 @@ export function StickerQrModal({
         </div>
 
         {/* Scan URL Copy Box */}
-        <div className="bg-slate-950/80 border border-white/10 rounded-2xl p-3.5 space-y-1.5 text-left">
+        <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3.5 space-y-1.5 text-left">
           <div className="flex justify-between items-center text-[10px] font-mono text-white/50 uppercase">
             <span>{lang === 'bm' ? 'URL Imbasan Fizikal' : 'Physical Scan URL'}</span>
             <span className="text-white/40">/s/:pin</span>

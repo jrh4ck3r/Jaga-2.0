@@ -13,12 +13,15 @@ import {
   buildPdpaSafeWorkerSummary,
   canCloseSafetyReport,
   canCreateOrVerifyActions,
+  canDeleteMonthlyReport,
   canExecuteCorrectiveActions,
+  canGenerateMonthlyReport,
   canManageOrgMembers,
   canManageSites,
   canManageWorkforce,
   canReviewSafetyReports,
   canSubmitSafetyReports,
+  canViewSafetyIntelligence,
   hasAllSiteAccess,
   isActionOpen,
   isActionOverdue,
@@ -27,11 +30,18 @@ import {
   type CorrectiveActionPriority,
   type OrgMemberRole,
   type OrgPlanTier,
+  type PdpaSafeWorkerSummary,
   type RootCauseCategory,
   type SafetyReportCategory,
   type SafetyReportSeverity,
   type SafetyReportStatus,
 } from '../shared/workforceSafety.js';
+import {
+  buildMonthlySafetyReportSnapshot,
+  buildSafetyIntelligenceSummary,
+  isValidReportMonth,
+  type MonthlySafetyReportSnapshot,
+} from '../shared/workforceIntelligence.js';
 
 interface OrgAccessContext {
   organization: any;
@@ -190,6 +200,122 @@ async function requireOrgContext(supabase: any, req: Request, res: any): Promise
     return null;
   }
   return resolved.access;
+}
+
+async function fetchOrgOperationalDataset(
+  supabase: any,
+  orgId: string,
+  allowedSiteIds: string[],
+  hasAllSites: boolean,
+  siteIdFilter?: string | null
+): Promise<{
+  sites: any[];
+  workers: PdpaSafeWorkerSummary[];
+  reports: any[];
+  actions: any[];
+}> {
+  if (!hasAllSites && allowedSiteIds.length === 0) {
+    return { sites: [], workers: [], reports: [], actions: [] };
+  }
+
+  let sitesQuery = supabase
+    .from('organization_sites')
+    .select('id, name, site_code, status')
+    .eq('organization_id', orgId)
+    .order('name', { ascending: true });
+
+  if (!hasAllSites) {
+    sitesQuery = sitesQuery.in('id', allowedSiteIds);
+  }
+  if (siteIdFilter) {
+    sitesQuery = sitesQuery.eq('id', siteIdFilter);
+  }
+
+  const { data: sites, error: sitesErr } = await sitesQuery;
+  if (sitesErr) throw sitesErr;
+  const siteList = sites || [];
+  const targetSiteIds = siteList.map((s: any) => s.id);
+
+  let profilesQuery = supabase
+    .from('profiles')
+    .select('id, organization_id, full_name, profile_label, employee_code, job_title, current_site_id, site_location, employment_status, blood_type, consent_recorded_at, created_at')
+    .eq('organization_id', orgId)
+    .is('deleted_at', null);
+
+  if (siteIdFilter) {
+    profilesQuery = profilesQuery.eq('current_site_id', siteIdFilter);
+  } else if (!hasAllSites) {
+    profilesQuery = profilesQuery.in('current_site_id', targetSiteIds);
+  }
+
+  const { data: profiles, error: profErr } = await profilesQuery;
+  if (profErr) throw profErr;
+  const profileList = profiles || [];
+  const profileIds = profileList.map((p: any) => p.id);
+
+  const contactProfileIds = new Set<string>();
+  const stickerMap = new Map<string, { id: string; pin: string; status: string; activated_at?: string | null }>();
+
+  if (profileIds.length > 0) {
+    const [{ data: contacts }, { data: stickers }] = await Promise.all([
+      supabase.from('emergency_contacts').select('profile_id').in('profile_id', profileIds),
+      supabase.from('stickers').select('id, profile_id, pin, status, activated_at').in('profile_id', profileIds),
+    ]);
+    (contacts || []).forEach((c: any) => c.profile_id && contactProfileIds.add(c.profile_id));
+    (stickers || []).forEach((s: any) => {
+      if (!s.profile_id) return;
+      const existing = stickerMap.get(s.profile_id);
+      if (!existing || s.status === 'activated') {
+        stickerMap.set(s.profile_id, {
+          id: s.id,
+          pin: s.pin,
+          status: s.status,
+          activated_at: s.activated_at || null,
+        });
+      }
+    });
+  }
+
+  const workers: PdpaSafeWorkerSummary[] = profileList.map((p: any) =>
+    buildPdpaSafeWorkerSummary(p, contactProfileIds.has(p.id), stickerMap.get(p.id) || null)
+  );
+
+  let reports: any[] = [];
+  if (hasAllSites || targetSiteIds.length > 0) {
+    let reportsQuery = supabase
+      .from('safety_reports')
+      .select('id, reference_code, site_id, category, reported_severity, status, occurred_at, created_at, reviewed_at, closed_at, root_cause_category')
+      .eq('organization_id', orgId);
+
+    if (siteIdFilter) {
+      reportsQuery = reportsQuery.eq('site_id', siteIdFilter);
+    } else if (!hasAllSites) {
+      reportsQuery = reportsQuery.in('site_id', targetSiteIds);
+    }
+    const { data: repRows, error: repErr } = await reportsQuery;
+    if (repErr) throw repErr;
+    reports = repRows || [];
+  }
+
+  let actions: any[] = [];
+  if (hasAllSites || targetSiteIds.length > 0) {
+    let actionsQuery = supabase
+      .from('corrective_actions')
+      .select('id, reference_code, report_id, site_id, title, priority, due_date, status, assigned_to_name, created_at, completed_at, verified_at')
+      .eq('organization_id', orgId);
+
+    if (siteIdFilter) {
+      actionsQuery = actionsQuery.eq('site_id', siteIdFilter);
+    } else if (!hasAllSites) {
+      actionsQuery = actionsQuery.in('site_id', targetSiteIds);
+    }
+    const { data: actRows, error: actErr } = await actionsQuery;
+    if (!actErr && Array.isArray(actRows)) {
+      actions = actRows;
+    }
+  }
+
+  return { sites: siteList, workers, reports, actions };
 }
 
 export function registerWorkforcePortalRoutes(
@@ -2446,6 +2572,396 @@ export function registerWorkforcePortalRoutes(
       return res.json({ success: true, action: { ...updated, is_overdue: isActionOverdue(updated) } });
     } catch {
       return res.status(500).json({ success: false, error: 'Failed to verify corrective action' });
+    }
+  });
+
+  // ==========================================================================
+  // 6B. PHASE 5 & 6 — MONTHLY SAFETY REPORTS & HONEST SAFETY INTELLIGENCE
+  // ==========================================================================
+
+  api.get('/org/:orgId/intelligence', verifyUserServer, async (req, res) => {
+    const supabase = getSupabaseServer();
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase unavailable' });
+    const access = await requireOrgContext(supabase, req, res);
+    if (!access) return;
+
+    if (!isSafetyProOrg(access.organization)) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_PRO_REQUIRED',
+        error: 'Safety Intelligence requires JAGA Workforce Safety Pro',
+      });
+    }
+    if (!canViewSafetyIntelligence(access.role)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only Company Owners, Safety Managers, or Site Safety Officers can access safety intelligence',
+      });
+    }
+
+    try {
+      const rawMonths = Number(req.query.months || 6);
+      const months: 1 | 3 | 6 | 12 =
+        rawMonths === 1 || rawMonths === 3 || rawMonths === 12 ? rawMonths : 6;
+      const siteIdParam = typeof req.query.siteId === 'string' ? req.query.siteId.trim() : '';
+
+      if (siteIdParam && !assertSiteAllowed(access, siteIdParam)) {
+        return res.status(403).json({ success: false, error: 'Access denied for the selected site' });
+      }
+
+      const dataset = await fetchOrgOperationalDataset(
+        supabase,
+        access.organization.id,
+        access.allowedSiteIds,
+        access.hasAllSites,
+        siteIdParam || null
+      );
+
+      const intelligence = buildSafetyIntelligenceSummary({
+        sites: dataset.sites,
+        workers: dataset.workers,
+        reports: dataset.reports,
+        actions: dataset.actions,
+        months,
+        siteIdFilter: siteIdParam || null,
+      });
+
+      return res.json({ success: true, intelligence });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to compute safety intelligence' });
+    }
+  });
+
+  api.get('/org/:orgId/monthly-reports', verifyUserServer, async (req, res) => {
+    const supabase = getSupabaseServer();
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase unavailable' });
+    const access = await requireOrgContext(supabase, req, res);
+    if (!access) return;
+
+    if (!isSafetyProOrg(access.organization)) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_PRO_REQUIRED',
+        error: 'Monthly safety reports require JAGA Workforce Safety Pro',
+      });
+    }
+    if (!canViewSafetyIntelligence(access.role)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only Company Owners, Safety Managers, or Site Safety Officers can view monthly reports',
+      });
+    }
+
+    try {
+      const siteIdParam = typeof req.query.siteId === 'string' ? req.query.siteId.trim() : '';
+      if (siteIdParam && !assertSiteAllowed(access, siteIdParam)) {
+        return res.status(403).json({ success: false, error: 'Access denied for the selected site' });
+      }
+
+      let query = supabase
+        .from('monthly_safety_reports')
+        .select('id, reference_code, organization_id, site_id, report_month, scope_type, title, generated_by_name, generated_by_role, created_at, snapshot')
+        .eq('organization_id', access.organization.id)
+        .order('report_month', { ascending: false })
+        .order('created_at', { ascending: false });
+
+      if (siteIdParam) {
+        query = query.eq('site_id', siteIdParam);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        if ((error as any).code === '42P01') {
+          return res.status(503).json({
+            success: false,
+            code: 'MIGRATION_PENDING',
+            error: 'Monthly reports table is not migrated yet (run Phase 5-6 SQL migration)',
+          });
+        }
+        throw error;
+      }
+
+      const canViewCompany = access.hasAllSites || access.role === 'safety_manager';
+      const visible = (data || [])
+        .filter((row: any) => {
+          if (row.scope_type === 'company' || !row.site_id) return canViewCompany;
+          return assertSiteAllowed(access, row.site_id);
+        })
+        .map((row: any) => {
+          const snap = row.snapshot as MonthlySafetyReportSnapshot | undefined;
+          return {
+            id: row.id,
+            reference_code: row.reference_code,
+            organization_id: row.organization_id,
+            site_id: row.site_id,
+            report_month: row.report_month,
+            scope_type: row.scope_type,
+            title: row.title,
+            generated_by_name: row.generated_by_name,
+            generated_by_role: row.generated_by_role,
+            created_at: row.created_at,
+            summary: {
+              totalSubmitted: snap?.incidentSummary?.totalSubmitted ?? 0,
+              verifiedTotal: snap?.incidentSummary?.verifiedTotal ?? 0,
+              openActions: snap?.correctiveActions?.openTotal ?? 0,
+              overdueActions: snap?.correctiveActions?.overdueTotal ?? 0,
+              readinessPct: snap?.workforceReadiness?.readinessPct ?? 0,
+            },
+          };
+        });
+
+      return res.json({ success: true, reports: visible });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to list monthly safety reports' });
+    }
+  });
+
+  api.get('/org/:orgId/monthly-reports/:reportId', verifyUserServer, async (req, res) => {
+    const supabase = getSupabaseServer();
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase unavailable' });
+    const access = await requireOrgContext(supabase, req, res);
+    if (!access) return;
+
+    if (!isSafetyProOrg(access.organization)) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_PRO_REQUIRED',
+        error: 'Monthly safety reports require JAGA Workforce Safety Pro',
+      });
+    }
+    if (!canViewSafetyIntelligence(access.role)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied to monthly safety report details',
+      });
+    }
+
+    try {
+      const { data: report, error } = await supabase
+        .from('monthly_safety_reports')
+        .select('*')
+        .eq('id', req.params.reportId)
+        .eq('organization_id', access.organization.id)
+        .maybeSingle();
+
+      if (error) {
+        if ((error as any).code === '42P01') {
+          return res.status(503).json({
+            success: false,
+            code: 'MIGRATION_PENDING',
+            error: 'Monthly reports table is not migrated yet',
+          });
+        }
+        throw error;
+      }
+      if (!report) {
+        return res.status(404).json({ success: false, error: 'Monthly safety report not found' });
+      }
+
+      const canViewCompany = access.hasAllSites || access.role === 'safety_manager';
+      if (report.scope_type === 'company' || !report.site_id) {
+        if (!canViewCompany) {
+          return res.status(403).json({ success: false, error: 'Company-consolidated reports require Owner or Safety Manager access' });
+        }
+      } else if (!assertSiteAllowed(access, report.site_id)) {
+        return res.status(403).json({ success: false, error: 'Access denied for this site report' });
+      }
+
+      return res.json({ success: true, report });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to load monthly safety report' });
+    }
+  });
+
+  api.post('/org/:orgId/monthly-reports/generate', verifyUserServer, async (req, res) => {
+    const supabase = getSupabaseServer();
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase unavailable' });
+    const access = await requireOrgContext(supabase, req, res);
+    if (!access) return;
+
+    if (!isSafetyProOrg(access.organization)) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_PRO_REQUIRED',
+        error: 'Monthly report generation requires JAGA Workforce Safety Pro',
+      });
+    }
+
+    const reportMonth = String(req.body?.reportMonth || '').trim();
+    const scopeType = String(req.body?.scopeType || '').trim() as 'company' | 'site';
+    const rawSiteId = req.body?.siteId ? String(req.body.siteId).trim() : null;
+
+    if (!isValidReportMonth(reportMonth)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid reportMonth format. Expected YYYY-MM / Format bulan laporan tidak sah (YYYY-MM).',
+      });
+    }
+    if (scopeType !== 'company' && scopeType !== 'site') {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid scopeType. Must be company or site',
+      });
+    }
+    if (!canGenerateMonthlyReport(access.role, scopeType)) {
+      return res.status(403).json({
+        success: false,
+        error:
+          scopeType === 'company'
+            ? 'Only Company Owners or Safety Managers can generate consolidated company reports'
+            : 'Insufficient permissions to generate monthly site reports',
+      });
+    }
+
+    try {
+      let validatedSite: any = null;
+      if (scopeType === 'site') {
+        if (!rawSiteId) {
+          return res.status(400).json({ success: false, error: 'siteId is required for a site report' });
+        }
+        if (!assertSiteAllowed(access, rawSiteId)) {
+          return res.status(403).json({ success: false, error: 'Access denied for the selected site' });
+        }
+        const { data: siteRow, error: siteErr } = await supabase
+          .from('organization_sites')
+          .select('id, name, site_code, status')
+          .eq('id', rawSiteId)
+          .eq('organization_id', access.organization.id)
+          .maybeSingle();
+        if (siteErr) throw siteErr;
+        if (!siteRow) {
+          return res.status(404).json({ success: false, error: 'Site not found in this organization' });
+        }
+        validatedSite = siteRow;
+      } else {
+        if (!(access.hasAllSites || access.role === 'safety_manager')) {
+          return res.status(403).json({
+            success: false,
+            error: 'Only Company Owners or Safety Managers can generate consolidated company reports',
+          });
+        }
+      }
+
+      const { data: refCode, error: refErr } = await supabase.rpc('next_monthly_safety_report_ref', {
+        p_month: reportMonth,
+      });
+      if (refErr || !refCode) {
+        return res.status(503).json({
+          success: false,
+          code: 'MIGRATION_PENDING',
+          error: 'Failed to generate monthly safety report reference (ensure Phase 5-6 migration is applied)',
+        });
+      }
+
+      const dataset = await fetchOrgOperationalDataset(
+        supabase,
+        access.organization.id,
+        access.allowedSiteIds,
+        access.hasAllSites,
+        scopeType === 'site' && validatedSite ? validatedSite.id : null
+      );
+
+      const generatedByName = access.user?.full_name || access.user?.email || 'Safety Manager';
+      const snapshot = buildMonthlySafetyReportSnapshot({
+        organization: {
+          id: access.organization.id,
+          name: access.organization.name,
+          registration_number: access.organization.registration_number || null,
+        },
+        sites: dataset.sites,
+        workers: dataset.workers,
+        reports: dataset.reports,
+        actions: dataset.actions,
+        reportMonth,
+        scopeType,
+        siteId: validatedSite ? validatedSite.id : null,
+        referenceCode: String(refCode),
+        generatedByName,
+        generatedByRole: access.role,
+      });
+
+      const title =
+        scopeType === 'site' && validatedSite
+          ? `${validatedSite.name} (${validatedSite.site_code}) — ${reportMonth}`
+          : `${access.organization.name} Consolidated — ${reportMonth}`;
+
+      const { data: inserted, error: insErr } = await supabase
+        .from('monthly_safety_reports')
+        .insert([{
+          reference_code: String(refCode),
+          organization_id: access.organization.id,
+          site_id: validatedSite ? validatedSite.id : null,
+          report_month: reportMonth,
+          scope_type: scopeType,
+          title,
+          snapshot,
+          generated_by_user_id: access.user.id,
+          generated_by_name: generatedByName,
+          generated_by_role: access.role,
+        }])
+        .select('*')
+        .single();
+
+      if (insErr) {
+        if ((insErr as any).code === '42P01') {
+          return res.status(503).json({
+            success: false,
+            code: 'MIGRATION_PENDING',
+            error: 'Monthly reports table is not migrated yet',
+          });
+        }
+        throw insErr;
+      }
+
+      return res.status(201).json({ success: true, report: inserted });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to generate monthly safety report' });
+    }
+  });
+
+  api.delete('/org/:orgId/monthly-reports/:reportId', verifyUserServer, async (req, res) => {
+    const supabase = getSupabaseServer();
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase unavailable' });
+    const access = await requireOrgContext(supabase, req, res);
+    if (!access) return;
+
+    if (!isSafetyProOrg(access.organization)) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_PRO_REQUIRED',
+        error: 'Monthly safety reports require JAGA Workforce Safety Pro',
+      });
+    }
+    if (!canDeleteMonthlyReport(access.role)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only Company Owners or Safety Managers can remove saved monthly reports',
+      });
+    }
+
+    try {
+      const { data: existing, error: findErr } = await supabase
+        .from('monthly_safety_reports')
+        .select('id, organization_id')
+        .eq('id', req.params.reportId)
+        .eq('organization_id', access.organization.id)
+        .maybeSingle();
+
+      if (findErr) throw findErr;
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Monthly safety report not found' });
+      }
+
+      const { error: delErr } = await supabase
+        .from('monthly_safety_reports')
+        .delete()
+        .eq('id', existing.id)
+        .eq('organization_id', access.organization.id);
+
+      if (delErr) throw delErr;
+      return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: 'Failed to delete monthly safety report' });
     }
   });
 

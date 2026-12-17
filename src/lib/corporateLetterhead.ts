@@ -311,7 +311,7 @@ export function renderCorporateDocument(snapshot: DocumentSnapshot): string {
                 <div class="bank-row"><span class="b-lbl">${bm ? 'Tarikh Akhir' : 'Payment Due'}:</span> <span class="b-val">${escape(dueDateStr)}</span></div>
               </div>
             </div>
-            <div class="instructions-footer">${bm ? 'Sila sertakan nombor rujukan invois dalam butiran pindahan bank dan e-mel bukti bayaran ke business@jagamy.com.' : 'Please quote the invoice reference in bank transfer remarks and email payment advice to business@jagamy.com.'}</div>
+            <div class="instructions-footer">${bm ? 'Sila sertakan nombor rujukan invois dalam butiran pindahan bank dan e-mel bukti bayaran ke jagamybiz@gmail.com.' : 'Please quote the invoice reference in bank transfer remarks and email payment advice to jagamybiz@gmail.com.'}</div>
           </section>
         `);
       }
