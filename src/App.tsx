@@ -1,28 +1,28 @@
 import { parseAdminIntent, parseRouteIntent } from './lib/routeIntent';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  ShieldAlert, 
-  PhoneCall, 
-  QrCode, 
-  UserCheck, 
-  FileText, 
-  Edit3, 
-  Download, 
-  MapPin, 
-  AlertTriangle, 
-  Heart, 
-  Globe, 
-  Check, 
-  ExternalLink, 
-  LogOut, 
-  Clock, 
-  Activity, 
-  Menu, 
-  X, 
-  UserPlus, 
-  Lock, 
-  Copy, 
+import {
+  ShieldAlert,
+  PhoneCall,
+  QrCode,
+  UserCheck,
+  FileText,
+  Edit3,
+  Download,
+  MapPin,
+  AlertTriangle,
+  Heart,
+  Globe,
+  Check,
+  ExternalLink,
+  LogOut,
+  Clock,
+  Activity,
+  Menu,
+  X,
+  UserPlus,
+  Lock,
+  Copy,
   CheckCircle,
   Sparkles,
   Wand2,
@@ -110,7 +110,7 @@ const TikTokIcon = ({ size = 13, className = '' }: { size?: number; className?: 
     className={className}
     aria-hidden="true"
   >
-    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.46 6.27 6.27 0 0 0 1.93-4.49V8.78a8.17 8.17 0 0 0 4.84 1.57v-3.44a4.85 4.85 0 0 1-1-.22z"/>
+    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.46 6.27 6.27 0 0 0 1.93-4.49V8.78a8.17 8.17 0 0 0 4.84 1.57v-3.44a4.85 4.85 0 0 1-1-.22z" />
   </svg>
 );
 
@@ -188,7 +188,7 @@ export default function App() {
   const [workforceOrgId, setWorkforceOrgId] = useState<string | null>(null);
   const [siteReportCode, setSiteReportCode] = useState<string>('');
   const [hasWorkforceAccess, setHasWorkforceAccess] = useState<boolean>(false);
-  
+
   // Auth state
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -197,12 +197,12 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showDeactivateModal, setShowDeactivateModal] = useState<boolean>(false);
   const [isTogglingProfileStatus, setIsTogglingProfileStatus] = useState<boolean>(false);
-  
+
   // PDPA Consent States
   const [regConsentMedical, setRegConsentMedical] = useState<boolean>(false);
   const [regConsentContacts, setRegConsentContacts] = useState<boolean>(false);
   const [editConsentContacts, setEditConsentContacts] = useState<boolean>(true);
-  
+
   // Forms & Temp States
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -212,7 +212,7 @@ export default function App() {
   const [regFullName, setRegFullName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [footerEnquiryEmail, setFooterEnquiryEmail] = useState('');
-  
+
   // Edit Profile States
   const [editBloodType, setEditBloodType] = useState<Profile['blood_type']>('Unknown');
   const [editAllergies, setEditAllergies] = useState('');
@@ -225,7 +225,7 @@ export default function App() {
     { id: '', profile_id: '', name: '', phone: '', relationship: '', priority_order: 2 },
     { id: '', profile_id: '', name: '', phone: '', relationship: '', priority_order: 3 }
   ]);
-  
+
   // PIECE 1 State (PIN Activation & First-Time Subscription Gate)
   const [pinInput, setPinInput] = useState<string>('');
   const [pinStatus, setPinStatus] = useState<'idle' | 'error' | 'success'>('idle');
@@ -320,19 +320,19 @@ export default function App() {
 
   // ADMIN PANEL STATES
   const [adminStats, setAdminStats] = useState<AdminOverviewStats | null>(null);
-  const [adminUserOffset,setAdminUserOffset] = useState(0);
-  const [adminUserTotal,setAdminUserTotal] = useState(0);
+  const [adminUserOffset, setAdminUserOffset] = useState(0);
+  const [adminUserTotal, setAdminUserTotal] = useState(0);
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [adminUserSearch, setAdminUserSearch] = useState<string>('');
-  const [adminQuickFind,setAdminQuickFind] = useState('');
-  const adminRequestIds = useRef(new Map<string,string>());
+  const [adminQuickFind, setAdminQuickFind] = useState('');
+  const adminRequestIds = useRef(new Map<string, string>());
   const [selectedAdminUserModal, setSelectedAdminUserModal] = useState<any | null>(null);
   const [adminUserToDelete, setAdminUserToDelete] = useState<any | null>(null);
   const [adminDeletePermanent, setAdminDeletePermanent] = useState<boolean>(false);
   const [adminDeleteReason, setAdminDeleteReason] = useState<string>('');
   const [adminDeleteConfirmText, setAdminDeleteConfirmText] = useState<string>('');
   const [isAdminActionProcessing, setIsAdminActionProcessing] = useState<boolean>(false);
-  
+
   const [adminStickers, setAdminStickers] = useState<Sticker[]>([]);
   const [stickerFilter, setStickerFilter] = useState<'all' | 'unclaimed' | 'activated' | 'disabled'>('all');
   const [adminStickerSearch, setAdminStickerSearch] = useState<string>('');
@@ -343,7 +343,7 @@ export default function App() {
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminSubscriptions, setAdminSubscriptions] = useState<Subscription[]>([]);
   const [isAdminLoading, setIsAdminLoading] = useState<boolean>(false);
-  
+
   // Global Notification Alerts
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -382,20 +382,20 @@ export default function App() {
   const t = getT(lang);
 
   const clearAccountState = () => {
-    accountRevision.current++;accountLoadRequired.current=true;adminRequestIds.current.clear();
-    setUser(null);setIsMasterAdmin(false);setProfile(null);setUserProfiles([]);setSelectedProfileId('');
-    setContacts([]);setScans([]);setSubscription(null);setActiveStickers([]);setEditContacts([]);setQrCodeDataUrl('');
-    setEditBloodType('Unknown');setEditAllergies('');setEditConditions('');setEditMedications('');setEditOrganDonor(false);setEditDoctorContact('');
-    setEditMedInsuranceProvider('');setEditMedInsurancePolicy('');setEditMedInsuranceHotline('');
-    setEditVehInsuranceProvider('');setEditVehInsurancePolicy('');setEditVehInsuranceHotline('');
-    setAdminUsers([]);setAdminOrders([]);setAdminSubscriptions([]);setAdminOrganizations([]);
+    accountRevision.current++; accountLoadRequired.current = true; adminRequestIds.current.clear();
+    setUser(null); setIsMasterAdmin(false); setProfile(null); setUserProfiles([]); setSelectedProfileId('');
+    setContacts([]); setScans([]); setSubscription(null); setActiveStickers([]); setEditContacts([]); setQrCodeDataUrl('');
+    setEditBloodType('Unknown'); setEditAllergies(''); setEditConditions(''); setEditMedications(''); setEditOrganDonor(false); setEditDoctorContact('');
+    setEditMedInsuranceProvider(''); setEditMedInsurancePolicy(''); setEditMedInsuranceHotline('');
+    setEditVehInsuranceProvider(''); setEditVehInsurancePolicy(''); setEditVehInsuranceHotline('');
+    setAdminUsers([]); setAdminOrders([]); setAdminSubscriptions([]); setAdminOrganizations([]);
   };
 
   // Parse path or queries for deep links on startup
   useEffect(() => {
     const handleUrlRouting = async () => {
       setIsLoading(true);
-      
+
       // Check server integration config status
       try {
         const res = await fetch('/api/config', { cache: 'no-store' });
@@ -522,8 +522,10 @@ export default function App() {
       invalidate: () => { privilegeRevision.current++; setIsMasterAdmin(false); },
       loadUser: () => db.getSessionUser(),
       verify: current => checkAdminAccessServer(current.id, false),
-      apply: (current, access) => { setUser(current); setIsMasterAdmin(access.isAdmin && access.isMasterAdmin);
-        if(current && accountLoadRequired.current) {accountLoadRequired.current=false;void loadUserData(current.id);} },
+      apply: (current, access) => {
+        setUser(current); setIsMasterAdmin(access.isAdmin && access.isMasterAdmin);
+        if (current && accountLoadRequired.current) { accountLoadRequired.current = false; void loadUserData(current.id); }
+      },
       recovery: () => setPage('reset-password'),
       accountChanged: clearAccountState
     }) : undefined;
@@ -590,7 +592,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         const isMaster = data.isAdmin === true && data.isMasterAdmin === true;
-        if (revision !== privilegeRevision.current) return { isAdmin:false, isMasterAdmin:false };
+        if (revision !== privilegeRevision.current) return { isAdmin: false, isMasterAdmin: false };
         if (apply) setIsMasterAdmin(isMaster);
         return { isAdmin: data.isAdmin === true, isMasterAdmin: isMaster };
       }
@@ -610,10 +612,10 @@ export default function App() {
 
   // Pre-load user profile information, family profiles, scans, and subscription
   const loadUserData = async (userId: string, targetProfileIdToSelect?: string) => {
-    const revision=accountRevision.current;
+    const revision = accountRevision.current;
     try {
       const allProfiles = await db.getProfilesByUserId(userId);
-      if(revision!==accountRevision.current) return;
+      if (revision !== accountRevision.current) return;
       setUserProfiles(allProfiles);
 
       const activeId = targetProfileIdToSelect || selectedProfileId;
@@ -660,7 +662,7 @@ export default function App() {
         setEditDoctorContact(userProfile.doctor_contact || '');
 
         const userContacts = await db.getContactsByProfileId(userProfile.id);
-        if(revision!==accountRevision.current) return;
+        if (revision !== accountRevision.current) return;
         setContacts(userContacts);
 
         const filled = [
@@ -680,17 +682,17 @@ export default function App() {
             light: '#ffffff'
           }
         });
-        if(revision!==accountRevision.current) return;
+        if (revision !== accountRevision.current) return;
         setQrCodeDataUrl(qrUrl);
 
         // Load scan history logs
         const userScans = await db.getScansByProfileId(userProfile.id);
-        if(revision!==accountRevision.current) return;
+        if (revision !== accountRevision.current) return;
         setScans(userScans);
 
         // Load active physical stickers
         const userStickers = await db.getStickersByProfileId(userProfile.id);
-        if(revision!==accountRevision.current) return;
+        if (revision !== accountRevision.current) return;
         setActiveStickers(userStickers);
       } else {
         setProfile(null);
@@ -707,7 +709,7 @@ export default function App() {
         ]);
         const subData = subRes.ok && (subRes.headers.get('content-type') || '').includes('application/json') ? await subRes.json() : null;
         const ordersData = ordersRes.ok && (ordersRes.headers.get('content-type') || '').includes('application/json') ? await ordersRes.json() : null;
-        if(revision!==accountRevision.current) return;
+        if (revision !== accountRevision.current) return;
         if (subData?.success && subData.subscription) {
           setSubscription(subData.subscription);
         }
@@ -754,7 +756,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setAdminUsers(data.users || []);
-        setAdminUserOffset(offset);setAdminUserTotal(data.total || 0);
+        setAdminUserOffset(offset); setAdminUserTotal(data.total || 0);
       }
     } catch (err) {
       console.error('Admin users load error:', err);
@@ -853,7 +855,7 @@ export default function App() {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch('/api/admin/stickers/generate', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
@@ -880,7 +882,7 @@ export default function App() {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/stickers/${stickerId}/status`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
@@ -906,14 +908,14 @@ export default function App() {
 
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     if (!user) return;
-    const key=`order:${orderId}:${newStatus}`;
-    const requestId=adminRequestIds.current.get(key) || crypto.randomUUID();
-    adminRequestIds.current.set(key,requestId);
+    const key = `order:${orderId}:${newStatus}`;
+    const requestId = adminRequestIds.current.get(key) || crypto.randomUUID();
+    adminRequestIds.current.set(key, requestId);
     try {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
@@ -936,14 +938,14 @@ export default function App() {
 
   const handleUpdateSubStatus = async (targetUserId: string, newStatus: string) => {
     if (!user) return;
-    const key=`subscription:${targetUserId}:${newStatus}`;
-    const requestId=adminRequestIds.current.get(key) || crypto.randomUUID();
-    adminRequestIds.current.set(key,requestId);
+    const key = `subscription:${targetUserId}:${newStatus}`;
+    const requestId = adminRequestIds.current.get(key) || crypto.randomUUID();
+    adminRequestIds.current.set(key, requestId);
     try {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/subscriptions/${targetUserId}/status`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
@@ -1083,7 +1085,7 @@ export default function App() {
       const authHeaders = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/users/${targetUserId}/admin-flag`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...authHeaders
         },
@@ -1220,7 +1222,7 @@ export default function App() {
     setViewingContacts([]);
     setViewingStickers([]);
     setScanStatus({ sending: true, sent: false, success: false, cooldown: false, message: lang === 'bm' ? 'Dimuatkan...' : 'Loading...' });
-    
+
     try {
       let targetProfile: Profile | null = null;
       let targetUser: User | null = null;
@@ -1298,7 +1300,7 @@ export default function App() {
       });
 
       const data = await res.json();
-      
+
       if (res.ok && data.success) {
         setScanStatus({
           sending: false,
@@ -1364,12 +1366,12 @@ export default function App() {
         const authHeaders = await db.getAuthHeaders();
         const actRes = await fetch('/api/activate-sticker', {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             ...authHeaders
           },
-          body: JSON.stringify({ 
-            pin: cleanPin, 
+          body: JSON.stringify({
+            pin: cleanPin,
             userId: user.id,
             profileId: targetProfId
           })
@@ -1465,12 +1467,12 @@ export default function App() {
           if (cleanPin) {
             const actRes = await fetch('/api/activate-sticker', {
               method: 'POST',
-              headers: { 
+              headers: {
                 'Content-Type': 'application/json',
                 ...authHeaders
               },
-              body: JSON.stringify({ 
-                pin: cleanPin, 
+              body: JSON.stringify({
+                pin: cleanPin,
                 userId: updatedUser.id,
                 profileId: targetProfId
               })
@@ -1545,7 +1547,7 @@ export default function App() {
       const saved = await db.updateProfileAndContacts(updatedProfile, filteredContacts);
       if (!saved.success) throw new Error(saved.error || t.toastErrorGeneric);
       await loadUserData(user.id);
-      
+
       showToast(lang === 'bm' ? 'Draf profil perubatan disimpan. Seterusnya: Pembayaran perlindungan.' : 'Profile draft saved. Next: Activate protection payment.', 'success');
       setActivationStep('payment');
     } catch (err: any) {
@@ -1726,7 +1728,7 @@ export default function App() {
   const handleSignOut = async () => {
     try { await db.logout(); }
     catch {
-      showToast(lang==='bm'?'Log keluar tidak dapat disahkan. Sila cuba semula.':'Logout could not be confirmed. Please retry.','error');
+      showToast(lang === 'bm' ? 'Log keluar tidak dapat disahkan. Sila cuba semula.' : 'Logout could not be confirmed. Please retry.', 'error');
       return;
     }
     clearAccountState();
@@ -1777,7 +1779,7 @@ export default function App() {
     }
 
     setIsLoading(true);
-    
+
     const filteredContacts = editContacts
       .filter(c => c.name.trim() !== '' && c.phone.trim() !== '')
       .map((c, index) => ({
@@ -1823,7 +1825,7 @@ export default function App() {
   const handleCopyLink = () => {
     if (!profile) return;
     const absoluteUrl = `${window.location.origin}/p/${profile.id}`;
-    
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(absoluteUrl)
         .then(() => showToast(t.toastCopied, 'success'))
@@ -2000,7 +2002,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-transparent text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
-      
+
       {/* 1. Background Hyperspeed WebGL Effect */}
       {page === 'home' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
@@ -2010,11 +2012,11 @@ export default function App() {
           <div className="fixed inset-0 bg-gradient-to-b from-[#070A12]/80 via-[#070A12]/50 to-[#070A12]/90 pointer-events-none"></div>
         </div>
       )}
-      
+
       {/* Visual Toast Notification Banner */}
       <AnimatePresence>
         {toast && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: -50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -50 }}
@@ -2033,26 +2035,25 @@ export default function App() {
 
       {/* Main Container Floating Above Video */}
       <div className="relative z-10 flex-1 flex flex-col min-h-screen">
-        
+
         {/* Seamless Smart Top Nav Bar — Transparent at Top, Outline-Only on Scroll */}
         {!isWorkspaceShell && page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
           <header className="sticky top-0 z-40 px-4 sm:px-6 lg:px-8 pt-3 pb-2 transition-all duration-300">
             <div
-              className={`mx-auto rounded-full flex items-center justify-between gap-4 transition-all duration-300 ${
-                isNavScrolled
-                  ? 'max-w-[1140px] h-14 px-4 sm:px-5 bg-transparent backdrop-blur-md border border-white/[0.24] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_12px_36px_-14px_rgba(0,0,0,0.45)]'
-                  : 'max-w-[1380px] h-16 px-2 sm:px-4 bg-transparent border border-transparent'
-              }`}
+              className={`mx-auto rounded-full flex items-center justify-between gap-4 transition-all duration-300 ${isNavScrolled
+                ? 'max-w-[1140px] h-14 px-4 sm:px-5 bg-transparent backdrop-blur-md border border-white/[0.24] shadow-[0_0_0_1px_rgba(255,255,255,0.04),0_12px_36px_-14px_rgba(0,0,0,0.45)]'
+                : 'max-w-[1380px] h-16 px-2 sm:px-4 bg-transparent border border-transparent'
+                }`}
             >
-              
+
               {/* Brand Logo */}
-              <button 
+              <button
                 onClick={() => { setPage('home'); setAccountMenuOpen(false); }}
                 className="flex items-center gap-2.5 shrink-0 group focus:outline-none"
               >
-                <img 
-                  src="/logo.png" 
-                  alt="jagamy Logo" 
+                <img
+                  src="/logo.png"
+                  alt="jagamy Logo"
                   className="h-9 sm:h-10 w-auto object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-[0_0_12px_rgba(255,42,42,0.45)]"
                 />
                 <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-white whitespace-nowrap">
@@ -2071,9 +2072,8 @@ export default function App() {
                     key={navItem.id}
                     type="button"
                     onClick={navItem.onClick}
-                    className={`relative px-3.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${
-                      navItem.active ? 'text-white font-bold' : 'text-white/70 hover:text-white font-medium'
-                    }`}
+                    className={`relative px-3.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${navItem.active ? 'text-white font-bold' : 'text-white/70 hover:text-white font-medium'
+                      }`}
                   >
                     {navItem.active && (
                       <motion.span
@@ -2096,7 +2096,7 @@ export default function App() {
 
               {/* Smart Right Cluster: Language + Single Account/Workspace Switcher */}
               <div className="hidden lg:flex items-center gap-2 shrink-0">
-                <button 
+                <button
                   onClick={toggleLanguage}
                   className="px-2.5 py-1.5 rounded-full text-[11px] font-mono font-semibold text-white/70 hover:text-white hover:bg-white/[0.06] flex items-center gap-1.5 transition shrink-0 whitespace-nowrap"
                   title={t.toggleLanguage}
@@ -2115,9 +2115,8 @@ export default function App() {
                       className="px-3.5 py-1.5 rounded-full text-xs font-bold text-white bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.16] flex items-center gap-2 transition whitespace-nowrap shrink-0"
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          user.is_admin ? 'bg-amber-400' : hasWorkforceAccess ? 'bg-[#FF2A2A]' : 'bg-emerald-400'
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${user.is_admin ? 'bg-amber-400' : hasWorkforceAccess ? 'bg-[#FF2A2A]' : 'bg-emerald-400'
+                          }`}
                       />
                       <span className="max-w-[130px] truncate">{user.full_name}</span>
                       <ChevronDown size={13} className={`text-white/60 transition-transform duration-200 ${accountMenuOpen ? 'rotate-180' : ''}`} />
@@ -2141,9 +2140,8 @@ export default function App() {
                               setPage('dashboard');
                               void loadUserData(user.id);
                             }}
-                            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
-                              page === 'dashboard' ? 'bg-white/[0.10] text-white font-bold' : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
-                            }`}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${page === 'dashboard' ? 'bg-white/[0.10] text-white font-bold' : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
+                              }`}
                           >
                             <span className="flex items-center gap-2">
                               <QrCode size={14} className="text-emerald-400" />
@@ -2227,13 +2225,13 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button 
+                    <button
                       onClick={() => setPage('login')}
                       className="text-white/80 hover:text-white text-xs font-semibold py-1.5 px-3 transition whitespace-nowrap"
                     >
                       {t.login}
                     </button>
-                    <button 
+                    <button
                       onClick={() => setPage('register')}
                       className="bg-[#FF2A2A] hover:bg-red-600 text-white text-xs font-extrabold py-1.5 px-4 rounded-full shadow-lg neon-red-glow transition-all hover:scale-105 whitespace-nowrap"
                     >
@@ -2245,14 +2243,14 @@ export default function App() {
 
               {/* Mobile menu toggle */}
               <div className="flex items-center gap-2 lg:hidden shrink-0">
-                <button 
+                <button
                   onClick={toggleLanguage}
                   className="liquid-glass-pill p-2 rounded-full text-xs text-white/90"
                   title={t.toggleLanguage}
                 >
                   <Globe size={16} className="text-[#FF2A2A]" />
                 </button>
-                <button 
+                <button
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                   className="liquid-glass-pill p-2 rounded-full text-white"
                   id="mobile-menu-btn"
@@ -2266,13 +2264,13 @@ export default function App() {
             {/* Mobile dropdown menu */}
             <AnimatePresence>
               {mobileMenuOpen && (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   className="lg:hidden mt-2 max-w-[1380px] mx-auto liquid-glass-strong rounded-3xl p-5 overflow-hidden space-y-3 border border-white/20"
                 >
-                  <button 
+                  <button
                     onClick={() => { setPage('home'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-white/90 font-medium text-sm"
                   >
@@ -2285,13 +2283,13 @@ export default function App() {
                   >
                     <Building2 size={16} className="text-[#FF2A2A]" /> {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
                   </a>
-                  <button 
+                  <button
                     onClick={() => { setPage('shop'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-amber-300 font-bold text-sm flex items-center gap-2"
                   >
                     <ShoppingBag size={16} /> {t.shop}
                   </button>
-                  <button 
+                  <button
                     onClick={() => { setPage('activate'); setMobileMenuOpen(false); }}
                     className="block w-full text-left py-2 text-emerald-300 font-bold text-sm flex items-center gap-2"
                   >
@@ -2310,9 +2308,9 @@ export default function App() {
                       <Building2 size={16} /> Workforce
                     </button>
                   )}
-                  
+
                   {user?.is_admin && (
-                    <button 
+                    <button
                       onClick={async () => {
                         setPage('admin-dashboard');
                         window.history.pushState({}, '', '/admin/dashboard');
@@ -2342,26 +2340,26 @@ export default function App() {
 
                   {user ? (
                     <>
-                      <button 
-                        onClick={() => { 
-                          setPage('dashboard'); 
-                          setMobileMenuOpen(false); 
+                      <button
+                        onClick={() => {
+                          setPage('dashboard');
+                          setMobileMenuOpen(false);
                           if (user) loadUserData(user.id);
                         }}
                         className="block w-full text-left py-2 text-white/90 font-medium text-sm"
                       >
                         {t.dashboard}
                       </button>
-                      <button 
+                      <button
                         onClick={() => { setPage('edit'); setMobileMenuOpen(false); }}
                         className="block w-full text-left py-2 text-white/90 font-medium text-sm"
                       >
                         {t.editProfileBtn}
                       </button>
-                      
+
                       <div className="pt-3 border-t border-white/10 flex items-center justify-between">
                         <span className="text-xs text-white/60">{user.full_name}</span>
-                        <button 
+                        <button
                           onClick={() => { handleSignOut(); setMobileMenuOpen(false); }}
                           className="flex items-center gap-1 text-[#FF2A2A] font-medium py-1 px-2 text-xs"
                         >
@@ -2372,13 +2370,13 @@ export default function App() {
                     </>
                   ) : (
                     <div className="pt-3 border-t border-white/10 grid grid-cols-2 gap-3">
-                      <button 
+                      <button
                         onClick={() => { setPage('login'); setMobileMenuOpen(false); }}
                         className="w-full py-2.5 text-center text-white/80 font-semibold text-xs liquid-glass rounded-xl"
                       >
                         {t.login}
                       </button>
-                      <button 
+                      <button
                         onClick={() => { setPage('register'); setMobileMenuOpen(false); }}
                         className="w-full py-2.5 text-center text-white bg-[#FF2A2A] font-bold text-xs rounded-xl"
                       >
@@ -2602,19 +2600,17 @@ export default function App() {
                         role="tab"
                         aria-selected={b2bBillingCycle === '12m'}
                         onClick={() => setB2bBillingCycle('12m')}
-                        className={`px-4 py-2 rounded-full text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-                          b2bBillingCycle === '12m'
-                            ? 'bg-white text-slate-950 shadow'
-                            : 'text-white/65 hover:text-white'
-                        }`}
+                        className={`px-4 py-2 rounded-full text-xs font-bold transition flex items-center gap-2 cursor-pointer ${b2bBillingCycle === '12m'
+                          ? 'bg-white text-slate-950 shadow'
+                          : 'text-white/65 hover:text-white'
+                          }`}
                       >
                         <span>{lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}</span>
                         <span
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
-                            b2bBillingCycle === '12m'
-                              ? 'bg-emerald-500/20 text-emerald-800'
-                              : 'bg-emerald-500/15 text-emerald-300'
-                          }`}
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${b2bBillingCycle === '12m'
+                            ? 'bg-emerald-500/20 text-emerald-800'
+                            : 'bg-emerald-500/15 text-emerald-300'
+                            }`}
                         >
                           {lang === 'bm' ? 'Percuma 2 bln' : '2 mo free'}
                         </span>
@@ -2624,11 +2620,10 @@ export default function App() {
                         role="tab"
                         aria-selected={b2bBillingCycle === '6m'}
                         onClick={() => setB2bBillingCycle('6m')}
-                        className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${
-                          b2bBillingCycle === '6m'
-                            ? 'bg-white text-slate-950 shadow'
-                            : 'text-white/65 hover:text-white'
-                        }`}
+                        className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${b2bBillingCycle === '6m'
+                          ? 'bg-white text-slate-950 shadow'
+                          : 'text-white/65 hover:text-white'
+                          }`}
                       >
                         {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
                       </button>
@@ -2644,93 +2639,90 @@ export default function App() {
                       return (
                         <React.Fragment key={plan.id}>
                           <SpotlightCard
-                            className={`rounded-2xl p-6 flex flex-col justify-between gap-6 transition relative ${
-                              isFeatured
-                                ? 'border-red-500/45 shadow-[0_0_36px_rgba(255,42,42,0.14)]'
-                                : 'hover:border-white/25'
-                            }`}
+                            className={`rounded-2xl p-6 flex flex-col justify-between gap-6 transition relative ${isFeatured
+                              ? 'border-red-500/45 shadow-[0_0_36px_rgba(255,42,42,0.14)]'
+                              : 'hover:border-white/25'
+                              }`}
                             spotlightColor={isFeatured ? 'rgba(255, 42, 42, 0.18)' : 'rgba(255, 255, 255, 0.08)'}
                           >
-                          {isFeatured && (
-                            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
-                          )}
-                          <div className="space-y-4">
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`text-[11px] font-mono font-bold uppercase tracking-widest ${
-                                  isFeatured ? 'text-[#FF2A2A]' : 'text-white/50'
-                                }`}
-                              >
-                                {plan.index} / {plan.name[lang].toUpperCase()}
-                              </span>
-                              {isFeatured && (
-                                <span className="text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/35">
-                                  {lang === 'bm' ? 'Paling Popular' : 'Most Popular'}
+                            {isFeatured && (
+                              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
+                            )}
+                            <div className="space-y-4">
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`text-[11px] font-mono font-bold uppercase tracking-widest ${isFeatured ? 'text-[#FF2A2A]' : 'text-white/50'
+                                    }`}
+                                >
+                                  {plan.index} / {plan.name[lang].toUpperCase()}
                                 </span>
-                              )}
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <div className="flex items-baseline flex-wrap gap-1.5">
-                                <span className="text-3xl font-display font-extrabold text-white tabular-nums">
-                                  {activePrice.priceDisplay[lang]}
-                                </span>
-                                <span className="text-xs text-white/50">{activePrice.priceSubtext[lang]}</span>
+                                {isFeatured && (
+                                  <span className="text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/35">
+                                    {lang === 'bm' ? 'Paling Popular' : 'Most Popular'}
+                                  </span>
+                                )}
                               </div>
-                              <p className="text-[11px] text-emerald-300/95 font-semibold leading-snug">
-                                {activePrice.breakdown[lang]}
-                              </p>
-                              <p className="text-[11px] text-white/45 leading-snug">
-                                {altCycle === '6m'
-                                  ? `${lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}: ${altPrice.priceDisplay[lang]} (${altPrice.breakdown[lang]})`
-                                  : `${lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}: ${altPrice.priceDisplay[lang]} ${altPrice.priceSubtext[lang]} (${altPrice.breakdown[lang]})`}
-                              </p>
+
+                              <div className="space-y-1.5">
+                                <div className="flex items-baseline flex-wrap gap-1.5">
+                                  <span className="text-3xl font-display font-extrabold text-white tabular-nums">
+                                    {activePrice.priceDisplay[lang]}
+                                  </span>
+                                  <span className="text-xs text-white/50">{activePrice.priceSubtext[lang]}</span>
+                                </div>
+                                <p className="text-[11px] text-emerald-300/95 font-semibold leading-snug">
+                                  {activePrice.breakdown[lang]}
+                                </p>
+                                <p className="text-[11px] text-white/45 leading-snug">
+                                  {altCycle === '6m'
+                                    ? `${lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}: ${altPrice.priceDisplay[lang]} (${altPrice.breakdown[lang]})`
+                                    : `${lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}: ${altPrice.priceDisplay[lang]} ${altPrice.priceSubtext[lang]} (${altPrice.breakdown[lang]})`}
+                                </p>
+                              </div>
+
+                              <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2.5 space-y-1">
+                                <p className="text-xs font-bold text-white/90">{plan.allowance[lang]}</p>
+                                <p className="text-[11px] text-white/55">
+                                  {lang === 'bm' ? 'Tempat pekerja tambahan: ' : 'Extra worker seat: '}
+                                  <span className="text-white/85 font-semibold">{plan.extraWorkerSeat.rate[lang]}</span>
+                                  <span className="text-white/45"> ({plan.extraWorkerSeat.note[lang]})</span>
+                                </p>
+                              </div>
+
+                              <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
+                                {plan.modules.map((mod) => (
+                                  <li key={mod.en} className="flex items-start gap-2">
+                                    <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
+                                    <span>{mod[lang]}</span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
 
-                            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2.5 space-y-1">
-                              <p className="text-xs font-bold text-white/90">{plan.allowance[lang]}</p>
-                              <p className="text-[11px] text-white/55">
-                                {lang === 'bm' ? 'Tempat pekerja tambahan: ' : 'Extra worker seat: '}
-                                <span className="text-white/85 font-semibold">{plan.extraWorkerSeat.rate[lang]}</span>
-                                <span className="text-white/45"> ({plan.extraWorkerSeat.note[lang]})</span>
-                              </p>
-                            </div>
-
-                            <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                              {plan.modules.map((mod) => (
-                                <li key={mod.en} className="flex items-start gap-2">
-                                  <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
-                                  <span>{mod[lang]}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-
-                          <div className="space-y-2 pt-2">
-                            <a
-                              href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={`w-full font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 ${
-                                isFeatured
+                            <div className="space-y-2 pt-2">
+                              <a
+                                href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`w-full font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 ${isFeatured
                                   ? 'bg-[#FF2A2A] hover:bg-red-600 text-white font-black shadow-lg neon-red-glow'
                                   : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/15'
-                              }`}
-                            >
-                              <span>
-                                {plan.id === 'enterprise'
-                                  ? (lang === 'bm' ? 'Hubungi Pasukan B2B' : 'Contact B2B Sales')
-                                  : (lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation')}
-                              </span>
-                            </a>
-                            <a
-                              href={getB2BMailtoUrl(plan.name.en, b2bBillingCycle)}
-                              className="w-full text-[11px] text-white/50 hover:text-white/85 transition flex items-center justify-center gap-1 font-mono"
-                            >
-                              <Mail size={11} />
-                              <span>{B2B_CONTACT.email}</span>
-                            </a>
-                          </div>
+                                  }`}
+                              >
+                                <span>
+                                  {plan.id === 'enterprise'
+                                    ? (lang === 'bm' ? 'Hubungi Pasukan B2B' : 'Contact B2B Sales')
+                                    : (lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation')}
+                                </span>
+                              </a>
+                              <a
+                                href={getB2BMailtoUrl(plan.name.en, b2bBillingCycle)}
+                                className="w-full text-[11px] text-white/50 hover:text-white/85 transition flex items-center justify-center gap-1 font-mono"
+                              >
+                                <Mail size={11} />
+                                <span>{B2B_CONTACT.email}</span>
+                              </a>
+                            </div>
                           </SpotlightCard>
                         </React.Fragment>
                       );
@@ -3125,11 +3117,10 @@ export default function App() {
                     <button
                       key={item.id}
                       onClick={item.onClick}
-                      className={`px-3.5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2.5 shrink-0 lg:w-full text-left border ${
-                        item.active
-                          ? 'bg-amber-500/18 text-amber-300 border-amber-400/40 border-l-2 border-l-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.14)] font-black'
-                          : 'text-white/70 hover:text-white hover:bg-white/[0.06] border-transparent'
-                      }`}
+                      className={`px-3.5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2.5 shrink-0 lg:w-full text-left border ${item.active
+                        ? 'bg-amber-500/18 text-amber-300 border-amber-400/40 border-l-2 border-l-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.14)] font-black'
+                        : 'text-white/70 hover:text-white hover:bg-white/[0.06] border-transparent'
+                        }`}
                     >
                       <span className={`font-mono text-[10px] shrink-0 ${item.active ? 'text-amber-300' : 'text-white/35'}`}>
                         {String(idx + 1).padStart(2, '0')}
@@ -3148,11 +3139,10 @@ export default function App() {
                         setPage('admin-master');
                         window.history.pushState({}, '', '/admin/master');
                       }}
-                      className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2.5 border ${
-                        page === 'admin-master'
-                          ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg font-black'
-                          : 'bg-gradient-to-r from-amber-500/18 to-amber-600/15 text-amber-300 border-amber-500/35 hover:from-amber-500/28 hover:to-amber-600/25'
-                      }`}
+                      className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2.5 border ${page === 'admin-master'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg font-black'
+                        : 'bg-gradient-to-r from-amber-500/18 to-amber-600/15 text-amber-300 border-amber-500/35 hover:from-amber-500/28 hover:to-amber-600/25'
+                        }`}
                     >
                       <Crown size={15} className={page === 'admin-master' ? 'text-slate-950' : 'text-amber-400'} />
                       <span>{lang === 'bm' ? 'Kawalan Utama' : 'Master Control'}</span>
@@ -3221,13 +3211,13 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <form role="search" aria-label={lang==='bm'?'Cari pelanggan pentadbiran':'Administrative customer search'} className="flex items-center gap-2" onSubmit={e=>{e.preventDefault();setAdminUserSearch(adminQuickFind);setPage('admin-users');void loadAdminUsers(adminQuickFind);}}>
-                      <label htmlFor="admin-quick-find" className="sr-only">{lang==='bm'?'Cari pelanggan':'Find a customer'}</label>
-                      <input id="admin-quick-find" value={adminQuickFind} onChange={e=>setAdminQuickFind(e.target.value)} placeholder={lang==='bm'?'Cari nama, e-mel atau telefon':'Search name, email or phone'} className="w-48 sm:w-60 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-amber-400/50"/>
-                      <button type="submit" disabled={isAdminLoading} className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 px-3.5 py-2 text-xs font-bold text-amber-300 disabled:opacity-40 transition">{lang==='bm'?'Cari':'Search'}</button>
+                    <form role="search" aria-label={lang === 'bm' ? 'Cari pelanggan pentadbiran' : 'Administrative customer search'} className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); setAdminUserSearch(adminQuickFind); setPage('admin-users'); void loadAdminUsers(adminQuickFind); }}>
+                      <label htmlFor="admin-quick-find" className="sr-only">{lang === 'bm' ? 'Cari pelanggan' : 'Find a customer'}</label>
+                      <input id="admin-quick-find" value={adminQuickFind} onChange={e => setAdminQuickFind(e.target.value)} placeholder={lang === 'bm' ? 'Cari nama, e-mel atau telefon' : 'Search name, email or phone'} className="w-48 sm:w-60 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-amber-400/50" />
+                      <button type="submit" disabled={isAdminLoading} className="rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 px-3.5 py-2 text-xs font-bold text-amber-300 disabled:opacity-40 transition">{lang === 'bm' ? 'Cari' : 'Search'}</button>
                     </form>
 
-                    <button 
+                    <button
                       onClick={async () => {
                         if (user) {
                           if (page === 'admin-dashboard') await loadAdminOverview(user.id);
@@ -3250,1101 +3240,1093 @@ export default function App() {
                 {/* Main Admin Content Container */}
                 <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 sm:p-8 space-y-6">
 
-              {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
-              {page === 'admin-dashboard' && adminStats && (
-                <div className="space-y-8">
-                  
-                  {/* Top Key Metric Stat Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-white/50 font-bold uppercase">{t.metricTotalUsers}</span>
-                      <h3 className="text-4xl font-black text-white">{adminStats.totalUsers}</h3>
-                      <p className="text-xs text-emerald-400 font-semibold">{adminStats.totalProfiles} {lang === 'bm' ? 'Profil Medikal Aktif' : 'Active Medical Profiles'}</p>
-                    </div>
+                  {/* ADMIN PAGE 1: OVERVIEW DASHBOARD */}
+                  {page === 'admin-dashboard' && adminStats && (
+                    <div className="space-y-8">
 
-                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-amber-400 font-bold uppercase">{t.tabStickers}</span>
-                      <h3 className="text-4xl font-black text-amber-400">{adminStats.stickers.total}</h3>
-                      <p className="text-xs text-white/60">
-                        <span className="text-emerald-400 font-bold">{adminStats.stickers.activated} {t.filterActivated}</span> • {adminStats.stickers.unclaimed} {t.filterUnclaimed}
-                      </p>
-                    </div>
-
-                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-blue-400 font-bold uppercase">{t.metricTotalOrders}</span>
-                      <h3 className="text-4xl font-black text-blue-400">{adminStats.orders.total}</h3>
-                      <p className="text-xs text-white/60">
-                        {adminStats.orders.paid} {lang === 'bm' ? 'Dibayar' : 'Paid'} • {adminStats.orders.shipped} {lang === 'bm' ? 'Dihantar' : 'Shipped'}
-                      </p>
-                    </div>
-
-                    <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
-                      <span className="text-[11px] font-mono text-[#FF2A2A] font-bold uppercase">{t.metricTotalScans} (7D)</span>
-                      <h3 className="text-4xl font-black text-[#FF2A2A]">{adminStats.scansLast7Days}</h3>
-                      <p className="text-xs text-white/60">{adminStats.subscriptions.active} {t.metricActiveSubs}</p>
-                    </div>
-                  </div>
-
-                  {/* Operations Command Center: Quick Actions & Alerts */}
-                  <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
-                          {lang === 'bm' ? 'PUSAT OPERASI PANTAS' : 'OPERATIONS COMMAND CENTER'}
-                        </span>
-                        <h3 className="text-base font-bold text-white mt-0.5">
-                          {lang === 'bm' ? 'Tindakan & Aliran Kerja Utama' : 'Quick Actions & Fulfillment Shortcuts'}
-                        </h3>
-                      </div>
-                      <span className="text-[11px] font-mono text-white/50">
-                        {lang === 'bm' ? 'Kemas kini langsung dari pangkalan data' : 'Live operational telemetry'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPage('admin-b2c-print');
-                          window.history.pushState({}, '', '/admin/b2c-print');
-                        }}
-                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 transition group space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <Printer size={18} className="text-amber-400" />
-                          <ArrowRight size={14} className="text-white/40 group-hover:text-amber-300 group-hover:translate-x-0.5 transition" />
+                      {/* Top Key Metric Stat Cards */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                          <span className="text-[11px] font-mono text-white/50 font-bold uppercase">{t.metricTotalUsers}</span>
+                          <h3 className="text-4xl font-black text-white">{adminStats.totalUsers}</h3>
+                          <p className="text-xs text-emerald-400 font-semibold">{adminStats.totalProfiles} {lang === 'bm' ? 'Profil Medikal Aktif' : 'Active Medical Profiles'}</p>
                         </div>
-                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Barisan Cetakan B2C' : 'B2C Print Queue'}</div>
-                        <div className="text-[11px] text-white/60">
-                          {lang === 'bm' ? 'Cetak pelekat pelan & pesanan kedai' : 'Print plan & shop stickers (12/A4)'}
-                        </div>
-                      </button>
 
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setPage('admin-orders');
-                          await loadAdminOrders();
-                        }}
-                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/50 transition group space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <PackageCheck size={18} className="text-emerald-400" />
-                          {adminStats.orders.paid > 0 && (
-                            <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                              {adminStats.orders.paid} {lang === 'bm' ? 'Perlu Hantar' : 'To Ship'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Urus Pesanan & Penghantaran' : 'Orders & Dispatch'}</div>
-                        <div className="text-[11px] text-white/60">
-                          {adminStats.orders.paid} {lang === 'bm' ? 'dibayar' : 'paid'} · {adminStats.orders.shipped} {lang === 'bm' ? 'dihantar' : 'shipped'}
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setPage('admin-organizations');
-                          window.history.pushState({}, '', '/admin/organizations');
-                          if (user) await loadAdminOrganizations(user.id);
-                        }}
-                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-blue-500/15 border border-white/10 hover:border-blue-400/50 transition group space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <Building2 size={18} className="text-blue-400" />
-                          <ArrowRight size={14} className="text-white/40 group-hover:text-blue-300 group-hover:translate-x-0.5 transition" />
-                        </div>
-                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Organisasi B2B & Semakan' : 'B2B Workforce & Review'}</div>
-                        <div className="text-[11px] text-white/60">
-                          {lang === 'bm' ? 'Urus syarikat, pekerja & pelekat A4' : 'Manage companies, workers & A4 sheets'}
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPage('admin-sticker-lookup');
-                          window.history.pushState({}, '', '/admin/sticker-lookup');
-                        }}
-                        className="text-left p-4 rounded-2xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-400/50 transition group space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <Search size={18} className="text-[#FF2A2A]" />
-                          <ArrowRight size={14} className="text-white/40 group-hover:text-red-300 group-hover:translate-x-0.5 transition" />
-                        </div>
-                        <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Carian PIN Pelekat' : 'Sticker PIN Lookup'}</div>
-                        <div className="text-[11px] text-white/60">
-                          {lang === 'bm' ? 'Audit status PIN & pautan profil' : 'Audit PIN status & profile binding'}
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Secondary Summary Breakdown Split */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    
-                    {/* Orders Status Breakdown */}
-                    <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                          <PackageCheck size={18} className="text-amber-400" />
-                          <span>{lang === 'bm' ? 'Status Pesanan Kedai' : 'Shop Order Status'}</span>
-                        </h3>
-                        <span className="text-[11px] font-mono text-emerald-400 font-bold">
-                          {adminStats.orders.total > 0 ? Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100) : 0}% {lang === 'bm' ? 'Selesai' : 'Fulfilled'}
-                        </span>
-                      </div>
-
-                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-purple-400 transition-all"
-                          style={{ width: `${adminStats.orders.total > 0 ? Math.min(100, Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100)) : 0}%` }}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4 text-xs">
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">PENDING</span>
-                          <span className="text-2xl font-black text-amber-400">{adminStats.orders.pending}</span>
-                        </div>
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">PAID</span>
-                          <span className="text-2xl font-black text-emerald-400">{adminStats.orders.paid}</span>
-                        </div>
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">SHIPPED</span>
-                          <span className="text-2xl font-black text-blue-400">{adminStats.orders.shipped}</span>
-                        </div>
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">DELIVERED</span>
-                          <span className="text-2xl font-black text-purple-400">{adminStats.orders.delivered}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Subscriptions Status Breakdown */}
-                    <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                          <CreditCard size={18} className="text-emerald-400" />
-                          <span>{lang === 'bm' ? 'Status Langganan Jaga Protection' : 'Jaga Protection Subscription Status'}</span>
-                        </h3>
-                        <span className="text-[11px] font-mono text-emerald-400 font-bold">
-                          {(() => {
-                            const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
-                            return totalSubs > 0 ? `${Math.round((adminStats.subscriptions.active / totalSubs) * 100)}% Active` : '0% Active';
-                          })()}
-                        </span>
-                      </div>
-
-                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-400 transition-all"
-                          style={{
-                            width: `${(() => {
-                              const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
-                              return totalSubs > 0 ? Math.min(100, Math.round((adminStats.subscriptions.active / totalSubs) * 100)) : 0;
-                            })()}%`
-                          }}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-4 text-xs">
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">ACTIVE</span>
-                          <span className="text-2xl font-black text-emerald-400">{adminStats.subscriptions.active}</span>
-                        </div>
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">PAST DUE</span>
-                          <span className="text-2xl font-black text-amber-400">{adminStats.subscriptions.past_due}</span>
-                        </div>
-                        <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                          <span className="text-white/50 text-[10px] block">CANCELLED</span>
-                          <span className="text-2xl font-black text-red-400">{adminStats.subscriptions.cancelled}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                  </div>
-
-                </div>
-              )}
-
-              {/* ADMIN PAGE 2: USERS MANAGEMENT TABLE */}
-              {page === 'admin-users' && (
-                <div className="space-y-6">
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="relative w-full sm:w-80">
-                      <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                      <input 
-                        type="text" 
-                        value={adminUserSearch}
-                        onChange={(e) => {
-                          setAdminUserSearch(e.target.value);
-                          loadAdminUsers(e.target.value);
-                        }}
-                        placeholder={t.searchPlaceholder}
-                        className="w-full bg-white/10 border border-white/20 rounded-2xl pl-11 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
-                      />
-                    </div>
-                    <span className="text-xs text-white/50">{adminUserTotal} {lang === 'bm' ? 'Pengguna Dijumpai' : 'Users Found'}</span>
-                    <AdminPagination offset={adminUserOffset} total={adminUserTotal} busy={isAdminLoading} language={lang} label={lang==='bm'?'Halaman pelanggan':'Customer pages'} onChange={offset=>loadAdminUsers(adminUserSearch,offset)}/>
-                  </div>
-
-                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-white">
-                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
-                          <tr>
-                            <th className="py-4 px-6">{t.colName} & {t.colEmail}</th>
-                            <th className="py-4 px-6">{t.colPhone}</th>
-                            <th className="py-4 px-6">{t.colCreatedAt}</th>
-                            <th className="py-4 px-6">{t.tabSubs}</th>
-                            <th className="py-4 px-6">{t.colRole}</th>
-                            <th className="py-4 px-6 text-right">{t.colActions}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {adminUsers.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pengguna dijumpai.' : 'No users found.'}</td>
-                            </tr>
-                          ) : (
-                            adminUsers.map((u) => (
-                              <tr key={u.id} className={`hover:bg-white/5 transition ${u.is_deleted ? 'bg-red-950/20' : ''}`}>
-                                <td className="py-4 px-6">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-white block">{u.full_name || '-'}</span>
-                                    {u.is_deleted && (
-                                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30">
-                                        {lang === 'bm' ? 'DIPADAM' : 'DELETED'}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-white/50 text-[11px] font-mono">{u.email}</span>
-                                </td>
-                                <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
-                                <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
-                                <td className="py-4 px-6">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                                    u.is_deleted
-                                      ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                      : u.subscription?.status === 'active' 
-                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
-                                      : u.subscription?.status === 'cancelled'
-                                      ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                      : u.subscription?.status === 'past_due'
-                                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                      : 'bg-white/10 text-white/40 border border-white/10'
-                                  }`}>
-                                    {u.is_deleted ? (lang === 'bm' ? 'DIPADAM' : 'DELETED') : (u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS')}
-                                  </span>
-                                </td>
-                                <td className="py-4 px-6">
-                                  <button 
-                                    onClick={() => handleToggleAdminFlag(u.id, !!u.is_admin)}
-                                    className={`px-3 py-1 rounded-full text-[10px] font-bold border transition ${u.is_admin ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/60 border-white/10 hover:bg-white/10'}`}
-                                  >
-                                    {u.is_admin ? '✓ ADMIN' : 'USER'}
-                                  </button>
-                                </td>
-                                <td className="py-4 px-6 text-right">
-                                  <div className="flex items-center justify-end gap-2">
-                                    <button 
-                                      onClick={() => setSelectedAdminUserModal(u)}
-                                      className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
-                                    >
-                                      {lang === 'bm' ? 'Butiran' : 'Details'}
-                                    </button>
-                                    {u.is_deleted ? (
-                                      <button
-                                        onClick={() => handleAdminRestoreUser(u.id)}
-                                        disabled={isAdminActionProcessing}
-                                        title={lang === 'bm' ? 'Batal pemadaman akaun / Pulihkan semula' : 'Delete account deletion / Restore account'}
-                                        className="liquid-glass hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
-                                      >
-                                        <RotateCcw size={12} />
-                                        <span>{lang === 'bm' ? 'Batal Padam' : 'Undo Delete'}</span>
-                                      </button>
-                                    ) : (
-                                      u.id !== user?.id && (
-                                        <button
-                                          onClick={() => {
-                                            setAdminUserToDelete(u);
-                                            setAdminDeletePermanent(false);
-                                            setAdminDeleteReason('');
-                                            setAdminDeleteConfirmText('');
-                                          }}
-                                          title={lang === 'bm' ? 'Padam akaun pengguna ini' : 'Delete this user account'}
-                                          className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
-                                        >
-                                          <Trash2 size={12} />
-                                          <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
-                                        </button>
-                                      )
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* USER DETAIL MODAL (Read-Only) */}
-              {selectedAdminUserModal && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-lg w-full space-y-6 border border-white/20 shadow-2xl max-h-[85vh] overflow-y-auto">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                      <div>
-                        <h3 className="text-lg font-bold text-white">{selectedAdminUserModal.full_name}</h3>
-                        <p className="text-xs text-white/50 font-mono">{selectedAdminUserModal.email}</p>
-                      </div>
-                      <button onClick={() => setSelectedAdminUserModal(null)} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
-                        <X size={16} />
-                      </button>
-                    </div>
-
-                    {/* Profile Information */}
-                    <div className="space-y-3">
-                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{lang === 'bm' ? 'Profil Medikal Kecemasan' : 'Emergency Medical Profile'}</h4>
-                      {selectedAdminUserModal.profile ? (
-                        <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
-                          <p><span className="text-white/50">{t.bloodTypeHeader}:</span> <strong className="text-base text-[#FF2A2A]">{selectedAdminUserModal.profile.blood_type}</strong></p>
-                          <p><span className="text-white/50">{t.allergiesHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.allergies || t.noAllergies}</strong></p>
-                          <p><span className="text-white/50">{t.conditionsHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.conditions || t.noConditions}</strong></p>
-                          <p><span className="text-white/50">{t.organDonorLabel}:</span> <strong className="text-emerald-400">{selectedAdminUserModal.profile.organ_donor ? (lang === 'bm' ? 'YA' : 'YES') : (lang === 'bm' ? 'TIDAK' : 'NO')}</strong></p>
-                        </div>
-                      ) : (
-                        <p className="text-xs text-white/40">{lang === 'bm' ? 'Pengguna belum melengkapkan profil medikal.' : 'User has not created a medical profile yet.'}</p>
-                      )}
-                    </div>
-
-                    {/* Linked Stickers */}
-                    <div className="space-y-3">
-                      <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{t.registeredStickersTitle}</h4>
-                      {selectedAdminUserModal.stickers?.length > 0 ? (
-                        <div className="space-y-2">
-                          {selectedAdminUserModal.stickers.map((st: any) => (
-                            <div key={st.id} className="bg-black/30 p-3 rounded-xl flex items-center justify-between border border-white/10 text-xs">
-                              <div>
-                                <span className="font-mono font-bold text-amber-300 block">{st.pin}</span>
-                                <span className={`text-[10px] font-bold uppercase ${st.status === 'activated' ? 'text-emerald-400' : st.status === 'disabled' ? 'text-red-400' : 'text-amber-400'}`}>
-                                  {st.status}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {st.status === 'activated' && (
-                                  <button 
-                                    onClick={() => handleAdminUpdateStickerStatus(st.id, 'disabled')}
-                                    className="liquid-glass hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
-                                  >
-                                    <ShieldOff size={11} />
-                                    <span>{lang === 'bm' ? 'Nyahaktif' : 'Deactivate'}</span>
-                                  </button>
-                                )}
-                                {st.status === 'disabled' && (
-                                  <button 
-                                    onClick={() => handleAdminUpdateStickerStatus(st.id, 'activated')}
-                                    className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
-                                  >
-                                    <ShieldCheck size={11} />
-                                    <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-white/40">{t.noStickersNotice}</p>
-                      )}
-                    </div>
-
-                    {/* Account Lifecycle & Deletion Control */}
-                    <div className="space-y-3 pt-3 border-t border-white/10">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">
-                          {lang === 'bm' ? 'Kawalan Hayat Akaun & Pemadaman' : 'Account Lifecycle & Deletion Control'}
-                        </h4>
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                          selectedAdminUserModal.is_deleted 
-                            ? 'bg-red-500/20 text-red-400 border border-red-500/30' 
-                            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                        }`}>
-                          {selectedAdminUserModal.is_deleted 
-                            ? (lang === 'bm' ? 'Akaun Dipadam (Nyahaktif)' : 'Account Deleted (Inactive)') 
-                            : (lang === 'bm' ? 'Akaun Aktif' : 'Account Active')}
-                        </span>
-                      </div>
-
-                      {selectedAdminUserModal.is_deleted ? (
-                        <div className="bg-red-950/30 border border-red-500/30 rounded-2xl p-4 space-y-3 text-xs">
-                          <div className="flex items-start gap-2.5">
-                            <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={16} />
-                            <div>
-                              <p className="font-bold text-red-300">
-                                {lang === 'bm' ? 'Akaun Ini Sedang Dinyahaktifkan / Dipadam' : 'This Account is Currently Deactivated / Deleted'}
-                              </p>
-                              <p className="text-white/60 text-[11px] mt-1">
-                                {lang === 'bm'
-                                  ? 'Profil medikal disembunyikan daripada imbasan, pelekat fizikal dinyahaktifkan, dan langganan dibatalkan. Anda boleh membatalkan pemadaman ini atau menghapuskan rekod sepenuhnya.'
-                                  : 'Medical profiles are hidden from scans, physical stickers are disabled, and subscriptions cancelled. You can reverse this deletion or purge all records permanently.'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <button
-                              onClick={() => handleAdminRestoreUser(selectedAdminUserModal.id)}
-                              disabled={isAdminActionProcessing}
-                              className="liquid-glass hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-950/50"
-                            >
-                              <RotateCcw size={14} />
-                              <span>{lang === 'bm' ? 'Batal Pemadaman Akaun (Pulihkan)' : 'Delete Account Deletion (Restore)'}</span>
-                            </button>
-
-                            {selectedAdminUserModal.id !== user?.id && (
-                              <button
-                                onClick={() => {
-                                  setAdminUserToDelete(selectedAdminUserModal);
-                                  setAdminDeletePermanent(true);
-                                  setAdminDeleteReason('');
-                                  setAdminDeleteConfirmText('');
-                                }}
-                                className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
-                              >
-                                <Trash2 size={13} />
-                                <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 text-xs">
-                          <p className="text-white/70 text-[11px]">
-                            {lang === 'bm'
-                              ? 'Sebagai pentadbir, anda mempunyai kuasa untuk memadam atau menyahaktifkan akaun pengguna ini sekiranya diminta atau melanggar terma.'
-                              : 'As an administrator, you have full authority to deactivate or delete this user account upon request or policy violation.'}
+                        <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                          <span className="text-[11px] font-mono text-amber-400 font-bold uppercase">{t.tabStickers}</span>
+                          <h3 className="text-4xl font-black text-amber-400">{adminStats.stickers.total}</h3>
+                          <p className="text-xs text-white/60">
+                            <span className="text-emerald-400 font-bold">{adminStats.stickers.activated} {t.filterActivated}</span> • {adminStats.stickers.unclaimed} {t.filterUnclaimed}
                           </p>
-
-                          {selectedAdminUserModal.id === user?.id ? (
-                            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
-                              <AlertCircle size={14} className="shrink-0" />
-                              <span>{lang === 'bm' ? 'Anda tidak boleh memadam akaun pentadbir anda sendiri.' : 'You cannot delete your own admin account.'}</span>
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                onClick={() => {
-                                  setAdminUserToDelete(selectedAdminUserModal);
-                                  setAdminDeletePermanent(false);
-                                  setAdminDeleteReason('');
-                                  setAdminDeleteConfirmText('');
-                                }}
-                                className="liquid-glass hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
-                              >
-                                <ShieldOff size={13} />
-                                <span>{lang === 'bm' ? 'Padam Akaun (Nyahaktif)' : 'Soft-Delete Account'}</span>
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  setAdminUserToDelete(selectedAdminUserModal);
-                                  setAdminDeletePermanent(true);
-                                  setAdminDeleteReason('');
-                                  setAdminDeleteConfirmText('');
-                                }}
-                                className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
-                              >
-                                <Trash2 size={13} />
-                                <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
-                              </button>
-                            </div>
-                          )}
                         </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
 
-              {/* ADMIN USER ACCOUNT DELETION MODAL */}
-              {adminUserToDelete && (
-                <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-5 border border-red-500/30 shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                      <div className="flex items-center gap-2 text-red-400">
-                        <Trash2 size={20} />
-                        <h3 className="text-base font-bold text-white">
-                          {adminDeletePermanent 
-                            ? (lang === 'bm' ? 'Hapus Akaun Pengguna Kekal' : 'Permanently Purge User Account')
-                            : (lang === 'bm' ? 'Nyahaktif / Padam Akaun Pengguna' : 'Deactivate / Soft-Delete User Account')}
-                        </h3>
+                        <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                          <span className="text-[11px] font-mono text-blue-400 font-bold uppercase">{t.metricTotalOrders}</span>
+                          <h3 className="text-4xl font-black text-blue-400">{adminStats.orders.total}</h3>
+                          <p className="text-xs text-white/60">
+                            {adminStats.orders.paid} {lang === 'bm' ? 'Dibayar' : 'Paid'} • {adminStats.orders.shipped} {lang === 'bm' ? 'Dihantar' : 'Shipped'}
+                          </p>
+                        </div>
+
+                        <div className="liquid-glass rounded-3xl p-6 border border-white/10 space-y-2">
+                          <span className="text-[11px] font-mono text-[#FF2A2A] font-bold uppercase">{t.metricTotalScans} (7D)</span>
+                          <h3 className="text-4xl font-black text-[#FF2A2A]">{adminStats.scansLast7Days}</h3>
+                          <p className="text-xs text-white/60">{adminStats.subscriptions.active} {t.metricActiveSubs}</p>
+                        </div>
                       </div>
-                      <button 
-                        onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
-                        className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
 
-                    <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
-                      <p><span className="text-white/50">{lang === 'bm' ? 'Nama Pengguna:' : 'User Name:'}</span> <strong className="text-white font-semibold">{adminUserToDelete.full_name || '-'}</strong></p>
-                      <p><span className="text-white/50">Email:</span> <strong className="text-white/90 font-mono">{adminUserToDelete.email}</strong></p>
-                      <p><span className="text-white/50">{lang === 'bm' ? 'Telefon:' : 'Phone:'}</span> <strong className="text-white/90 font-mono">{adminUserToDelete.phone || '-'}</strong></p>
-                    </div>
-
-                    {/* Mode Selection Tabs */}
-                    <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setAdminDeletePermanent(false)}
-                        className={`py-2 px-3 rounded-xl font-bold transition text-center ${
-                          !adminDeletePermanent 
-                            ? 'bg-amber-500 text-slate-950 shadow-md' 
-                            : 'text-white/60 hover:text-white'
-                        }`}
-                      >
-                        {lang === 'bm' ? 'Padam Sementara' : 'Soft-Delete'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAdminDeletePermanent(true)}
-                        className={`py-2 px-3 rounded-xl font-bold transition text-center ${
-                          adminDeletePermanent 
-                            ? 'bg-red-600 text-white shadow-md' 
-                            : 'text-white/60 hover:text-white'
-                        }`}
-                      >
-                        {lang === 'bm' ? 'Hapus Kekal' : 'Permanent Purge'}
-                      </button>
-                    </div>
-
-                    {/* Details explanation */}
-                    <div className={`p-3.5 rounded-2xl border text-xs leading-relaxed ${
-                      adminDeletePermanent 
-                        ? 'bg-red-500/15 border-red-500/30 text-red-200' 
-                        : 'bg-amber-500/15 border-amber-500/30 text-amber-200'
-                    }`}>
-                      {adminDeletePermanent ? (
-                        <p>
-                          <strong className="block text-red-400 font-bold mb-1">
-                            {lang === 'bm' ? 'AMARAN: Tindakan ini tidak boleh diundur!' : 'WARNING: This action is irreversible!'}
-                          </strong>
-                          {lang === 'bm'
-                            ? 'Semua data profil kecemasan, langganan, pesanan, dan akaun Supabase Auth pengguna ini akan dipadam sepenuhnya daripada pangkalan data.'
-                            : 'All emergency profile records, subscriptions, orders, and Supabase Auth credentials will be completely erased from the database.'}
-                        </p>
-                      ) : (
-                        <p>
-                          <strong className="block text-amber-300 font-bold mb-1">
-                            {lang === 'bm' ? 'Boleh Dipulihkan (Reversible)' : 'Reversible Action'}
-                          </strong>
-                          {lang === 'bm'
-                            ? 'Profil disembunyikan serta-merta, pelekat dinyahaktifkan, dan langganan dibatalkan. Anda boleh "Batal Pemadaman" (Undo Delete) bila-bila masa.'
-                            : 'Profiles are immediately hidden, stickers disabled, and subscriptions cancelled. You can reverse this anytime via "Undo Delete".'}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Optional Reason Field */}
-                    <div className="space-y-1.5 text-xs">
-                      <label className="text-white/70 font-semibold block">
-                        {lang === 'bm' ? 'Sebab Pemadaman (Audit Log):' : 'Reason for Deletion (Audit Log):'}
-                      </label>
-                      <input
-                        type="text"
-                        value={adminDeleteReason}
-                        onChange={(e) => setAdminDeleteReason(e.target.value)}
-                        placeholder={lang === 'bm' ? 'Contoh: Permintaan pengguna, pelanggaran terma, etc.' : 'e.g., User requested, terms violation, etc.'}
-                        className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400"
-                      />
-                    </div>
-
-                    {/* Confirmation Input for Permanent Purge */}
-                    {adminDeletePermanent && (
-                      <div className="space-y-1.5 text-xs">
-                        <label className="text-red-300 font-semibold block">
-                          {lang === 'bm' ? 'Sila taip DELETE untuk mengesahkan:' : 'Type DELETE to confirm:'}
-                        </label>
-                        <input
-                          type="text"
-                          value={adminDeleteConfirmText}
-                          onChange={(e) => setAdminDeleteConfirmText(e.target.value)}
-                          placeholder="DELETE"
-                          className="w-full bg-red-950/40 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-red-400"
-                        />
-                      </div>
-                    )}
-
-                    {/* Buttons */}
-                    <div className="flex items-center justify-end gap-3 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
-                        className="liquid-glass hover:bg-white/10 px-4 py-2 rounded-xl text-xs font-semibold text-white/80 border border-white/10"
-                      >
-                        {lang === 'bm' ? 'Batal' : 'Cancel'}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isAdminActionProcessing || (adminDeletePermanent && adminDeleteConfirmText.trim() !== 'DELETE')}
-                        onClick={() => handleAdminDeleteUser(adminUserToDelete.id, adminDeletePermanent, adminDeleteReason)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg ${
-                          adminDeletePermanent 
-                            ? 'bg-red-600 hover:bg-red-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shadow-red-950/60' 
-                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40 shadow-amber-950/60'
-                        }`}
-                      >
-                        {isAdminActionProcessing ? (
-                          <span>{lang === 'bm' ? 'Memproses...' : 'Processing...'}</span>
-                        ) : (
-                          <>
-                            <Trash2 size={13} />
-                            <span>
-                              {adminDeletePermanent
-                                ? (lang === 'bm' ? 'Sahkan Hapus Kekal' : 'Confirm Permanent Purge')
-                                : (lang === 'bm' ? 'Sahkan Padam Sementara' : 'Confirm Soft-Delete')}
+                      {/* Operations Command Center: Quick Actions & Alerts */}
+                      <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">
+                              {lang === 'bm' ? 'PUSAT OPERASI PANTAS' : 'OPERATIONS COMMAND CENTER'}
                             </span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ADMIN PAGE 3: STICKERS MANAGEMENT */}
-              {page === 'admin-stickers' && (
-                <div className="space-y-6">
-                  <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {(['all', 'unclaimed', 'activated', 'disabled'] as const).map(f => (
-                        <button 
-                          key={f}
-                          onClick={() => setStickerFilter(f)}
-                          className={`px-4 py-2 rounded-2xl text-xs font-bold border transition uppercase ${stickerFilter === f ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'}`}
-                        >
-                          {f === 'all' ? t.filterAll : f === 'unclaimed' ? t.filterUnclaimed : f === 'activated' ? t.filterActivated : t.filterDisabled}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {/* Search PIN input */}
-                      <div className="relative">
-                        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
-                        <input
-                          type="text"
-                          value={adminStickerSearch}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setAdminStickerSearch(val);
-                            loadAdminStickers(val);
-                          }}
-                          placeholder={lang === 'bm' ? 'Cari PIN (cth. JGA-ABCD)...' : 'Search PIN (e.g. JGA-ABCD)...'}
-                          className="w-56 bg-white/10 border border-white/20 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-white/40 font-mono focus:outline-none focus:border-amber-400 transition"
-                        />
-                      </div>
-
-                      <button 
-                        onClick={() => setShowGenerateStickersModal(true)}
-                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 transition shrink-0"
-                      >
-                        <PlusCircle size={16} />
-                        <span>{t.generatePinsBtn}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Stickers Table */}
-                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-white">
-                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
-                          <tr>
-                            <th className="py-4 px-6">{t.colPin}</th>
-                            <th className="py-4 px-6">{t.colStatus}</th>
-                            <th className="py-4 px-6">{t.colLinkedProfile}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Pesanan Dipautkan' : 'Linked Order'}</th>
-                            <th className="py-4 px-6">{t.colCreatedAt}</th>
-                            <th className="py-4 px-6 text-right">{t.colActions}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {adminStickers
-                            .filter(s => stickerFilter === 'all' || s.status === stickerFilter)
-                            .map(s => (
-                              <tr key={s.id} className="hover:bg-white/5 transition">
-                                <td className="py-4 px-6 font-mono font-bold text-amber-300 text-sm">{s.pin}</td>
-                                <td className="py-4 px-6">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'activated' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : s.status === 'unclaimed' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
-                                    {s.status}
-                                  </span>
-                                </td>
-                                <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.profile_id || '-'}</td>
-                                <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.order_id || '-'}</td>
-                                <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
-                                <td className="py-4 px-6 text-right">
-                                  <div className="flex items-center justify-end gap-2">
-                                    {s.status === 'activated' && (
-                                      <button 
-                                        onClick={() => handleAdminUpdateStickerStatus(s.id, 'disabled')}
-                                        className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                                      >
-                                        <ShieldOff size={13} />
-                                        <span>{lang === 'bm' ? 'Nyahaktifkan' : 'Deactivate'}</span>
-                                      </button>
-                                    )}
-                                    {s.status === 'disabled' && (
-                                      <button 
-                                        onClick={() => handleAdminUpdateStickerStatus(s.id, 'activated')}
-                                        className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                                      >
-                                        <ShieldCheck size={13} />
-                                        <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
-                                      </button>
-                                    )}
-                                    {s.status === 'unclaimed' && (
-                                      <span className="text-[11px] font-mono text-white/40 italic">
-                                        {lang === 'bm' ? 'Belum dituntut' : 'Unclaimed'}
-                                      </span>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* GENERATE STICKERS MODAL */}
-              {showGenerateStickersModal && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-                  <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-6 border border-white/20 shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                      <h3 className="text-lg font-bold text-white">{t.generatePinsBtn}</h3>
-                      <button onClick={() => { setShowGenerateStickersModal(false); setGeneratedPinsList(null); }} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
-                        <X size={16} />
-                      </button>
-                    </div>
-
-                    {!generatedPinsList ? (
-                      <form onSubmit={handleGenerateStickersSubmit} className="space-y-4">
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.quantityLabel} (1 - 500)</label>
-                          <input 
-                            type="number" 
-                            min={1} 
-                            max={500}
-                            value={generateStickersQty}
-                            onChange={(e) => setGenerateStickersQty(parseInt(e.target.value, 10) || 1)}
-                            className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-white text-lg font-bold"
-                            required
-                          />
-                        </div>
-                        <button 
-                          type="submit"
-                          disabled={isAdminLoading}
-                          className="w-full bg-amber-500 text-slate-950 font-black text-xs py-4 rounded-2xl shadow-lg hover:bg-amber-400 transition"
-                        >
-                          {isAdminLoading ? (lang === 'bm' ? 'Menjana...' : 'Generating...') : `${t.generateSubmitBtn} (${generateStickersQty} PIN)`}
-                        </button>
-                      </form>
-                    ) : (
-                      <div className="space-y-4">
-                        <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-xs space-y-2">
-                          <p className="font-bold text-emerald-400">✓ {generatedPinsList.length} {lang === 'bm' ? 'PIN Pelekat Berjaya Dijana!' : 'Sticker PINs Generated Successfully!'}</p>
-                          <div className="max-h-40 overflow-y-auto font-mono text-white/80 space-y-1 p-2 bg-black/40 rounded-xl">
-                            {generatedPinsList.map((p, idx) => <div key={idx}>{p}</div>)}
+                            <h3 className="text-base font-bold text-white mt-0.5">
+                              {lang === 'bm' ? 'Tindakan & Aliran Kerja Utama' : 'Quick Actions & Fulfillment Shortcuts'}
+                            </h3>
                           </div>
+                          <span className="text-[11px] font-mono text-white/50">
+                            {lang === 'bm' ? 'Kemas kini langsung dari pangkalan data' : 'Live operational telemetry'}
+                          </span>
                         </div>
 
-                        <div className="flex gap-3">
-                          <button 
-                            onClick={downloadPinsCSV}
-                            className="w-full bg-emerald-500 text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2"
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPage('admin-b2c-print');
+                              window.history.pushState({}, '', '/admin/b2c-print');
+                            }}
+                            className="text-left p-4 rounded-2xl bg-white/5 hover:bg-amber-500/15 border border-white/10 hover:border-amber-400/50 transition group space-y-1.5"
                           >
-                            <Download size={16} /> {t.exportCsvBtn}
+                            <div className="flex items-center justify-between">
+                              <Printer size={18} className="text-amber-400" />
+                              <ArrowRight size={14} className="text-white/40 group-hover:text-amber-300 group-hover:translate-x-0.5 transition" />
+                            </div>
+                            <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Barisan Cetakan B2C' : 'B2C Print Queue'}</div>
+                            <div className="text-[11px] text-white/60">
+                              {lang === 'bm' ? 'Cetak pelekat pelan & pesanan kedai' : 'Print plan & shop stickers (12/A4)'}
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setPage('admin-orders');
+                              await loadAdminOrders();
+                            }}
+                            className="text-left p-4 rounded-2xl bg-white/5 hover:bg-emerald-500/15 border border-white/10 hover:border-emerald-400/50 transition group space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <PackageCheck size={18} className="text-emerald-400" />
+                              {adminStats.orders.paid > 0 && (
+                                <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                                  {adminStats.orders.paid} {lang === 'bm' ? 'Perlu Hantar' : 'To Ship'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Urus Pesanan & Penghantaran' : 'Orders & Dispatch'}</div>
+                            <div className="text-[11px] text-white/60">
+                              {adminStats.orders.paid} {lang === 'bm' ? 'dibayar' : 'paid'} · {adminStats.orders.shipped} {lang === 'bm' ? 'dihantar' : 'shipped'}
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setPage('admin-organizations');
+                              window.history.pushState({}, '', '/admin/organizations');
+                              if (user) await loadAdminOrganizations(user.id);
+                            }}
+                            className="text-left p-4 rounded-2xl bg-white/5 hover:bg-blue-500/15 border border-white/10 hover:border-blue-400/50 transition group space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <Building2 size={18} className="text-blue-400" />
+                              <ArrowRight size={14} className="text-white/40 group-hover:text-blue-300 group-hover:translate-x-0.5 transition" />
+                            </div>
+                            <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Organisasi B2B & Semakan' : 'B2B Workforce & Review'}</div>
+                            <div className="text-[11px] text-white/60">
+                              {lang === 'bm' ? 'Urus syarikat, pekerja & pelekat A4' : 'Manage companies, workers & A4 sheets'}
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPage('admin-sticker-lookup');
+                              window.history.pushState({}, '', '/admin/sticker-lookup');
+                            }}
+                            className="text-left p-4 rounded-2xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-400/50 transition group space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <Search size={18} className="text-[#FF2A2A]" />
+                              <ArrowRight size={14} className="text-white/40 group-hover:text-red-300 group-hover:translate-x-0.5 transition" />
+                            </div>
+                            <div className="text-xs font-bold text-white">{lang === 'bm' ? 'Carian PIN Pelekat' : 'Sticker PIN Lookup'}</div>
+                            <div className="text-[11px] text-white/60">
+                              {lang === 'bm' ? 'Audit status PIN & pautan profil' : 'Audit PIN status & profile binding'}
+                            </div>
                           </button>
                         </div>
                       </div>
-                    )}
-                  </div>
-                </div>
-              )}
 
-              {/* ADMIN PAGE 4: ORDERS MANAGEMENT TABLE */}
-              {page === 'admin-orders' && (() => {
-                const filteredAdminOrders = adminOrders.filter(o => adminOrderStatusFilter === 'all' || o.status === adminOrderStatusFilter);
-                const handleExportOrdersCsv = () => {
-                  const escapeCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-                  const header = ['Order ID', 'Status', 'Quantity', 'Total (RM)', 'Channel', 'Customer Name', 'Email', 'Phone', 'Shipping Address', 'Created At'];
-                  const rows = filteredAdminOrders.map(o => [
-                    o.id,
-                    o.status,
-                    o.quantity,
-                    Number(o.total_price).toFixed(2),
-                    o.channel,
-                    o.users?.full_name || '',
-                    o.users?.email || '',
-                    o.users?.phone || '',
-                    (o as any).shipping_address || '',
-                    o.created_at
-                  ].map(escapeCsv).join(','));
-                  const csv = [header.join(','), ...rows].join('\n');
-                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `jaga-orders-${adminOrderStatusFilter}-${new Date().toISOString().slice(0, 10)}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                };
-                return (
-                <div className="space-y-6">
-                  <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {[
-                        { id: 'all', label: lang === 'bm' ? 'Semua' : 'All' },
-                        { id: 'paid', label: lang === 'bm' ? 'Dibayar (Perlu Hantar)' : 'Paid (To Ship)' },
-                        { id: 'pending', label: 'Pending' },
-                        { id: 'shipped', label: lang === 'bm' ? 'Dihantar' : 'Shipped' },
-                        { id: 'delivered', label: lang === 'bm' ? 'Diterima' : 'Delivered' },
-                        { id: 'cancelled', label: lang === 'bm' ? 'Dibatalkan' : 'Cancelled' }
-                      ].map(f => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setAdminOrderStatusFilter(f.id)}
-                          className={`px-4 py-2 rounded-2xl text-xs font-bold border transition ${
-                            adminOrderStatusFilter === f.id
-                              ? 'bg-amber-500 text-slate-950 border-amber-400'
-                              : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'
-                          }`}
-                        >
-                          {f.label} ({f.id === 'all' ? adminOrders.length : adminOrders.filter(o => o.status === f.id).length})
-                        </button>
-                      ))}
+                      {/* Secondary Summary Breakdown Split */}
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+                        {/* Orders Status Breakdown */}
+                        <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                              <PackageCheck size={18} className="text-amber-400" />
+                              <span>{lang === 'bm' ? 'Status Pesanan Kedai' : 'Shop Order Status'}</span>
+                            </h3>
+                            <span className="text-[11px] font-mono text-emerald-400 font-bold">
+                              {adminStats.orders.total > 0 ? Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100) : 0}% {lang === 'bm' ? 'Selesai' : 'Fulfilled'}
+                            </span>
+                          </div>
+
+                          <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-purple-400 transition-all"
+                              style={{ width: `${adminStats.orders.total > 0 ? Math.min(100, Math.round(((adminStats.orders.shipped + adminStats.orders.delivered) / adminStats.orders.total) * 100)) : 0}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-4 text-xs">
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">PENDING</span>
+                              <span className="text-2xl font-black text-amber-400">{adminStats.orders.pending}</span>
+                            </div>
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">PAID</span>
+                              <span className="text-2xl font-black text-emerald-400">{adminStats.orders.paid}</span>
+                            </div>
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">SHIPPED</span>
+                              <span className="text-2xl font-black text-blue-400">{adminStats.orders.shipped}</span>
+                            </div>
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">DELIVERED</span>
+                              <span className="text-2xl font-black text-purple-400">{adminStats.orders.delivered}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Subscriptions Status Breakdown */}
+                        <div className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-4">
+                          <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                              <CreditCard size={18} className="text-emerald-400" />
+                              <span>{lang === 'bm' ? 'Status Langganan Jaga Protection' : 'Jaga Protection Subscription Status'}</span>
+                            </h3>
+                            <span className="text-[11px] font-mono text-emerald-400 font-bold">
+                              {(() => {
+                                const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
+                                return totalSubs > 0 ? `${Math.round((adminStats.subscriptions.active / totalSubs) * 100)}% Active` : '0% Active';
+                              })()}
+                            </span>
+                          </div>
+
+                          <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-400 transition-all"
+                              style={{
+                                width: `${(() => {
+                                  const totalSubs = adminStats.subscriptions.active + adminStats.subscriptions.past_due + adminStats.subscriptions.cancelled;
+                                  return totalSubs > 0 ? Math.min(100, Math.round((adminStats.subscriptions.active / totalSubs) * 100)) : 0;
+                                })()}%`
+                              }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-4 text-xs">
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">ACTIVE</span>
+                              <span className="text-2xl font-black text-emerald-400">{adminStats.subscriptions.active}</span>
+                            </div>
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">PAST DUE</span>
+                              <span className="text-2xl font-black text-amber-400">{adminStats.subscriptions.past_due}</span>
+                            </div>
+                            <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
+                              <span className="text-white/50 text-[10px] block">CANCELLED</span>
+                              <span className="text-2xl font-black text-red-400">{adminStats.subscriptions.cancelled}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                      </div>
+
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleExportOrdersCsv}
-                      disabled={filteredAdminOrders.length === 0}
-                      className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 transition shrink-0"
-                    >
-                      <Download size={15} />
-                      <span>{lang === 'bm' ? 'Eksport CSV Kurier' : 'Export Courier CSV'}</span>
-                    </button>
-                  </div>
+                  )}
 
-                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-white">
-                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
-                          <tr>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Pelanggan & Alamat' : 'Customer & Address'}</th>
-                            <th className="py-4 px-6">{t.quantityLabel}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Jumlah (RM)' : 'Total (RM)'}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Saluran' : 'Channel'}</th>
-                            <th className="py-4 px-6">{t.colStatus}</th>
-                            <th className="py-4 px-6">{t.colCreatedAt}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {filteredAdminOrders.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pesanan dijumpai.' : 'No orders found.'}</td>
-                            </tr>
+                  {/* ADMIN PAGE 2: USERS MANAGEMENT TABLE */}
+                  {page === 'admin-users' && (
+                    <div className="space-y-6">
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="relative w-full sm:w-80">
+                          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
+                          <input
+                            type="text"
+                            value={adminUserSearch}
+                            onChange={(e) => {
+                              setAdminUserSearch(e.target.value);
+                              loadAdminUsers(e.target.value);
+                            }}
+                            placeholder={t.searchPlaceholder}
+                            className="w-full bg-white/10 border border-white/20 rounded-2xl pl-11 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                          />
+                        </div>
+                        <span className="text-xs text-white/50">{adminUserTotal} {lang === 'bm' ? 'Pengguna Dijumpai' : 'Users Found'}</span>
+                        <AdminPagination offset={adminUserOffset} total={adminUserTotal} busy={isAdminLoading} language={lang} label={lang === 'bm' ? 'Halaman pelanggan' : 'Customer pages'} onChange={offset => loadAdminUsers(adminUserSearch, offset)} />
+                      </div>
+
+                      <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-white">
+                            <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                              <tr>
+                                <th className="py-4 px-6">{t.colName} & {t.colEmail}</th>
+                                <th className="py-4 px-6">{t.colPhone}</th>
+                                <th className="py-4 px-6">{t.colCreatedAt}</th>
+                                <th className="py-4 px-6">{t.tabSubs}</th>
+                                <th className="py-4 px-6">{t.colRole}</th>
+                                <th className="py-4 px-6 text-right">{t.colActions}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                              {adminUsers.length === 0 ? (
+                                <tr>
+                                  <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pengguna dijumpai.' : 'No users found.'}</td>
+                                </tr>
+                              ) : (
+                                adminUsers.map((u) => (
+                                  <tr key={u.id} className={`hover:bg-white/5 transition ${u.is_deleted ? 'bg-red-950/20' : ''}`}>
+                                    <td className="py-4 px-6">
+                                      <div className="flex items-center gap-2">
+                                        <span className="font-bold text-white block">{u.full_name || '-'}</span>
+                                        {u.is_deleted && (
+                                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30">
+                                            {lang === 'bm' ? 'DIPADAM' : 'DELETED'}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-white/50 text-[11px] font-mono">{u.email}</span>
+                                    </td>
+                                    <td className="py-4 px-6 font-mono text-white/80">{u.phone || '-'}</td>
+                                    <td className="py-4 px-6 text-white/60">{new Date(u.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
+                                    <td className="py-4 px-6">
+                                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${u.is_deleted
+                                        ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                        : u.subscription?.status === 'active'
+                                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                          : u.subscription?.status === 'cancelled'
+                                            ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                            : u.subscription?.status === 'past_due'
+                                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                              : 'bg-white/10 text-white/40 border border-white/10'
+                                        }`}>
+                                        {u.is_deleted ? (lang === 'bm' ? 'DIPADAM' : 'DELETED') : (u.subscription?.status ? u.subscription.status.toUpperCase() : 'NO SUBS')}
+                                      </span>
+                                    </td>
+                                    <td className="py-4 px-6">
+                                      <button
+                                        onClick={() => handleToggleAdminFlag(u.id, !!u.is_admin)}
+                                        className={`px-3 py-1 rounded-full text-[10px] font-bold border transition ${u.is_admin ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/60 border-white/10 hover:bg-white/10'}`}
+                                      >
+                                        {u.is_admin ? '✓ ADMIN' : 'USER'}
+                                      </button>
+                                    </td>
+                                    <td className="py-4 px-6 text-right">
+                                      <div className="flex items-center justify-end gap-2">
+                                        <button
+                                          onClick={() => setSelectedAdminUserModal(u)}
+                                          className="liquid-glass hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-semibold text-white/90 border border-white/10"
+                                        >
+                                          {lang === 'bm' ? 'Butiran' : 'Details'}
+                                        </button>
+                                        {u.is_deleted ? (
+                                          <button
+                                            onClick={() => handleAdminRestoreUser(u.id)}
+                                            disabled={isAdminActionProcessing}
+                                            title={lang === 'bm' ? 'Batal pemadaman akaun / Pulihkan semula' : 'Delete account deletion / Restore account'}
+                                            className="liquid-glass hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
+                                          >
+                                            <RotateCcw size={12} />
+                                            <span>{lang === 'bm' ? 'Batal Padam' : 'Undo Delete'}</span>
+                                          </button>
+                                        ) : (
+                                          u.id !== user?.id && (
+                                            <button
+                                              onClick={() => {
+                                                setAdminUserToDelete(u);
+                                                setAdminDeletePermanent(false);
+                                                setAdminDeleteReason('');
+                                                setAdminDeleteConfirmText('');
+                                              }}
+                                              title={lang === 'bm' ? 'Padam akaun pengguna ini' : 'Delete this user account'}
+                                              className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1"
+                                            >
+                                              <Trash2 size={12} />
+                                              <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
+                                            </button>
+                                          )
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* USER DETAIL MODAL (Read-Only) */}
+                  {selectedAdminUserModal && (
+                    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                      <div className="liquid-glass-strong rounded-3xl p-6 max-w-lg w-full space-y-6 border border-white/20 shadow-2xl max-h-[85vh] overflow-y-auto">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                          <div>
+                            <h3 className="text-lg font-bold text-white">{selectedAdminUserModal.full_name}</h3>
+                            <p className="text-xs text-white/50 font-mono">{selectedAdminUserModal.email}</p>
+                          </div>
+                          <button onClick={() => setSelectedAdminUserModal(null)} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
+                            <X size={16} />
+                          </button>
+                        </div>
+
+                        {/* Profile Information */}
+                        <div className="space-y-3">
+                          <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{lang === 'bm' ? 'Profil Medikal Kecemasan' : 'Emergency Medical Profile'}</h4>
+                          {selectedAdminUserModal.profile ? (
+                            <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
+                              <p><span className="text-white/50">{t.bloodTypeHeader}:</span> <strong className="text-base text-[#FF2A2A]">{selectedAdminUserModal.profile.blood_type}</strong></p>
+                              <p><span className="text-white/50">{t.allergiesHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.allergies || t.noAllergies}</strong></p>
+                              <p><span className="text-white/50">{t.conditionsHeader}:</span> <strong className="text-white">{selectedAdminUserModal.profile.conditions || t.noConditions}</strong></p>
+                              <p><span className="text-white/50">{t.organDonorLabel}:</span> <strong className="text-emerald-400">{selectedAdminUserModal.profile.organ_donor ? (lang === 'bm' ? 'YA' : 'YES') : (lang === 'bm' ? 'TIDAK' : 'NO')}</strong></p>
+                            </div>
                           ) : (
-                            filteredAdminOrders.map(o => (
-                              <tr key={o.id} className="hover:bg-white/5 transition">
-                                <td className="py-4 px-6">
-                                  <span className="font-bold text-white block">{o.users?.full_name || '-'}</span>
-                                  <span className="text-white/50 text-[11px] font-mono block">{o.users?.email || o.user_id} {o.users?.phone ? `· ${o.users.phone}` : ''}</span>
-                                  {(o as any).shipping_address && (
-                                    <span className="text-white/40 text-[10px] block max-w-xs truncate" title={(o as any).shipping_address}>
-                                      {(o as any).shipping_address}
+                            <p className="text-xs text-white/40">{lang === 'bm' ? 'Pengguna belum melengkapkan profil medikal.' : 'User has not created a medical profile yet.'}</p>
+                          )}
+                        </div>
+
+                        {/* Linked Stickers */}
+                        <div className="space-y-3">
+                          <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">{t.registeredStickersTitle}</h4>
+                          {selectedAdminUserModal.stickers?.length > 0 ? (
+                            <div className="space-y-2">
+                              {selectedAdminUserModal.stickers.map((st: any) => (
+                                <div key={st.id} className="bg-black/30 p-3 rounded-xl flex items-center justify-between border border-white/10 text-xs">
+                                  <div>
+                                    <span className="font-mono font-bold text-amber-300 block">{st.pin}</span>
+                                    <span className={`text-[10px] font-bold uppercase ${st.status === 'activated' ? 'text-emerald-400' : st.status === 'disabled' ? 'text-red-400' : 'text-amber-400'}`}>
+                                      {st.status}
                                     </span>
-                                  )}
-                                </td>
-                                <td className="py-4 px-6 font-bold">{o.quantity} {lang === 'bm' ? 'keping' : 'pcs'}</td>
-                                <td className="py-4 px-6 font-mono font-bold text-amber-400">
-                                  {Number(o.total_price) === 0 ? (lang === 'bm' ? 'PERCUMA (Pelan)' : 'FREE (Plan)') : `RM ${Number(o.total_price).toFixed(2)}`}
-                                </td>
-                                <td className="py-4 px-6 text-white/60 font-mono">{o.channel}</td>
-                                <td className="py-4 px-6">
-                                  <select 
-                                    value={o.status}
-                                    onChange={(e) => handleUpdateOrderStatus(o.id, e.target.value)}
-                                    className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
-                                  >
-                                    {['pending', 'paid', 'shipped', 'delivered', 'cancelled'].map(st => (
-                                      <option key={st} value={st}>{st}</option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="py-4 px-6 text-white/60">{new Date(o.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-                );
-              })()}
-
-              {/* ADMIN PAGE 5: SUBSCRIPTIONS MANAGEMENT TABLE */}
-              {page === 'admin-subscriptions' && (
-                <div className="space-y-6">
-                  <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs text-white">
-                        <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
-                          <tr>
-                            <th className="py-4 px-6">{t.colName}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Status Langganan' : 'Subscription Status'}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Status No. Telefon' : 'Phone Status'}</th>
-                            <th className="py-4 px-6">{lang === 'bm' ? 'Pengebilan Seterusnya' : 'Next Billing'}</th>
-                            <th className="py-4 px-6 text-right">{lang === 'bm' ? 'Tukar Status' : 'Change Status'}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {adminSubscriptions.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada langganan dijumpai.' : 'No subscriptions found.'}</td>
-                            </tr>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {st.status === 'activated' && (
+                                      <button
+                                        onClick={() => handleAdminUpdateStickerStatus(st.id, 'disabled')}
+                                        className="liquid-glass hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
+                                      >
+                                        <ShieldOff size={11} />
+                                        <span>{lang === 'bm' ? 'Nyahaktif' : 'Deactivate'}</span>
+                                      </button>
+                                    )}
+                                    {st.status === 'disabled' && (
+                                      <button
+                                        onClick={() => handleAdminUpdateStickerStatus(st.id, 'activated')}
+                                        className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
+                                      >
+                                        <ShieldCheck size={11} />
+                                        <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           ) : (
-                            adminSubscriptions.map(s => (
-                              <tr key={s.id} className="hover:bg-white/5 transition">
-                                <td className="py-4 px-6">
-                                  <span className="font-bold text-white block">{s.users?.full_name || '-'}</span>
-                                  <span className="text-white/50 text-[11px] font-mono">{s.users?.email || s.user_id}</span>
-                                </td>
-                                <td className="py-4 px-6">
-                                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                                    s.status === 'active' 
-                                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
-                                      : s.status === 'past_due'
-                                      ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                      : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                  }`}>
-                                    {s.status}
-                                  </span>
-                                </td>
-                                <td className="py-4 px-6">
-                                  <span className={`text-[11px] font-semibold ${s.phone_verified ? 'text-emerald-400' : 'text-amber-400'}`}>
-                                    {s.phone_verified ? (lang === 'bm' ? '✓ Disahkan' : '✓ Verified') : (lang === 'bm' ? 'Belum Disahkan' : 'Unverified')}
-                                  </span>
-                                </td>
-                                <td className="py-4 px-6 text-white/60">{new Date(s.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
-                                <td className="py-4 px-6 text-right">
-                                  <select 
-                                    value={s.status}
-                                    onChange={(e) => handleUpdateSubStatus(s.user_id, e.target.value)}
-                                    className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
-                                  >
-                                    {['active', 'past_due', 'cancelled'].map(st => (
-                                      <option key={st} value={st}>{st}</option>
-                                    ))}
-                                  </select>
-                                </td>
-                              </tr>
-                            ))
+                            <p className="text-xs text-white/40">{t.noStickersNotice}</p>
                           )}
-                        </tbody>
-                      </table>
+                        </div>
+
+                        {/* Account Lifecycle & Deletion Control */}
+                        <div className="space-y-3 pt-3 border-t border-white/10">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-mono text-amber-400 font-bold uppercase">
+                              {lang === 'bm' ? 'Kawalan Hayat Akaun & Pemadaman' : 'Account Lifecycle & Deletion Control'}
+                            </h4>
+                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${selectedAdminUserModal.is_deleted
+                              ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                              : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              }`}>
+                              {selectedAdminUserModal.is_deleted
+                                ? (lang === 'bm' ? 'Akaun Dipadam (Nyahaktif)' : 'Account Deleted (Inactive)')
+                                : (lang === 'bm' ? 'Akaun Aktif' : 'Account Active')}
+                            </span>
+                          </div>
+
+                          {selectedAdminUserModal.is_deleted ? (
+                            <div className="bg-red-950/30 border border-red-500/30 rounded-2xl p-4 space-y-3 text-xs">
+                              <div className="flex items-start gap-2.5">
+                                <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={16} />
+                                <div>
+                                  <p className="font-bold text-red-300">
+                                    {lang === 'bm' ? 'Akaun Ini Sedang Dinyahaktifkan / Dipadam' : 'This Account is Currently Deactivated / Deleted'}
+                                  </p>
+                                  <p className="text-white/60 text-[11px] mt-1">
+                                    {lang === 'bm'
+                                      ? 'Profil medikal disembunyikan daripada imbasan, pelekat fizikal dinyahaktifkan, dan langganan dibatalkan. Anda boleh membatalkan pemadaman ini atau menghapuskan rekod sepenuhnya.'
+                                      : 'Medical profiles are hidden from scans, physical stickers are disabled, and subscriptions cancelled. You can reverse this deletion or purge all records permanently.'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <button
+                                  onClick={() => handleAdminRestoreUser(selectedAdminUserModal.id)}
+                                  disabled={isAdminActionProcessing}
+                                  className="liquid-glass hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-950/50"
+                                >
+                                  <RotateCcw size={14} />
+                                  <span>{lang === 'bm' ? 'Batal Pemadaman Akaun (Pulihkan)' : 'Delete Account Deletion (Restore)'}</span>
+                                </button>
+
+                                {selectedAdminUserModal.id !== user?.id && (
+                                  <button
+                                    onClick={() => {
+                                      setAdminUserToDelete(selectedAdminUserModal);
+                                      setAdminDeletePermanent(true);
+                                      setAdminDeleteReason('');
+                                      setAdminDeleteConfirmText('');
+                                    }}
+                                    className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 text-xs">
+                              <p className="text-white/70 text-[11px]">
+                                {lang === 'bm'
+                                  ? 'Sebagai pentadbir, anda mempunyai kuasa untuk memadam atau menyahaktifkan akaun pengguna ini sekiranya diminta atau melanggar terma.'
+                                  : 'As an administrator, you have full authority to deactivate or delete this user account upon request or policy violation.'}
+                              </p>
+
+                              {selectedAdminUserModal.id === user?.id ? (
+                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
+                                  <AlertCircle size={14} className="shrink-0" />
+                                  <span>{lang === 'bm' ? 'Anda tidak boleh memadam akaun pentadbir anda sendiri.' : 'You cannot delete your own admin account.'}</span>
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    onClick={() => {
+                                      setAdminUserToDelete(selectedAdminUserModal);
+                                      setAdminDeletePermanent(false);
+                                      setAdminDeleteReason('');
+                                      setAdminDeleteConfirmText('');
+                                    }}
+                                    className="liquid-glass hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                                  >
+                                    <ShieldOff size={13} />
+                                    <span>{lang === 'bm' ? 'Padam Akaun (Nyahaktif)' : 'Soft-Delete Account'}</span>
+                                  </button>
+
+                                  <button
+                                    onClick={() => {
+                                      setAdminUserToDelete(selectedAdminUserModal);
+                                      setAdminDeletePermanent(true);
+                                      setAdminDeleteReason('');
+                                      setAdminDeleteConfirmText('');
+                                    }}
+                                    className="liquid-glass hover:bg-red-500/25 text-red-400 border border-red-500/30 px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>{lang === 'bm' ? 'Hapus Kekal (Purge)' : 'Permanent Purge'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              )}
+                  )}
 
-              {/* ADMIN PAGE 6: ORGANIZATIONS & B2B (FEATURE 3) */}
-              {page === 'admin-organizations' && (
-                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul organisasi...</div>}>
-                  <AdminOrganizationsView
-                    organizations={adminOrganizations}
-                    lang={lang}
-                    userId={user?.id || ''}
-                    onRefresh={loadAdminOrganizations}
-                    onNavigateToReview={(orgId) => {
-                      setAdminReviewOrgId(orgId);
-                      window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
-                      setPage('admin-review');
-                    }}
-                    showToast={showToast}
-                  />
-                </React.Suspense>
-              )}
+                  {/* ADMIN USER ACCOUNT DELETION MODAL */}
+                  {adminUserToDelete && (
+                    <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                      <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-5 border border-red-500/30 shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                          <div className="flex items-center gap-2 text-red-400">
+                            <Trash2 size={20} />
+                            <h3 className="text-base font-bold text-white">
+                              {adminDeletePermanent
+                                ? (lang === 'bm' ? 'Hapus Akaun Pengguna Kekal' : 'Permanently Purge User Account')
+                                : (lang === 'bm' ? 'Nyahaktif / Padam Akaun Pengguna' : 'Deactivate / Soft-Delete User Account')}
+                            </h3>
+                          </div>
+                          <button
+                            onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
+                            className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white"
+                          >
+                            <X size={16} />
+                          </button>
+                        </div>
 
-              {/* ADMIN PAGE 7: REVIEW QUEUE (FEATURE 2) */}
-              {page === 'admin-review' && adminReviewOrgId && (
-                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul semakan...</div>}>
-                  <AdminReviewQueueView
-                    organizationId={adminReviewOrgId}
-                    lang={lang}
-                    userId={user?.id || ''}
-                    onBackToOrgs={() => {
-                      window.history.pushState({}, '', '/admin/organizations');
-                      setPage('admin-organizations');
-                    }}
-                    showToast={showToast}
-                  />
-                </React.Suspense>
-              )}
+                        <div className="bg-white/5 p-4 rounded-2xl space-y-2 text-xs">
+                          <p><span className="text-white/50">{lang === 'bm' ? 'Nama Pengguna:' : 'User Name:'}</span> <strong className="text-white font-semibold">{adminUserToDelete.full_name || '-'}</strong></p>
+                          <p><span className="text-white/50">Email:</span> <strong className="text-white/90 font-mono">{adminUserToDelete.email}</strong></p>
+                          <p><span className="text-white/50">{lang === 'bm' ? 'Telefon:' : 'Phone:'}</span> <strong className="text-white/90 font-mono">{adminUserToDelete.phone || '-'}</strong></p>
+                        </div>
 
-              {/* ADMIN PAGE 8: STICKER LOOKUP */}
-              {page === 'admin-sticker-lookup' && (
-                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul carian...</div>}>
-                  <AdminStickerLookupView
-                    lang={lang}
-                    userId={user?.id || ''}
-                    showToast={showToast}
-                  />
-                </React.Suspense>
-              )}
+                        {/* Mode Selection Tabs */}
+                        <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setAdminDeletePermanent(false)}
+                            className={`py-2 px-3 rounded-xl font-bold transition text-center ${!adminDeletePermanent
+                              ? 'bg-amber-500 text-slate-950 shadow-md'
+                              : 'text-white/60 hover:text-white'
+                              }`}
+                          >
+                            {lang === 'bm' ? 'Padam Sementara' : 'Soft-Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAdminDeletePermanent(true)}
+                            className={`py-2 px-3 rounded-xl font-bold transition text-center ${adminDeletePermanent
+                              ? 'bg-red-600 text-white shadow-md'
+                              : 'text-white/60 hover:text-white'
+                              }`}
+                          >
+                            {lang === 'bm' ? 'Hapus Kekal' : 'Permanent Purge'}
+                          </button>
+                        </div>
 
-              {/* ADMIN PAGE 9: B2C PRINT QUEUE */}
-              {page === 'admin-b2c-print' && (
-                <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan giliran cetakan...</div>}>
-                  <AdminB2CPrintQueueView
-                    lang={lang}
-                    userId={user?.id || ''}
-                    showToast={showToast}
-                  />
-                </React.Suspense>
-              )}
+                        {/* Details explanation */}
+                        <div className={`p-3.5 rounded-2xl border text-xs leading-relaxed ${adminDeletePermanent
+                          ? 'bg-red-500/15 border-red-500/30 text-red-200'
+                          : 'bg-amber-500/15 border-amber-500/30 text-amber-200'
+                          }`}>
+                          {adminDeletePermanent ? (
+                            <p>
+                              <strong className="block text-red-400 font-bold mb-1">
+                                {lang === 'bm' ? 'AMARAN: Tindakan ini tidak boleh diundur!' : 'WARNING: This action is irreversible!'}
+                              </strong>
+                              {lang === 'bm'
+                                ? 'Semua data profil kecemasan, langganan, pesanan, dan akaun Supabase Auth pengguna ini akan dipadam sepenuhnya daripada pangkalan data.'
+                                : 'All emergency profile records, subscriptions, orders, and Supabase Auth credentials will be completely erased from the database.'}
+                            </p>
+                          ) : (
+                            <p>
+                              <strong className="block text-amber-300 font-bold mb-1">
+                                {lang === 'bm' ? 'Boleh Dipulihkan (Reversible)' : 'Reversible Action'}
+                              </strong>
+                              {lang === 'bm'
+                                ? 'Profil disembunyikan serta-merta, pelekat dinyahaktifkan, dan langganan dibatalkan. Anda boleh "Batal Pemadaman" (Undo Delete) bila-bila masa.'
+                                : 'Profiles are immediately hidden, stickers disabled, and subscriptions cancelled. You can reverse this anytime via "Undo Delete".'}
+                            </p>
+                          )}
+                        </div>
 
-              {/* ADMIN PAGE 10: MASTER CONTROL (EXECUTIVE FOUNDER TIER) */}
-              {page === 'admin-master' && (
-                isMasterAdmin ? (
-                  <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>{lang === 'bm' ? 'Memuatkan Pusat Kawalan Utama...' : 'Loading Master Control Center...'}</div>}>
-                    <MasterControlView
-                      lang={lang}
-                      userId={user?.id || ''}
-                      showToast={showToast}
-                    />
-                  </React.Suspense>
-                ) : (
-                  <div className="p-12 text-center text-white/60 space-y-3">
-                    <div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto"></div>
-                    <p className="text-sm font-medium">{lang === 'bm' ? 'Mengesahkan kelayakan Pusat Kawalan Utama...' : 'Verifying Master Control credentials...'}</p>
-                  </div>
-                )
-              )}
+                        {/* Optional Reason Field */}
+                        <div className="space-y-1.5 text-xs">
+                          <label className="text-white/70 font-semibold block">
+                            {lang === 'bm' ? 'Sebab Pemadaman (Audit Log):' : 'Reason for Deletion (Audit Log):'}
+                          </label>
+                          <input
+                            type="text"
+                            value={adminDeleteReason}
+                            onChange={(e) => setAdminDeleteReason(e.target.value)}
+                            placeholder={lang === 'bm' ? 'Contoh: Permintaan pengguna, pelanggaran terma, etc.' : 'e.g., User requested, terms violation, etc.'}
+                            className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400"
+                          />
+                        </div>
+
+                        {/* Confirmation Input for Permanent Purge */}
+                        {adminDeletePermanent && (
+                          <div className="space-y-1.5 text-xs">
+                            <label className="text-red-300 font-semibold block">
+                              {lang === 'bm' ? 'Sila taip DELETE untuk mengesahkan:' : 'Type DELETE to confirm:'}
+                            </label>
+                            <input
+                              type="text"
+                              value={adminDeleteConfirmText}
+                              onChange={(e) => setAdminDeleteConfirmText(e.target.value)}
+                              placeholder="DELETE"
+                              className="w-full bg-red-950/40 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-red-400"
+                            />
+                          </div>
+                        )}
+
+                        {/* Buttons */}
+                        <div className="flex items-center justify-end gap-3 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => { setAdminUserToDelete(null); setAdminDeleteConfirmText(''); }}
+                            className="liquid-glass hover:bg-white/10 px-4 py-2 rounded-xl text-xs font-semibold text-white/80 border border-white/10"
+                          >
+                            {lang === 'bm' ? 'Batal' : 'Cancel'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isAdminActionProcessing || (adminDeletePermanent && adminDeleteConfirmText.trim() !== 'DELETE')}
+                            onClick={() => handleAdminDeleteUser(adminUserToDelete.id, adminDeletePermanent, adminDeleteReason)}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg ${adminDeletePermanent
+                              ? 'bg-red-600 hover:bg-red-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shadow-red-950/60'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40 shadow-amber-950/60'
+                              }`}
+                          >
+                            {isAdminActionProcessing ? (
+                              <span>{lang === 'bm' ? 'Memproses...' : 'Processing...'}</span>
+                            ) : (
+                              <>
+                                <Trash2 size={13} />
+                                <span>
+                                  {adminDeletePermanent
+                                    ? (lang === 'bm' ? 'Sahkan Hapus Kekal' : 'Confirm Permanent Purge')
+                                    : (lang === 'bm' ? 'Sahkan Padam Sementara' : 'Confirm Soft-Delete')}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ADMIN PAGE 3: STICKERS MANAGEMENT */}
+                  {page === 'admin-stickers' && (
+                    <div className="space-y-6">
+                      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {(['all', 'unclaimed', 'activated', 'disabled'] as const).map(f => (
+                            <button
+                              key={f}
+                              onClick={() => setStickerFilter(f)}
+                              className={`px-4 py-2 rounded-2xl text-xs font-bold border transition uppercase ${stickerFilter === f ? 'bg-amber-500 text-slate-950 border-amber-400' : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'}`}
+                            >
+                              {f === 'all' ? t.filterAll : f === 'unclaimed' ? t.filterUnclaimed : f === 'activated' ? t.filterActivated : t.filterDisabled}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          {/* Search PIN input */}
+                          <div className="relative">
+                            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+                            <input
+                              type="text"
+                              value={adminStickerSearch}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setAdminStickerSearch(val);
+                                loadAdminStickers(val);
+                              }}
+                              placeholder={lang === 'bm' ? 'Cari PIN (cth. JGA-ABCD)...' : 'Search PIN (e.g. JGA-ABCD)...'}
+                              className="w-56 bg-white/10 border border-white/20 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-white/40 font-mono focus:outline-none focus:border-amber-400 transition"
+                            />
+                          </div>
+
+                          <button
+                            onClick={() => setShowGenerateStickersModal(true)}
+                            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 transition shrink-0"
+                          >
+                            <PlusCircle size={16} />
+                            <span>{t.generatePinsBtn}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Stickers Table */}
+                      <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-white">
+                            <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                              <tr>
+                                <th className="py-4 px-6">{t.colPin}</th>
+                                <th className="py-4 px-6">{t.colStatus}</th>
+                                <th className="py-4 px-6">{t.colLinkedProfile}</th>
+                                <th className="py-4 px-6">{lang === 'bm' ? 'Pesanan Dipautkan' : 'Linked Order'}</th>
+                                <th className="py-4 px-6">{t.colCreatedAt}</th>
+                                <th className="py-4 px-6 text-right">{t.colActions}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                              {adminStickers
+                                .filter(s => stickerFilter === 'all' || s.status === stickerFilter)
+                                .map(s => (
+                                  <tr key={s.id} className="hover:bg-white/5 transition">
+                                    <td className="py-4 px-6 font-mono font-bold text-amber-300 text-sm">{s.pin}</td>
+                                    <td className="py-4 px-6">
+                                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'activated' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : s.status === 'unclaimed' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                                        {s.status}
+                                      </span>
+                                    </td>
+                                    <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.profile_id || '-'}</td>
+                                    <td className="py-4 px-6 font-mono text-white/60 truncate max-w-[120px]">{s.order_id || '-'}</td>
+                                    <td className="py-4 px-6 text-white/60">{new Date(s.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
+                                    <td className="py-4 px-6 text-right">
+                                      <div className="flex items-center justify-end gap-2">
+                                        {s.status === 'activated' && (
+                                          <button
+                                            onClick={() => handleAdminUpdateStickerStatus(s.id, 'disabled')}
+                                            className="liquid-glass hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                                          >
+                                            <ShieldOff size={13} />
+                                            <span>{lang === 'bm' ? 'Nyahaktifkan' : 'Deactivate'}</span>
+                                          </button>
+                                        )}
+                                        {s.status === 'disabled' && (
+                                          <button
+                                            onClick={() => handleAdminUpdateStickerStatus(s.id, 'activated')}
+                                            className="liquid-glass hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                                          >
+                                            <ShieldCheck size={13} />
+                                            <span>{lang === 'bm' ? 'Aktifkan' : 'Reactivate'}</span>
+                                          </button>
+                                        )}
+                                        {s.status === 'unclaimed' && (
+                                          <span className="text-[11px] font-mono text-white/40 italic">
+                                            {lang === 'bm' ? 'Belum dituntut' : 'Unclaimed'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* GENERATE STICKERS MODAL */}
+                  {showGenerateStickersModal && (
+                    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+                      <div className="liquid-glass-strong rounded-3xl p-6 max-w-md w-full space-y-6 border border-white/20 shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                          <h3 className="text-lg font-bold text-white">{t.generatePinsBtn}</h3>
+                          <button onClick={() => { setShowGenerateStickersModal(false); setGeneratedPinsList(null); }} className="liquid-glass-pill p-2 rounded-full text-white/60 hover:text-white">
+                            <X size={16} />
+                          </button>
+                        </div>
+
+                        {!generatedPinsList ? (
+                          <form onSubmit={handleGenerateStickersSubmit} className="space-y-4">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-mono text-white/80 font-bold uppercase">{t.quantityLabel} (1 - 500)</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={generateStickersQty}
+                                onChange={(e) => setGenerateStickersQty(parseInt(e.target.value, 10) || 1)}
+                                className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-white text-lg font-bold"
+                                required
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              disabled={isAdminLoading}
+                              className="w-full bg-amber-500 text-slate-950 font-black text-xs py-4 rounded-2xl shadow-lg hover:bg-amber-400 transition"
+                            >
+                              {isAdminLoading ? (lang === 'bm' ? 'Menjana...' : 'Generating...') : `${t.generateSubmitBtn} (${generateStickersQty} PIN)`}
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-xs space-y-2">
+                              <p className="font-bold text-emerald-400">✓ {generatedPinsList.length} {lang === 'bm' ? 'PIN Pelekat Berjaya Dijana!' : 'Sticker PINs Generated Successfully!'}</p>
+                              <div className="max-h-40 overflow-y-auto font-mono text-white/80 space-y-1 p-2 bg-black/40 rounded-xl">
+                                {generatedPinsList.map((p, idx) => <div key={idx}>{p}</div>)}
+                              </div>
+                            </div>
+
+                            <div className="flex gap-3">
+                              <button
+                                onClick={downloadPinsCSV}
+                                className="w-full bg-emerald-500 text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2"
+                              >
+                                <Download size={16} /> {t.exportCsvBtn}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ADMIN PAGE 4: ORDERS MANAGEMENT TABLE */}
+                  {page === 'admin-orders' && (() => {
+                    const filteredAdminOrders = adminOrders.filter(o => adminOrderStatusFilter === 'all' || o.status === adminOrderStatusFilter);
+                    const handleExportOrdersCsv = () => {
+                      const escapeCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                      const header = ['Order ID', 'Status', 'Quantity', 'Total (RM)', 'Channel', 'Customer Name', 'Email', 'Phone', 'Shipping Address', 'Created At'];
+                      const rows = filteredAdminOrders.map(o => [
+                        o.id,
+                        o.status,
+                        o.quantity,
+                        Number(o.total_price).toFixed(2),
+                        o.channel,
+                        o.users?.full_name || '',
+                        o.users?.email || '',
+                        o.users?.phone || '',
+                        (o as any).shipping_address || '',
+                        o.created_at
+                      ].map(escapeCsv).join(','));
+                      const csv = [header.join(','), ...rows].join('\n');
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `jaga-orders-${adminOrderStatusFilter}-${new Date().toISOString().slice(0, 10)}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    };
+                    return (
+                      <div className="space-y-6">
+                        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {[
+                              { id: 'all', label: lang === 'bm' ? 'Semua' : 'All' },
+                              { id: 'paid', label: lang === 'bm' ? 'Dibayar (Perlu Hantar)' : 'Paid (To Ship)' },
+                              { id: 'pending', label: 'Pending' },
+                              { id: 'shipped', label: lang === 'bm' ? 'Dihantar' : 'Shipped' },
+                              { id: 'delivered', label: lang === 'bm' ? 'Diterima' : 'Delivered' },
+                              { id: 'cancelled', label: lang === 'bm' ? 'Dibatalkan' : 'Cancelled' }
+                            ].map(f => (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setAdminOrderStatusFilter(f.id)}
+                                className={`px-4 py-2 rounded-2xl text-xs font-bold border transition ${adminOrderStatusFilter === f.id
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                  : 'liquid-glass text-white/70 border-white/10 hover:bg-white/10'
+                                  }`}
+                              >
+                                {f.label} ({f.id === 'all' ? adminOrders.length : adminOrders.filter(o => o.status === f.id).length})
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleExportOrdersCsv}
+                            disabled={filteredAdminOrders.length === 0}
+                            className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs px-5 py-2.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 transition shrink-0"
+                          >
+                            <Download size={15} />
+                            <span>{lang === 'bm' ? 'Eksport CSV Kurier' : 'Export Courier CSV'}</span>
+                          </button>
+                        </div>
+
+                        <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs text-white">
+                              <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                                <tr>
+                                  <th className="py-4 px-6">{lang === 'bm' ? 'Pelanggan & Alamat' : 'Customer & Address'}</th>
+                                  <th className="py-4 px-6">{t.quantityLabel}</th>
+                                  <th className="py-4 px-6">{lang === 'bm' ? 'Jumlah (RM)' : 'Total (RM)'}</th>
+                                  <th className="py-4 px-6">{lang === 'bm' ? 'Saluran' : 'Channel'}</th>
+                                  <th className="py-4 px-6">{t.colStatus}</th>
+                                  <th className="py-4 px-6">{t.colCreatedAt}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5">
+                                {filteredAdminOrders.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={6} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada pesanan dijumpai.' : 'No orders found.'}</td>
+                                  </tr>
+                                ) : (
+                                  filteredAdminOrders.map(o => (
+                                    <tr key={o.id} className="hover:bg-white/5 transition">
+                                      <td className="py-4 px-6">
+                                        <span className="font-bold text-white block">{o.users?.full_name || '-'}</span>
+                                        <span className="text-white/50 text-[11px] font-mono block">{o.users?.email || o.user_id} {o.users?.phone ? `· ${o.users.phone}` : ''}</span>
+                                        {(o as any).shipping_address && (
+                                          <span className="text-white/40 text-[10px] block max-w-xs truncate" title={(o as any).shipping_address}>
+                                            {(o as any).shipping_address}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-4 px-6 font-bold">{o.quantity} {lang === 'bm' ? 'keping' : 'pcs'}</td>
+                                      <td className="py-4 px-6 font-mono font-bold text-amber-400">
+                                        {Number(o.total_price) === 0 ? (lang === 'bm' ? 'PERCUMA (Pelan)' : 'FREE (Plan)') : `RM ${Number(o.total_price).toFixed(2)}`}
+                                      </td>
+                                      <td className="py-4 px-6 text-white/60 font-mono">{o.channel}</td>
+                                      <td className="py-4 px-6">
+                                        <select
+                                          value={o.status}
+                                          onChange={(e) => handleUpdateOrderStatus(o.id, e.target.value)}
+                                          className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
+                                        >
+                                          {['pending', 'paid', 'shipped', 'delivered', 'cancelled'].map(st => (
+                                            <option key={st} value={st}>{st}</option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                      <td className="py-4 px-6 text-white/60">{new Date(o.created_at).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
+                                    </tr>
+                                  ))
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* ADMIN PAGE 5: SUBSCRIPTIONS MANAGEMENT TABLE */}
+                  {page === 'admin-subscriptions' && (
+                    <div className="space-y-6">
+                      <div className="liquid-glass rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs text-white">
+                            <thead className="bg-white/5 border-b border-white/10 text-white/60 font-mono uppercase text-[10px]">
+                              <tr>
+                                <th className="py-4 px-6">{t.colName}</th>
+                                <th className="py-4 px-6">{lang === 'bm' ? 'Status Langganan' : 'Subscription Status'}</th>
+                                <th className="py-4 px-6">{lang === 'bm' ? 'Status No. Telefon' : 'Phone Status'}</th>
+                                <th className="py-4 px-6">{lang === 'bm' ? 'Pengebilan Seterusnya' : 'Next Billing'}</th>
+                                <th className="py-4 px-6 text-right">{lang === 'bm' ? 'Tukar Status' : 'Change Status'}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                              {adminSubscriptions.length === 0 ? (
+                                <tr>
+                                  <td colSpan={5} className="py-8 text-center text-white/40">{lang === 'bm' ? 'Tiada langganan dijumpai.' : 'No subscriptions found.'}</td>
+                                </tr>
+                              ) : (
+                                adminSubscriptions.map(s => (
+                                  <tr key={s.id} className="hover:bg-white/5 transition">
+                                    <td className="py-4 px-6">
+                                      <span className="font-bold text-white block">{s.users?.full_name || '-'}</span>
+                                      <span className="text-white/50 text-[11px] font-mono">{s.users?.email || s.user_id}</span>
+                                    </td>
+                                    <td className="py-4 px-6">
+                                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${s.status === 'active'
+                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        : s.status === 'past_due'
+                                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                          : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                                        }`}>
+                                        {s.status}
+                                      </span>
+                                    </td>
+                                    <td className="py-4 px-6">
+                                      <span className={`text-[11px] font-semibold ${s.phone_verified ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                        {s.phone_verified ? (lang === 'bm' ? '✓ Disahkan' : '✓ Verified') : (lang === 'bm' ? 'Belum Disahkan' : 'Unverified')}
+                                      </span>
+                                    </td>
+                                    <td className="py-4 px-6 text-white/60">{new Date(s.current_period_end).toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-US')}</td>
+                                    <td className="py-4 px-6 text-right">
+                                      <select
+                                        value={s.status}
+                                        onChange={(e) => handleUpdateSubStatus(s.user_id, e.target.value)}
+                                        className="bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white font-bold focus:outline-none focus:border-amber-400 uppercase"
+                                      >
+                                        {['active', 'past_due', 'cancelled'].map(st => (
+                                          <option key={st} value={st}>{st}</option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ADMIN PAGE 6: ORGANIZATIONS & B2B (FEATURE 3) */}
+                  {page === 'admin-organizations' && (
+                    <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul organisasi...</div>}>
+                      <AdminOrganizationsView
+                        organizations={adminOrganizations}
+                        lang={lang}
+                        userId={user?.id || ''}
+                        onRefresh={loadAdminOrganizations}
+                        onNavigateToReview={(orgId) => {
+                          setAdminReviewOrgId(orgId);
+                          window.history.pushState({}, '', `/admin/organizations/${orgId}/review`);
+                          setPage('admin-review');
+                        }}
+                        showToast={showToast}
+                      />
+                    </React.Suspense>
+                  )}
+
+                  {/* ADMIN PAGE 7: REVIEW QUEUE (FEATURE 2) */}
+                  {page === 'admin-review' && adminReviewOrgId && (
+                    <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul semakan...</div>}>
+                      <AdminReviewQueueView
+                        organizationId={adminReviewOrgId}
+                        lang={lang}
+                        userId={user?.id || ''}
+                        onBackToOrgs={() => {
+                          window.history.pushState({}, '', '/admin/organizations');
+                          setPage('admin-organizations');
+                        }}
+                        showToast={showToast}
+                      />
+                    </React.Suspense>
+                  )}
+
+                  {/* ADMIN PAGE 8: STICKER LOOKUP */}
+                  {page === 'admin-sticker-lookup' && (
+                    <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan modul carian...</div>}>
+                      <AdminStickerLookupView
+                        lang={lang}
+                        userId={user?.id || ''}
+                        showToast={showToast}
+                      />
+                    </React.Suspense>
+                  )}
+
+                  {/* ADMIN PAGE 9: B2C PRINT QUEUE */}
+                  {page === 'admin-b2c-print' && (
+                    <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>Memuatkan giliran cetakan...</div>}>
+                      <AdminB2CPrintQueueView
+                        lang={lang}
+                        userId={user?.id || ''}
+                        showToast={showToast}
+                      />
+                    </React.Suspense>
+                  )}
+
+                  {/* ADMIN PAGE 10: MASTER CONTROL (EXECUTIVE FOUNDER TIER) */}
+                  {page === 'admin-master' && (
+                    isMasterAdmin ? (
+                      <React.Suspense fallback={<div className="p-12 text-center text-white/50"><div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto mb-2"></div>{lang === 'bm' ? 'Memuatkan Pusat Kawalan Utama...' : 'Loading Master Control Center...'}</div>}>
+                        <MasterControlView
+                          lang={lang}
+                          userId={user?.id || ''}
+                          showToast={showToast}
+                        />
+                      </React.Suspense>
+                    ) : (
+                      <div className="p-12 text-center text-white/60 space-y-3">
+                        <div className="w-8 h-8 border-2 border-amber-500/30 border-t-amber-500 rounded-full animate-spin mx-auto"></div>
+                        <p className="text-sm font-medium">{lang === 'bm' ? 'Mengesahkan kelayakan Pusat Kawalan Utama...' : 'Verifying Master Control credentials...'}</p>
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             </div>
@@ -4396,8 +4378,8 @@ export default function App() {
                           onClick={() => setUseManualPinInput(!useManualPinInput)}
                           className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold underline transition"
                         >
-                          {useManualPinInput 
-                            ? (lang === 'bm' ? 'Gunakan slot visual' : 'Switch to interactive slots') 
+                          {useManualPinInput
+                            ? (lang === 'bm' ? 'Gunakan slot visual' : 'Switch to interactive slots')
                             : (lang === 'bm' ? 'Masukkan teks manual' : 'Enter as text')}
                         </button>
                       </div>
@@ -4435,8 +4417,8 @@ export default function App() {
                         </div>
 
                       ) : (
-                        <input 
-                          type="text" 
+                        <input
+                          type="text"
                           value={pinInput}
                           onChange={(e) => {
                             setPinStatus('idle');
@@ -4449,7 +4431,7 @@ export default function App() {
                       )}
                     </div>
 
-                    <button 
+                    <button
                       type="submit"
                       disabled={isActivating}
                       className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
@@ -4509,7 +4491,7 @@ export default function App() {
                   {/* Checkboxes */}
                   <div className="space-y-3 pt-2">
                     <label className="flex items-start gap-3 cursor-pointer group">
-                      <input 
+                      <input
                         type="checkbox"
                         checked={regConsentMedical}
                         onChange={(e) => setRegConsentMedical(e.target.checked)}
@@ -4521,7 +4503,7 @@ export default function App() {
                     </label>
 
                     <label className="flex items-start gap-3 cursor-pointer group">
-                      <input 
+                      <input
                         type="checkbox"
                         checked={regConsentContacts}
                         onChange={(e) => setRegConsentContacts(e.target.checked)}
@@ -4756,11 +4738,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedB2CPlan('6_month')}
-                      className={`text-left p-4 rounded-2xl border transition ${
-                        selectedB2CPlan === '6_month'
-                          ? 'bg-amber-500/15 border-amber-400 text-white'
-                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
-                      }`}
+                      className={`text-left p-4 rounded-2xl border transition ${selectedB2CPlan === '6_month'
+                        ? 'bg-amber-500/15 border-amber-400 text-white'
+                        : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                        }`}
                     >
                       <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
                         {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
@@ -4774,11 +4755,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedB2CPlan('1_year')}
-                      className={`text-left p-4 rounded-2xl border transition relative ${
-                        selectedB2CPlan === '1_year'
-                          ? 'bg-red-500/15 border-[#FF2A2A] text-white'
-                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
-                      }`}
+                      className={`text-left p-4 rounded-2xl border transition relative ${selectedB2CPlan === '1_year'
+                        ? 'bg-red-500/15 border-[#FF2A2A] text-white'
+                        : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                        }`}
                     >
                       <span className="absolute top-2 right-2 text-[9px] font-black uppercase bg-[#FF2A2A] text-white px-2 py-0.5 rounded-full">
                         {lang === 'bm' ? 'Jimat RM 20' : 'RM 20 Off'}
@@ -4964,7 +4944,7 @@ export default function App() {
                     </label>
                     <div className="grid grid-cols-5 gap-3">
                       {[1, 2, 3, 5, 10].map(qty => (
-                        <button 
+                        <button
                           key={qty}
                           type="button"
                           onClick={() => setShopQuantity(qty)}
@@ -4979,7 +4959,7 @@ export default function App() {
                   {/* Address input */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.shippingAddressLabel}</label>
-                    <textarea 
+                    <textarea
                       value={shopAddress}
                       onChange={(e) => setShopAddress(e.target.value)}
                       placeholder={t.shippingAddressPlaceholder}
@@ -4995,7 +4975,7 @@ export default function App() {
                       <span className="text-xs text-white/60">{t.totalAmount}</span>
                       <h3 className="text-3xl font-black text-gradient-amber">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
                     </div>
-                    <button 
+                    <button
                       type={user ? "submit" : "button"}
                       onClick={user ? undefined : () => {
                         showToast(t.shopLoginRequiredDesc, 'info');
@@ -5022,7 +5002,7 @@ export default function App() {
                       {purchasedStickers.map((s, idx) => (
                         <div key={idx} className="bg-black/30 p-4 rounded-2xl flex items-center justify-between border border-emerald-500/20">
                           <span className="font-mono font-black text-lg text-emerald-300">{s.pin}</span>
-                          <button 
+                          <button
                             onClick={() => {
                               setPinInput(s.pin);
                               setPage('activate');
@@ -5045,9 +5025,9 @@ export default function App() {
             <div className="max-w-md mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
-                  <img 
-                    src="/logo.png" 
-                    alt="jagamy Logo" 
+                  <img
+                    src="/logo.png"
+                    alt="jagamy Logo"
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.login}</h2>
@@ -5057,8 +5037,8 @@ export default function App() {
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
-                    <input 
-                      type="email" 
+                    <input
+                      type="email"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder={t.emailPlaceholder}
@@ -5083,8 +5063,8 @@ export default function App() {
                         {t.forgotPasswordLink}
                       </button>
                     </div>
-                    <input 
-                      type="password" 
+                    <input
+                      type="password"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="••••••••"
@@ -5093,7 +5073,7 @@ export default function App() {
                     />
                   </div>
 
-                  <button 
+                  <button
                     type="submit"
                     className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02]"
                   >
@@ -5116,9 +5096,9 @@ export default function App() {
             <div className="max-w-md mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
-                  <img 
-                    src="/logo.png" 
-                    alt="jagamy Logo" 
+                  <img
+                    src="/logo.png"
+                    alt="jagamy Logo"
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.forgotPasswordTitle}</h2>
@@ -5148,8 +5128,8 @@ export default function App() {
                   <form onSubmit={handleForgotPassword} className="space-y-4">
                     <div className="space-y-1">
                       <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
-                      <input 
-                        type="email" 
+                      <input
+                        type="email"
                         value={forgotEmail}
                         onChange={(e) => setForgotEmail(e.target.value)}
                         placeholder={t.emailPlaceholder}
@@ -5158,7 +5138,7 @@ export default function App() {
                       />
                     </div>
 
-                    <button 
+                    <button
                       type="submit"
                       disabled={forgotLoading}
                       className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-50 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer"
@@ -5189,9 +5169,9 @@ export default function App() {
             <div className="max-w-md mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
-                  <img 
-                    src="/logo.png" 
-                    alt="jagamy Logo" 
+                  <img
+                    src="/logo.png"
+                    alt="jagamy Logo"
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.resetPasswordTitle}</h2>
@@ -5221,8 +5201,8 @@ export default function App() {
                   <form onSubmit={handleResetPassword} className="space-y-4">
                     <div className="space-y-1">
                       <label className="text-xs text-white/80 font-medium">{t.newPasswordLabel}</label>
-                      <input 
-                        type="password" 
+                      <input
+                        type="password"
                         value={resetPasswordVal}
                         onChange={(e) => setResetPasswordVal(e.target.value)}
                         placeholder="••••••••"
@@ -5234,8 +5214,8 @@ export default function App() {
 
                     <div className="space-y-1">
                       <label className="text-xs text-white/80 font-medium">{t.confirmPasswordLabel}</label>
-                      <input 
-                        type="password" 
+                      <input
+                        type="password"
                         value={resetPasswordConfirm}
                         onChange={(e) => setResetPasswordConfirm(e.target.value)}
                         placeholder="••••••••"
@@ -5245,7 +5225,7 @@ export default function App() {
                       />
                     </div>
 
-                    <button 
+                    <button
                       type="submit"
                       disabled={resetLoading}
                       className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-50 text-white font-black text-sm py-3.5 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer"
@@ -5263,9 +5243,9 @@ export default function App() {
             <div className="max-w-xl mx-auto py-8">
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
                 <div className="text-center space-y-2">
-                  <img 
-                    src="/logo.png" 
-                    alt="jagamy Logo" 
+                  <img
+                    src="/logo.png"
+                    alt="jagamy Logo"
                     className="h-12 w-auto mx-auto object-contain drop-shadow-[0_0_15px_rgba(255,42,42,0.4)]"
                   />
                   <h2 className="text-2xl font-black text-white">{t.register}</h2>
@@ -5275,8 +5255,8 @@ export default function App() {
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.fullNameLabel}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
                       placeholder={t.fullNamePlaceholder}
@@ -5287,8 +5267,8 @@ export default function App() {
 
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.phoneLabel}</label>
-                    <input 
-                      type="tel" 
+                    <input
+                      type="tel"
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
                       placeholder={t.phonePlaceholder}
@@ -5299,8 +5279,8 @@ export default function App() {
 
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.emailLabel}</label>
-                    <input 
-                      type="email" 
+                    <input
+                      type="email"
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
                       placeholder={t.emailPlaceholder}
@@ -5311,8 +5291,8 @@ export default function App() {
 
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.passwordLabel}</label>
-                    <input 
-                      type="password" 
+                    <input
+                      type="password"
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="••••••••"
@@ -5323,8 +5303,8 @@ export default function App() {
 
                   <div className="space-y-1">
                     <label className="text-xs text-white/80 font-medium">{t.confirmPasswordLabel}</label>
-                    <input 
-                      type="password" 
+                    <input
+                      type="password"
                       value={regConfirmPassword}
                       onChange={(e) => setRegConfirmPassword(e.target.value)}
                       placeholder={t.confirmPasswordPlaceholder}
@@ -5394,8 +5374,8 @@ export default function App() {
 
                     {/* Consent 1: Medical Info Disclosure */}
                     <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-3.5 rounded-xl transition hover:bg-white/10">
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         id="reg_consent_medical"
                         checked={regConsentMedical}
                         onChange={(e) => setRegConsentMedical(e.target.checked)}
@@ -5409,8 +5389,8 @@ export default function App() {
 
                     {/* Consent 2: Emergency Contacts Permission */}
                     <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-3.5 rounded-xl transition hover:bg-white/10">
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         id="reg_consent_contacts"
                         checked={regConsentContacts}
                         onChange={(e) => setRegConsentContacts(e.target.checked)}
@@ -5423,7 +5403,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <button 
+                  <button
                     type="submit"
                     className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-sm py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] flex items-center justify-center gap-2"
                   >
@@ -5451,14 +5431,14 @@ export default function App() {
                   <p className="text-xs text-white/60 mt-0.5">{t.activeProtectionSub}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <button 
+                  <button
                     onClick={() => setPage('edit')}
                     className="liquid-glass hover:bg-white/15 px-5 py-2.5 rounded-full text-xs font-bold text-white flex items-center gap-2 transition border border-white/10"
                   >
                     <Edit3 size={14} />
                     <span>{t.editProfileBtn}</span>
                   </button>
-                  <button 
+                  <button
                     onClick={handleTestScan}
                     className="bg-[#FF2A2A] hover:bg-red-600 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-lg transition hover:scale-105 flex items-center gap-2 neon-red-glow"
                   >
@@ -5656,11 +5636,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedB2CPlan('6_month')}
-                      className={`text-left p-4 rounded-2xl border transition ${
-                        selectedB2CPlan === '6_month'
-                          ? 'bg-amber-500/15 border-amber-400 text-white'
-                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
-                      }`}
+                      className={`text-left p-4 rounded-2xl border transition ${selectedB2CPlan === '6_month'
+                        ? 'bg-amber-500/15 border-amber-400 text-white'
+                        : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                        }`}
                     >
                       <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
                         {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
@@ -5674,11 +5653,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setSelectedB2CPlan('1_year')}
-                      className={`text-left p-4 rounded-2xl border transition relative ${
-                        selectedB2CPlan === '1_year'
-                          ? 'bg-red-500/15 border-[#FF2A2A] text-white'
-                          : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
-                      }`}
+                      className={`text-left p-4 rounded-2xl border transition relative ${selectedB2CPlan === '1_year'
+                        ? 'bg-red-500/15 border-[#FF2A2A] text-white'
+                        : 'bg-white/5 border-white/15 text-white/70 hover:bg-white/10'
+                        }`}
                     >
                       <span className="absolute top-3 right-3 text-[10px] font-black uppercase bg-[#FF2A2A] text-white px-2.5 py-0.5 rounded-full">
                         {lang === 'bm' ? 'Jimat RM 20' : 'RM 20 Off'}
@@ -5796,7 +5774,7 @@ export default function App() {
 
               {/* Main Dashboard Cards Split */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                
+
                 {/* QR Code Card */}
                 <div className="liquid-glass rounded-3xl p-8 space-y-6 text-center border border-white/10 flex flex-col items-center justify-between">
                   <div className="space-y-2 w-full">
@@ -5863,9 +5841,9 @@ export default function App() {
                   ) : qrCodeDataUrl && (
                     <div className="space-y-3 w-full">
                       <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
-                        <B2CStickerCard 
-                          pin={activeStickers[0]?.pin || 'JGA-QR'} 
-                          qrDataUrl={qrCodeDataUrl} 
+                        <B2CStickerCard
+                          pin={activeStickers[0]?.pin || 'JGA-QR'}
+                          qrDataUrl={qrCodeDataUrl}
                         />
                       </div>
                       <button
@@ -5882,7 +5860,7 @@ export default function App() {
                   {/* QR Deactivation / Reactivation / Activation Action Button */}
                   <div className="w-full">
                     {(!activeStickers || activeStickers.length === 0) ? (
-                      <button 
+                      <button
                         onClick={() => {
                           setActivationTargetProfileId(profile?.id || selectedProfileId || '');
                           setPage('activate');
@@ -5894,7 +5872,7 @@ export default function App() {
                         <span>{t.activateBtn}</span>
                       </button>
                     ) : profile.is_active !== false ? (
-                      <button 
+                      <button
                         onClick={() => setShowDeactivateModal(true)}
                         className="w-full bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
                       >
@@ -5902,7 +5880,7 @@ export default function App() {
                         <span>{t.deactivateQrBtn}</span>
                       </button>
                     ) : (
-                      <button 
+                      <button
                         onClick={handleToggleProfileStatus}
                         disabled={isTogglingProfileStatus}
                         className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
@@ -5924,13 +5902,12 @@ export default function App() {
                         {activeStickers.map(st => {
                           const isStickerDisabled = st.status === 'disabled';
                           return (
-                            <div 
-                              key={st.id} 
-                              className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
-                                isStickerDisabled 
-                                  ? 'bg-red-500/5 border-red-500/20 text-white/50' 
-                                  : 'bg-emerald-500/10 border-emerald-500/30 text-white'
-                              }`}
+                            <div
+                              key={st.id}
+                              className={`flex items-center justify-between p-2.5 rounded-xl border transition ${isStickerDisabled
+                                ? 'bg-red-500/5 border-red-500/20 text-white/50'
+                                : 'bg-emerald-500/10 border-emerald-500/30 text-white'
+                                }`}
                             >
                               <div className="text-left">
                                 <span className={`font-mono text-xs font-extrabold tracking-wider block ${isStickerDisabled ? 'text-white/50 line-through' : 'text-emerald-300'}`}>
@@ -5941,7 +5918,7 @@ export default function App() {
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5">
-                                <button 
+                                <button
                                   onClick={() => handlePrintB2CSticker(st.pin)}
                                   className="text-white/60 hover:text-white p-1.5 rounded-lg border border-white/10 hover:border-white/30 transition"
                                   title={lang === 'bm' ? 'Cetak Pelekat' : 'Print Sticker'}
@@ -5949,14 +5926,14 @@ export default function App() {
                                   <Printer size={13} />
                                 </button>
                                 {isStickerDisabled ? (
-                                  <button 
+                                  <button
                                     onClick={() => handleReactivateSticker(st.pin)}
                                     className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
                                   >
                                     {t.reactivateStickerBtn}
                                   </button>
                                 ) : (
-                                  <button 
+                                  <button
                                     onClick={() => setDeactivatingStickerId(st.id)}
                                     className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
                                   >
@@ -5974,7 +5951,7 @@ export default function App() {
                       <div className="text-white/60 text-xs">
                         {t.noStickersNotice}
                       </div>
-                      <button 
+                      <button
                         onClick={() => {
                           setActivationTargetProfileId(profile?.id || selectedProfileId || '');
                           setPage('activate');
@@ -5990,7 +5967,7 @@ export default function App() {
 
                   <div className="w-full space-y-2.5">
                     {activeStickers.length > 0 && qrCodeDataUrl && (
-                      <button 
+                      <button
                         onClick={() => handlePrintB2CSticker(activeStickers[0]?.pin)}
                         className="w-full bg-white hover:bg-slate-100 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] cursor-pointer"
                       >
@@ -5998,7 +5975,7 @@ export default function App() {
                         <span>{lang === 'bm' ? 'Cetak Pelekat Kecemasan' : 'Print Emergency Sticker'}</span>
                       </button>
                     )}
-                    <button 
+                    <button
                       onClick={handleCopyLink}
                       className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 border border-white/10"
                     >
@@ -6010,7 +5987,7 @@ export default function App() {
 
                 {/* Profile Details & Scan Log */}
                 <div className="lg:col-span-2 space-y-6">
-                  
+
                   {/* Medical Info Summary */}
                   <div className="liquid-glass rounded-3xl p-6 space-y-4 border border-white/10">
                     <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -6097,13 +6074,13 @@ export default function App() {
               {/* QR Deactivate Confirmation Modal */}
               <AnimatePresence>
                 {showDeactivateModal && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
                   >
-                    <motion.div 
+                    <motion.div
                       initial={{ scale: 0.95, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.95, opacity: 0 }}
@@ -6112,7 +6089,7 @@ export default function App() {
                       <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
                         <AlertTriangle size={28} />
                       </div>
-                      
+
                       <div className="space-y-2">
                         <h3 className="text-xl font-black text-white">
                           {t.deactivateConfirmTitle}
@@ -6123,13 +6100,13 @@ export default function App() {
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 pt-2">
-                        <button 
+                        <button
                           onClick={() => setShowDeactivateModal(false)}
                           className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
                         >
                           {t.cancel}
                         </button>
-                        <button 
+                        <button
                           onClick={handleToggleProfileStatus}
                           disabled={isTogglingProfileStatus}
                           className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg neon-red-glow disabled:opacity-50"
@@ -6168,13 +6145,13 @@ export default function App() {
               )}
               <AnimatePresence>
                 {deactivatingStickerId && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
                   >
-                    <motion.div 
+                    <motion.div
                       initial={{ scale: 0.95, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.95, opacity: 0 }}
@@ -6183,7 +6160,7 @@ export default function App() {
                       <div className="w-14 h-14 rounded-2xl bg-red-500/20 text-[#FF2A2A] flex items-center justify-center mx-auto border border-red-500/30">
                         <ShieldOff size={28} />
                       </div>
-                      
+
                       <div className="space-y-2">
                         <h3 className="text-xl font-black text-white">
                           {t.deactivateStickerConfirmTitle}
@@ -6194,13 +6171,13 @@ export default function App() {
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 pt-2">
-                        <button 
+                        <button
                           onClick={() => setDeactivatingStickerId(null)}
                           className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition border border-white/10"
                         >
                           {t.cancel}
                         </button>
-                        <button 
+                        <button
                           onClick={handleConfirmDeactivateSticker}
                           disabled={isDeactivatingSticker}
                           className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-2xl transition shadow-lg neon-red-glow disabled:opacity-50"
@@ -6216,13 +6193,13 @@ export default function App() {
               {/* DELETE PROFILE MODAL (Feature 3) */}
               <AnimatePresence>
                 {deletingProfileId && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
                   >
-                    <motion.div 
+                    <motion.div
                       initial={{ scale: 0.95, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.95, opacity: 0 }}
@@ -6242,7 +6219,7 @@ export default function App() {
                         </p>
                       </div>
 
-                      <input 
+                      <input
                         type="text"
                         value={deleteConfirmInput}
                         onChange={(e) => setDeleteConfirmInput(e.target.value)}
@@ -6251,7 +6228,7 @@ export default function App() {
                       />
 
                       <div className="grid grid-cols-2 gap-3 pt-2">
-                        <button 
+                        <button
                           onClick={() => {
                             setDeletingProfileId(null);
                             setDeleteConfirmInput('');
@@ -6260,7 +6237,7 @@ export default function App() {
                         >
                           {t.cancel}
                         </button>
-                        <button 
+                        <button
                           onClick={handleConfirmDeleteProfile}
                           disabled={isDeletingLifecycle || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
                           className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs py-3 rounded-2xl transition shadow-lg"
@@ -6276,13 +6253,13 @@ export default function App() {
               {/* DELETE ACCOUNT MODAL (Feature 3) */}
               <AnimatePresence>
                 {showDeleteAccountModal && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
                   >
-                    <motion.div 
+                    <motion.div
                       initial={{ scale: 0.95, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.95, opacity: 0 }}
@@ -6302,7 +6279,7 @@ export default function App() {
                         </p>
                       </div>
 
-                      <input 
+                      <input
                         type="text"
                         value={deleteConfirmInput}
                         onChange={(e) => setDeleteConfirmInput(e.target.value)}
@@ -6311,7 +6288,7 @@ export default function App() {
                       />
 
                       <div className="grid grid-cols-2 gap-3 pt-2">
-                        <button 
+                        <button
                           onClick={() => {
                             setShowDeleteAccountModal(false);
                             setDeleteConfirmInput('');
@@ -6320,7 +6297,7 @@ export default function App() {
                         >
                           {t.cancel}
                         </button>
-                        <button 
+                        <button
                           onClick={handleConfirmDeleteAccount}
                           disabled={isDeletingLifecycle || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
                           className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs py-3 rounded-2xl transition shadow-lg"
@@ -6342,7 +6319,7 @@ export default function App() {
               <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-8 border border-white/20 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/10 pb-4">
                   <h2 className="text-2xl font-black text-white tracking-tight">{t.editProfileBtn}</h2>
-                  <button 
+                  <button
                     onClick={() => setPage('dashboard')}
                     className="text-xs text-white/70 hover:text-white"
                   >
@@ -6393,8 +6370,8 @@ export default function App() {
                         </p>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           checked={editIsHidden}
                           onChange={(e) => setEditIsHidden(e.target.checked)}
                           className="sr-only peer"
@@ -6407,8 +6384,8 @@ export default function App() {
                   {/* Profile Label (Feature 4) */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.profileLabelInput}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editProfileLabel}
                       onChange={(e) => setEditProfileLabel(e.target.value)}
                       placeholder={t.profileLabelPlaceholder}
@@ -6436,7 +6413,7 @@ export default function App() {
                         { key: 'contacts' as const, label: t.showEmergencyContacts }
                       ].map(field => (
                         <label key={field.key} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
-                          <input 
+                          <input
                             type="checkbox"
                             checked={editVisibleFields[field.key] !== false}
                             onChange={(e) => setEditVisibleFields(prev => ({ ...prev, [field.key]: e.target.checked }))}
@@ -6459,7 +6436,7 @@ export default function App() {
                   {/* Blood Type */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.bloodTypeHeader}</label>
-                    <select 
+                    <select
                       value={editBloodType}
                       onChange={(e) => setEditBloodType(e.target.value as any)}
                       className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-[#FF2A2A]"
@@ -6473,8 +6450,8 @@ export default function App() {
                   {/* Allergies */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.allergiesHeader}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editAllergies}
                       onChange={(e) => setEditAllergies(e.target.value)}
                       placeholder={t.allergiesPlaceholder}
@@ -6485,8 +6462,8 @@ export default function App() {
                   {/* Conditions */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.conditionsHeader}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editConditions}
                       onChange={(e) => setEditConditions(e.target.value)}
                       placeholder={t.conditionsPlaceholder}
@@ -6497,8 +6474,8 @@ export default function App() {
                   {/* Medications */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.medicationsHeader}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editMedications}
                       onChange={(e) => setEditMedications(e.target.value)}
                       placeholder={t.medicationsPlaceholder}
@@ -6508,8 +6485,8 @@ export default function App() {
 
                   {/* Organ Donor Toggle */}
                   <div className="flex items-center gap-3 liquid-glass p-4 rounded-2xl">
-                    <input 
-                      type="checkbox" 
+                    <input
+                      type="checkbox"
                       id="organ_donor"
                       checked={editOrganDonor}
                       onChange={(e) => setEditOrganDonor(e.target.checked)}
@@ -6523,8 +6500,8 @@ export default function App() {
                   {/* Doctor Contact */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.doctorContactHeader}</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editDoctorContact}
                       onChange={(e) => setEditDoctorContact(e.target.value)}
                       placeholder={t.doctorContactPlaceholder}
@@ -6537,8 +6514,8 @@ export default function App() {
                     <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider block">{t.emergencyContactsHeader}</label>
                     {editContacts.map((c, index) => (
                       <div key={index} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <input 
-                          type="text" 
+                        <input
+                          type="text"
                           value={c.name}
                           onChange={(e) => {
                             const updated = [...editContacts];
@@ -6548,8 +6525,8 @@ export default function App() {
                           placeholder={`${t.contactNameLabel} ${index + 1}`}
                           className="bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
                         />
-                        <input 
-                          type="tel" 
+                        <input
+                          type="tel"
                           value={c.phone}
                           onChange={(e) => {
                             const updated = [...editContacts];
@@ -6559,8 +6536,8 @@ export default function App() {
                           placeholder={t.contactPhonePlaceholder}
                           className="bg-white/10 border border-white/20 rounded-xl p-3 text-xs text-white"
                         />
-                        <input 
-                          type="text" 
+                        <input
+                          type="text"
                           value={c.relationship}
                           onChange={(e) => {
                             const updated = [...editContacts];
@@ -6576,8 +6553,8 @@ export default function App() {
 
                   {/* Emergency Contacts Consent Checkbox */}
                   <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-4 rounded-2xl transition hover:bg-white/10">
-                    <input 
-                      type="checkbox" 
+                    <input
+                      type="checkbox"
                       id="edit_consent_contacts"
                       checked={editConsentContacts}
                       onChange={(e) => setEditConsentContacts(e.target.checked)}
@@ -6609,7 +6586,7 @@ export default function App() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.medicalInsuranceProviderLabel}</label>
-                          <input 
+                          <input
                             type="text"
                             value={editMedInsuranceProvider}
                             onChange={(e) => setEditMedInsuranceProvider(e.target.value)}
@@ -6619,7 +6596,7 @@ export default function App() {
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.medicalInsurancePolicyLabel}</label>
-                          <input 
+                          <input
                             type="text"
                             value={editMedInsurancePolicy}
                             onChange={(e) => setEditMedInsurancePolicy(e.target.value)}
@@ -6629,7 +6606,7 @@ export default function App() {
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.medicalInsuranceHotlineLabel}</label>
-                          <input 
+                          <input
                             type="tel"
                             value={editMedInsuranceHotline}
                             onChange={(e) => setEditMedInsuranceHotline(e.target.value)}
@@ -6648,7 +6625,7 @@ export default function App() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsuranceProviderLabel}</label>
-                          <input 
+                          <input
                             type="text"
                             value={editVehInsuranceProvider}
                             onChange={(e) => setEditVehInsuranceProvider(e.target.value)}
@@ -6658,7 +6635,7 @@ export default function App() {
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsurancePolicyLabel}</label>
-                          <input 
+                          <input
                             type="text"
                             value={editVehInsurancePolicy}
                             onChange={(e) => setEditVehInsurancePolicy(e.target.value)}
@@ -6668,7 +6645,7 @@ export default function App() {
                         </div>
                         <div className="space-y-1">
                           <label className="text-[11px] text-white/70 font-medium">{t.vehicleInsuranceHotlineLabel}</label>
-                          <input 
+                          <input
                             type="tel"
                             value={editVehInsuranceHotline}
                             onChange={(e) => setEditVehInsuranceHotline(e.target.value)}
@@ -6681,7 +6658,7 @@ export default function App() {
 
                     {/* Separate Explicit Consent Checkbox for Insurance */}
                     <div className="flex items-start gap-3 bg-white/5 border border-white/10 p-4 rounded-2xl transition hover:bg-white/10">
-                      <input 
+                      <input
                         type="checkbox"
                         id="insurance_consent_checkbox"
                         checked={insuranceConsentChecked}
@@ -6706,7 +6683,7 @@ export default function App() {
                     {/* Two Explicit Opt-in Visibility Toggles (Off by default) */}
                     <div className="space-y-2.5 pt-2 border-t border-white/10">
                       <label className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
-                        <input 
+                        <input
                           type="checkbox"
                           checked={!!editVisibleFields.medical_insurance}
                           onChange={(e) => {
@@ -6722,7 +6699,7 @@ export default function App() {
                       </label>
 
                       <label className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition">
-                        <input 
+                        <input
                           type="checkbox"
                           checked={!!editVisibleFields.vehicle_insurance}
                           onChange={(e) => {
@@ -6739,7 +6716,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <button 
+                  <button
                     type="submit"
                     disabled={isLoading || subscription?.status === 'cancelled'}
                     className="w-full bg-[#FF2A2A] hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm py-4 rounded-2xl shadow-xl transition"
@@ -6756,10 +6733,10 @@ export default function App() {
           {/* PAGE 6: PUBLIC EMERGENCY RESPONSE PAGE (PIECE 4 & PIECE 3) */}
           {page === 'emergency' && viewingProfile && (
             <div className="max-w-2xl mx-auto space-y-8 py-2">
-              
+
               {/* Return link */}
               <div className="flex justify-between items-center px-2">
-                <button 
+                <button
                   onClick={() => {
                     window.history.pushState({}, '', '/');
                     setPage('home');
@@ -6770,7 +6747,7 @@ export default function App() {
                   <span>{lang === 'bm' ? 'Portal jagamy' : 'jagamy Portal'}</span>
                 </button>
 
-                <button 
+                <button
                   onClick={toggleLanguage}
                   className="text-xs text-white/70 hover:text-white flex items-center gap-1.5 liquid-glass-pill px-3.5 py-2 rounded-full transition"
                 >
@@ -6891,7 +6868,7 @@ export default function App() {
                   {/* CORE MEDICAL DATA CARD — OBSIDIAN LIQUID GLASS */}
                   <div className="liquid-glass-strong rounded-[2.25rem] shadow-2xl border border-white/15 overflow-hidden text-white">
                     <div className="p-6 sm:p-7 space-y-5">
-                      
+
                       {/* CRITICAL ALLERGIES WARNING BOX */}
                       {viewingProfile.visible_fields?.allergies !== false && (
                         <div className="bg-amber-500/12 border border-amber-400/40 p-5 rounded-2xl space-y-1.5 shadow-[0_0_25px_rgba(245,158,11,0.08)]">
@@ -6955,10 +6932,10 @@ export default function App() {
 
                   {/* Feature 6: Optional Insurance Information Section on Public Emergency Page */}
                   {(() => {
-                    const hasMedical = viewingProfile.visible_fields?.medical_insurance === true && 
+                    const hasMedical = viewingProfile.visible_fields?.medical_insurance === true &&
                       (!!viewingProfile.medical_insurance_provider || !!viewingProfile.medical_insurance_policy_number || !!viewingProfile.medical_insurance_hotline);
-                    
-                    const hasVehicle = viewingProfile.visible_fields?.vehicle_insurance === true && 
+
+                    const hasVehicle = viewingProfile.visible_fields?.vehicle_insurance === true &&
                       (!!viewingProfile.vehicle_insurance_provider || !!viewingProfile.vehicle_insurance_policy_number || !!viewingProfile.vehicle_insurance_hotline);
 
                     if (!hasMedical && !hasVehicle) {
@@ -7088,7 +7065,7 @@ export default function App() {
                           {viewingContacts.map((contact, index) => {
                             const cleanPhone = contact.phone.replace(/[^\d+]/g, '');
                             return (
-                              <a 
+                              <a
                                 key={contact.id || index}
                                 href={`tel:${cleanPhone}`}
                                 aria-label={`${t.tapToCall} ${contact.name} (${contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')})`}
@@ -7101,7 +7078,7 @@ export default function App() {
                                   <h4 className="text-lg font-black tracking-tight text-white">{contact.name}</h4>
                                   <p className="text-xs font-bold text-white/55">{contact.relationship || (lang === 'bm' ? 'Waris Terdekat' : 'Emergency Contact')}</p>
                                 </div>
-                                
+
                                 <div className="bg-emerald-500 text-slate-950 px-5 py-3 rounded-2xl font-black text-xs shadow-[0_0_20px_rgba(16,185,129,0.3)] flex items-center gap-2 group-hover:bg-emerald-400 transition">
                                   <PhoneCall size={18} className="animate-pulse" />
                                   <span>{t.tapToCall}</span>
