@@ -58,6 +58,7 @@ import {
 } from '../../shared/legalTemplates';
 import { buildWorkforceFinancialDocument, WorkforceBillingSnapshot } from '../../shared/workforceDocuments';
 import { buildServiceOverviewDocument } from '../../shared/serviceOverviewDocument';
+import { buildB2BQuotationLineItems, B2BBillingCycle, B2BPlanId } from '../../shared/b2bPricing';
 import {
   calculateLineItem,
   computeFinancialSummary,
@@ -71,7 +72,7 @@ import { CorporateDocumentPreview } from './CorporateDocumentPreview';
 import { downloadCorporatePdfs } from '../lib/corporatePdfExport';
 import { Organization } from '../types';
 import { DocumentRecordDetails } from './DocumentRecordDetails';
-import { documentStateLabel,paymentStateLabel } from '../../shared/documentLabels';
+import { documentStateLabel, paymentStateLabel } from '../../shared/documentLabels';
 import { documentUiText } from '../lib/documentUiText';
 
 export type DocumentTab = 'dashboard' | 'create' | 'saved' | 'companies' | 'templates' | 'settings';
@@ -115,8 +116,8 @@ export const documentFamilies: DocumentFamily[] = [
     category: 'commercial',
     kind: 'quotation',
     language: 'en',
-    version: '1.0.0',
-    description: 'B2B commercial proposal with one-off QR sticker units and recurring monthly workforce subscription estimates.'
+    version: '2.0.0',
+    description: 'B2B commercial quotation for Essential, Professional, and Enterprise 12-Month or 6-Month plans (direct bank transfer).'
   },
   {
     id: 'workforce-invoice',
@@ -268,7 +269,7 @@ export function AdminDocumentCentre({
   const [documents, setDocuments] = useState<DocumentMeta[]>([]);
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>(initialFamilyId || documentFamilies[0].id);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrganizationId);
-  const [customerOwnerId,setCustomerOwnerId]=useState('');
+  const [customerOwnerId, setCustomerOwnerId] = useState('');
 
   // Responsive mobile mode: 'editor' | 'preview'
   const [mobileMode, setMobileMode] = useState<'editor' | 'preview'>('editor');
@@ -293,12 +294,12 @@ export function AdminDocumentCentre({
   const [initialWorkers, setInitialWorkers] = useState('10');
   const [initialStickers, setInitialStickers] = useState('10');
   const [commencementDate, setCommencementDate] = useState('');
-  const [paymentTerms, setPaymentTerms] = useState('14 days from date of invoice');
+  const [paymentTerms, setPaymentTerms] = useState('Direct bank transfer (7-day invoice term; 14-day renewal grace period)');
   const [taxTreatment, setTaxTreatment] = useState('Exclusive of any applicable sales and service tax (SST)');
   const [worksiteName, setWorksiteName] = useState('');
   const [billingCutoff, setBillingCutoff] = useState('Last business day of each calendar month at 17:00 MYT');
   const [supportTerms, setSupportTerms] = useState('Standard business hours (Monday to Friday, 9:00 AM - 6:00 PM MYT)');
-  const [supportContact, setSupportContact] = useState('jagamybiz@gmail.com');
+  const [supportContact, setSupportContact] = useState('business@jagamy.com');
 
   // Invoice Specific Snapshot fields
   const [billingPeriodStart, setBillingPeriodStart] = useState(() => {
@@ -310,12 +311,12 @@ export function AdminDocumentCentre({
     return new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
   });
   const [billingSnapshotConfirmed, setBillingSnapshotConfirmed] = useState(false);
-  const [billingCutoffAt,setBillingCutoffAt]=useState('');
-  const [billingConfirmedAt,setBillingConfirmedAt]=useState('');
+  const [billingCutoffAt, setBillingCutoffAt] = useState('');
+  const [billingConfirmedAt, setBillingConfirmedAt] = useState('');
 
   // Dynamic Editable Line Items
   const [lineItems, setLineItems] = useState<DynamicLineItem[]>([]);
-  const [financialAdjustmentReason,setFinancialAdjustmentReason]=useState('');
+  const [financialAdjustmentReason, setFinancialAdjustmentReason] = useState('');
 
   // Custom Clauses & Sections
   const [clauses, setClauses] = useState<DocumentSection[]>([]);
@@ -324,9 +325,9 @@ export function AdminDocumentCentre({
   // Signatures
   const [jagaSignatory, setJagaSignatory] = useState('');
   const [clientSignatory, setClientSignatory] = useState('');
-  const [clientDesignation,setClientDesignation]=useState('');
-  const [signatureRecipientName,setSignatureRecipientName]=useState('');
-  const appliedInitialOrganization=useRef('');
+  const [clientDesignation, setClientDesignation] = useState('');
+  const [signatureRecipientName, setSignatureRecipientName] = useState('');
+  const appliedInitialOrganization = useRef('');
 
   // Quotation Signature & Acceptance Settings
   const [quotationSignatureMode, setQuotationSignatureMode] = useState<QuotationSignatureMode>('no_signature');
@@ -349,8 +350,8 @@ export function AdminDocumentCentre({
 
   // Handwritten Signature Asset Upload State in Settings Tab
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
-  const [signatureConfigured,setSignatureConfigured]=useState(false);
-  const [canManageSignature,setCanManageSignature]=useState(false);
+  const [signatureConfigured, setSignatureConfigured] = useState(false);
+  const [canManageSignature, setCanManageSignature] = useState(false);
   const signatureFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Legal template raw variables
@@ -362,17 +363,17 @@ export function AdminDocumentCentre({
   const [editorRevision, setEditorRevision] = useState(0);
   const [detailId, setDetailId] = useState('');
   const restoringEditor = useRef(false);
-  const loadedDocument = useRef<CorporateDocument|null>(null);
+  const loadedDocument = useRef<CorporateDocument | null>(null);
   const [documentStats, setDocumentStats] = useState<any>(null);
   const [documentsLoaded, setDocumentsLoaded] = useState(false);
   const [documentPage, setDocumentPage] = useState(1);
   const [documentTotal, setDocumentTotal] = useState(0);
   const [legacyCount, setLegacyCount] = useState(0);
-  const requestKeys = useRef(new Map<string,string>());
+  const requestKeys = useRef(new Map<string, string>());
   const mutationHeaders = async (payload: unknown) => {
     const fingerprint = (paymentDoc?.id || acceptanceDoc?.id || savedSnapshotId || docReference) + JSON.stringify(payload);
     if (!requestKeys.current.has(fingerprint)) requestKeys.current.set(fingerprint, crypto.randomUUID());
-    return {...await db.getAuthHeaders(), 'Content-Type':'application/json', 'Idempotency-Key':requestKeys.current.get(fingerprint)!};
+    return { ...await db.getAuthHeaders(), 'Content-Type': 'application/json', 'Idempotency-Key': requestKeys.current.get(fingerprint)! };
   };
   const [isBusy, setIsBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -385,7 +386,7 @@ export function AdminDocumentCentre({
   const [paymentPaidAt, setPaymentPaidAt] = useState(new Date().toISOString().slice(0, 10));
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentReconciled,setPaymentReconciled]=useState(false);
+  const [paymentReconciled, setPaymentReconciled] = useState(false);
   const [isRecordingPayment, setIsRecordingPayment] = useState(false);
 
   // Saved tab search & filters
@@ -400,10 +401,10 @@ export function AdminDocumentCentre({
   }, [selectedFamilyId]);
 
   // Load Settings and History on mount
-  const listRequest=useRef(0);
-  const overviewRequest=useRef(0);
+  const listRequest = useRef(0);
+  const overviewRequest = useRef(0);
   const loadData = async () => {
-    const requestNumber=++listRequest.current;
+    const requestNumber = ++listRequest.current;
     setIsBusy(true);
     setErrorMsg('');
     try {
@@ -417,7 +418,7 @@ export function AdminDocumentCentre({
         if (!norm.logoDataUrl) {
           try { norm.logoDataUrl = await officialLogoDataUrl(); } catch { /* ignore logo fallback */ }
         }
-        setSettings(norm);setSignatureConfigured(settingsData.signatureConfigured===true);setCanManageSignature(settingsData.permissions?.canManageSignature===true);
+        setSettings(norm); setSignatureConfigured(settingsData.signatureConfigured === true); setCanManageSignature(settingsData.permissions?.canManageSignature === true);
         setJagaSignatory(norm.signatory || '');
         setSettingsLoaded(true);
       } else {
@@ -425,13 +426,13 @@ export function AdminDocumentCentre({
       }
 
       // 2. Load Documents History
-      const query = new URLSearchParams({page:String(documentPage),search:searchQuery});
-      if(filterOrg) query.set('organizationId',filterOrg);
-      if(filterKind) query.set('kind',filterKind);
-      if(filterStatus) query.set('status',filterStatus);
+      const query = new URLSearchParams({ page: String(documentPage), search: searchQuery });
+      if (filterOrg) query.set('organizationId', filterOrg);
+      if (filterKind) query.set('kind', filterKind);
+      if (filterStatus) query.set('status', filterStatus);
       const docsRes = await fetch('/api/admin/documents?' + query, { headers });
       const docsData = await docsRes.json();
-      if(requestNumber!==listRequest.current)return;
+      if (requestNumber !== listRequest.current) return;
       if (docsRes.ok && docsData.success) {
         setDocuments(docsData.documents || []);
         setDocumentStats(docsData.stats); setDocumentTotal(docsData.total); setLegacyCount(docsData.legacySnapshots || 0); setDocumentsLoaded(true);
@@ -440,9 +441,9 @@ export function AdminDocumentCentre({
         throw new Error(docsData.error || 'Saved documents could not be loaded. Retry; zero is not confirmed.');
       }
     } catch (e: any) {
-      if(requestNumber===listRequest.current)setErrorMsg(e.message || 'Error connecting to Document Centre API');
+      if (requestNumber === listRequest.current) setErrorMsg(e.message || 'Error connecting to Document Centre API');
     } finally {
-      if(requestNumber===listRequest.current)setIsBusy(false);
+      if (requestNumber === listRequest.current) setIsBusy(false);
     }
   };
 
@@ -452,7 +453,7 @@ export function AdminDocumentCentre({
 
   // Fetch Authoritative Billing Overview when an organization is selected
   const fetchOrganizationOverview = async (orgId: string) => {
-    const requestNumber=++overviewRequest.current;
+    const requestNumber = ++overviewRequest.current;
     if (!orgId) {
       setOrgOverview(null);
       return;
@@ -462,9 +463,9 @@ export function AdminDocumentCentre({
       const headers = await db.getAuthHeaders();
       const res = await fetch(`/api/admin/organizations/${orgId}/billing-overview`, { headers });
       const data = await res.json();
-      if(requestNumber!==overviewRequest.current)return;
+      if (requestNumber !== overviewRequest.current) return;
       if (res.ok && data.success) {
-        const overview=data.overview || {worker_count:data.workers?.activeCount || 0,stickers:{...data.stickers,billable_uninvoiced:data.stickers?.billableUninvoiced || 0},rates:{billing_rate_per_worker:data.organization?.billing_rate_per_worker,sticker_unit_price:data.organization?.sticker_unit_price}};
+        const overview = data.overview || { worker_count: data.workers?.activeCount || 0, stickers: { ...data.stickers, billable_uninvoiced: data.stickers?.billableUninvoiced || 0 }, rates: { billing_rate_per_worker: data.organization?.billing_rate_per_worker, sticker_unit_price: data.organization?.sticker_unit_price } };
         setOrgOverview(overview);
         // Automatically default rates from authoritative org settings
         if (overview.rates?.billing_rate_per_worker) {
@@ -480,14 +481,14 @@ export function AdminDocumentCentre({
       console.warn('Could not load billing overview:', err);
       setOrgOverview(null);
     } finally {
-      if(requestNumber===overviewRequest.current)setLoadingOverview(false);
+      if (requestNumber === overviewRequest.current) setLoadingOverview(false);
     }
   };
 
   // Update company fields when selectedOrgId changes
   const applyOrganization = (orgId: string) => {
     setSelectedOrgId(orgId);
-    setFilterOrg(orgId);setDocumentPage(1);
+    setFilterOrg(orgId); setDocumentPage(1);
     const org = organizations.find(o => o.id === orgId);
     if (org) {
       const orgSsm = (org as any).ssm_number || (org as any).registration_number || '';
@@ -513,8 +514,8 @@ export function AdminDocumentCentre({
   };
 
   useEffect(() => {
-    if (initialOrganizationId && appliedInitialOrganization.current!==initialOrganizationId && organizations.some(o=>o.id===initialOrganizationId)) {
-      appliedInitialOrganization.current=initialOrganizationId;
+    if (initialOrganizationId && appliedInitialOrganization.current !== initialOrganizationId && organizations.some(o => o.id === initialOrganizationId)) {
+      appliedInitialOrganization.current = initialOrganizationId;
       applyOrganization(initialOrganizationId);
     }
   }, [initialOrganizationId, organizations]);
@@ -596,11 +597,11 @@ export function AdminDocumentCentre({
   };
 
   useEffect(() => {
-    if(restoringEditor.current){restoringEditor.current=false;return;}
-    loadedDocument.current=null;setEditorRevision(0);setIssuerSignatureApproved(false);setQuotationSignatureMode('no_signature');
+    if (restoringEditor.current) { restoringEditor.current = false; return; }
+    loadedDocument.current = null; setEditorRevision(0); setIssuerSignatureApproved(false); setQuotationSignatureMode('no_signature');
     // Generate fresh reference
     const prefix = activeFamily.kind === 'quotation' ? 'QUOT' : activeFamily.kind === 'invoice' ? 'INV' : activeFamily.kind === 'agreement' ? 'AGR' : 'DOC';
-    setDocReference(`JAGA-${prefix}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0,8).toUpperCase()}`);
+    setDocReference(`JAGA-${prefix}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
     resetTemplateClauses(activeFamily);
     setPreviewSnapshot(null);
     setSavedSnapshotId('');
@@ -650,7 +651,7 @@ export function AdminDocumentCentre({
   };
 
   const handleUpdateLineItem = (id: string, field: keyof DynamicLineItem, value: any) => {
-    if(field==='quantity'){if(id==='item-stickers')setInitialStickers(String(value));if(id==='item-workers'||id==='item-invoice-workers')setInitialWorkers(String(value));}
+    if (field === 'quantity') { if (id === 'item-stickers') setInitialStickers(String(value)); if (id === 'item-workers' || id === 'item-invoice-workers') setInitialWorkers(String(value)); }
     setLineItems(lineItems.map(item => {
       if (item.id === id) {
         return { ...item, [field]: value };
@@ -868,19 +869,21 @@ export function AdminDocumentCentre({
   };
 
   const constructDocument = (): CorporateDocument => {
-    const flatFinancial=['invoice','quotation'].includes(activeFamily.kind) &&
+    const flatFinancial = ['invoice', 'quotation'].includes(activeFamily.kind) &&
       ((!selectedOrgId && !!customerOwnerId) || (!!savedSnapshotId && !!loadedDocument.current && !loadedDocument.current.workforce));
-    const d:CorporateDocument=flatFinancial ? {
-      ...(loadedDocument.current || {}),kind:activeFamily.kind,reference:docReference,date:docDate,version:loadedDocument.current?.version || '1',
-      language:docLanguage,recipient:recipientText,title:activeFamily.kind==='invoice'?(docLanguage==='bm'?'Invois':'Invoice'):(docLanguage==='bm'?'Sebut harga':'Quotation'),
-      signatures:[],sections:customizedClauses?clauses:loadedDocument.current?.sections || [],
-      financialRows:financialSummary.rows.map((r,index)=>({description:r.description,quantity:r.quantity,unitPrice:Number(lineItems[index].unitPrice),amount:r.amountRm})),total:financialSummary.summary.total
+    const d: CorporateDocument = flatFinancial ? {
+      ...(loadedDocument.current || {}), kind: activeFamily.kind, reference: docReference, date: docDate, version: loadedDocument.current?.version || '1',
+      language: docLanguage, recipient: recipientText, title: activeFamily.kind === 'invoice' ? (docLanguage === 'bm' ? 'Invois' : 'Invoice') : (docLanguage === 'bm' ? 'Sebut harga' : 'Quotation'),
+      signatures: [], sections: customizedClauses ? clauses : loadedDocument.current?.sections || [],
+      financialRows: financialSummary.rows.map((r, index) => ({ description: r.description, quantity: r.quantity, unitPrice: Number(lineItems[index].unitPrice), amount: r.amountRm })), total: financialSummary.summary.total
     } as CorporateDocument : constructBaseDocument();
-    d.organizationId=selectedOrgId || undefined;d.customerId=selectedOrgId?undefined:customerOwnerId || undefined;
-    d.signatureSettings={mode:quotationSignatureMode,clientSignatoryName:signatureRecipientName || (['worker_form','consent'].includes(d.kind)?'':clientSignatory),clientSignatoryDesignation:clientDesignation || undefined,
-      acceptanceInstruction:activeFamily.kind==='quotation'?quotationAcceptanceInstruction:undefined};
-    d.language=docLanguage;d.financialAdjustmentReason=financialAdjustmentReason || undefined;
-    if(!selectedOrgId && customerOwnerId && ['invoice','quotation'].includes(d.kind)){delete d.workforce;d.title=d.kind==='invoice'?(docLanguage==='bm'?'Invois':'Invoice'):(docLanguage==='bm'?'Sebut harga':'Quotation');if(!customizedClauses)d.sections=[];}
+    d.organizationId = selectedOrgId || undefined; d.customerId = selectedOrgId ? undefined : customerOwnerId || undefined;
+    d.signatureSettings = {
+      mode: quotationSignatureMode, clientSignatoryName: signatureRecipientName || (['worker_form', 'consent'].includes(d.kind) ? '' : clientSignatory), clientSignatoryDesignation: clientDesignation || undefined,
+      acceptanceInstruction: activeFamily.kind === 'quotation' ? quotationAcceptanceInstruction : undefined
+    };
+    d.language = docLanguage; d.financialAdjustmentReason = financialAdjustmentReason || undefined;
+    if (!selectedOrgId && customerOwnerId && ['invoice', 'quotation'].includes(d.kind)) { delete d.workforce; d.title = d.kind === 'invoice' ? (docLanguage === 'bm' ? 'Invois' : 'Invoice') : (docLanguage === 'bm' ? 'Sebut harga' : 'Quotation'); if (!customizedClauses) d.sections = []; }
     return d;
   };
 
@@ -898,9 +901,9 @@ export function AdminDocumentCentre({
     setNoticeMsg('');
     try {
       const doc = constructDocument();
-      const payload={...doc,billingSnapshotConfirmed:billingSnapshotConfirmed,expectedRevision:editorRevision};
+      const payload = { ...doc, billingSnapshotConfirmed: billingSnapshotConfirmed, expectedRevision: editorRevision };
       const res = await fetch(savedSnapshotId ? `/api/admin/documents/${savedSnapshotId}/revise` : '/api/admin/documents', {
-        method:'POST',headers:await mutationHeaders(payload),body:JSON.stringify(payload)
+        method: 'POST', headers: await mutationHeaders(payload), body: JSON.stringify(payload)
       });
 
       const data = await res.json();
@@ -908,7 +911,7 @@ export function AdminDocumentCentre({
         throw new Error(data.error || 'Failed to save document snapshot');
       }
 
-      setSavedSnapshotId(data.id); setEditorRevision(data.revision);loadedDocument.current=data.snapshot.document;
+      setSavedSnapshotId(data.id); setEditorRevision(data.revision); loadedDocument.current = data.snapshot.document;
       setPreviewSnapshot(data.snapshot);
       setNoticeMsg(language === 'bm'
         ? `Dokumen disimpan sebagai salinan draf kekal (${data.id.slice(0, 8)}).`
@@ -927,18 +930,19 @@ export function AdminDocumentCentre({
   const handleFinalize = async () => {
     setIsBusy(true); setErrorMsg(''); setNoticeMsg('');
     try {
-      const draft={...constructDocument(),billingSnapshotConfirmed,expectedRevision:editorRevision};
-      const r=await fetch(savedSnapshotId?`/api/admin/documents/${savedSnapshotId}/revise`:'/api/admin/documents',{
-        method:'POST',headers:await mutationHeaders(draft),body:JSON.stringify(draft)});
-      const saved=await r.json(); if(!r.ok||!saved.success)throw new Error(saved.error||'Draft save failed');
-      setSavedSnapshotId(saved.id);setEditorRevision(saved.revision);
-      const body={expectedRevision:saved.revision,issuerSignatureApproved};
-      const issued=await fetch(`/api/admin/documents/${saved.id}/finalize`,{method:'POST',headers:await mutationHeaders(body),body:JSON.stringify(body)});
-      const result=await issued.json(); if(!issued.ok||!result.success)throw new Error(result.error||'Finalization failed');
-      setEditorRevision(result.revision);setPreviewSnapshot(result.snapshot);setIssuerSignatureApproved(false);
-      setNoticeMsg(language==='bm'?'Dokumen dimuktamadkan; bukan bukti tandatangan penerima.':'Document finalized; recipient execution is not implied.');
+      const draft = { ...constructDocument(), billingSnapshotConfirmed, expectedRevision: editorRevision };
+      const r = await fetch(savedSnapshotId ? `/api/admin/documents/${savedSnapshotId}/revise` : '/api/admin/documents', {
+        method: 'POST', headers: await mutationHeaders(draft), body: JSON.stringify(draft)
+      });
+      const saved = await r.json(); if (!r.ok || !saved.success) throw new Error(saved.error || 'Draft save failed');
+      setSavedSnapshotId(saved.id); setEditorRevision(saved.revision);
+      const body = { expectedRevision: saved.revision, issuerSignatureApproved };
+      const issued = await fetch(`/api/admin/documents/${saved.id}/finalize`, { method: 'POST', headers: await mutationHeaders(body), body: JSON.stringify(body) });
+      const result = await issued.json(); if (!issued.ok || !result.success) throw new Error(result.error || 'Finalization failed');
+      setEditorRevision(result.revision); setPreviewSnapshot(result.snapshot); setIssuerSignatureApproved(false);
+      setNoticeMsg(language === 'bm' ? 'Dokumen dimuktamadkan; bukan bukti tandatangan penerima.' : 'Document finalized; recipient execution is not implied.');
       await loadData();
-    } catch(e:any){setErrorMsg(e.message);} finally{setIsBusy(false);}
+    } catch (e: any) { setErrorMsg(e.message); } finally { setIsBusy(false); }
   };
 
   // Direct PDF Download
@@ -969,10 +973,13 @@ export function AdminDocumentCentre({
     setIsRecordingPayment(true);
     setErrorMsg('');
     try {
-      const payload={paymentMethod,paymentReference:paymentReference.trim(),paymentDate:paymentPaidAt,
-        paymentAmount:Number(paymentAmount),notes:paymentNotes.trim(),expectedRevision:paymentDoc.revision,reconciled:paymentReconciled};
-      const res=await fetch(`/api/admin/documents/${paymentDoc.id}/record-payment`,{
-        method:'POST',headers:await mutationHeaders(payload),body:JSON.stringify(payload)});
+      const payload = {
+        paymentMethod, paymentReference: paymentReference.trim(), paymentDate: paymentPaidAt,
+        paymentAmount: Number(paymentAmount), notes: paymentNotes.trim(), expectedRevision: paymentDoc.revision, reconciled: paymentReconciled
+      };
+      const res = await fetch(`/api/admin/documents/${paymentDoc.id}/record-payment`, {
+        method: 'POST', headers: await mutationHeaders(payload), body: JSON.stringify(payload)
+      });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to record payment');
@@ -997,10 +1004,13 @@ export function AdminDocumentCentre({
     setIsSubmittingAcceptance(true);
     setErrorMsg('');
     try {
-      const payload={action:acceptanceAction,method:acceptanceMethod,evidenceReference:acceptanceEvidenceRef.trim(),
-        evidenceNotes:acceptanceEvidenceNotes.trim(),expectedRevision:acceptanceDoc.revision};
-      const res=await fetch(`/api/admin/quotations/${acceptanceDoc.id}/transition`,{
-        method:'POST',headers:await mutationHeaders(payload),body:JSON.stringify(payload)});
+      const payload = {
+        action: acceptanceAction, method: acceptanceMethod, evidenceReference: acceptanceEvidenceRef.trim(),
+        evidenceNotes: acceptanceEvidenceNotes.trim(), expectedRevision: acceptanceDoc.revision
+      };
+      const res = await fetch(`/api/admin/quotations/${acceptanceDoc.id}/transition`, {
+        method: 'POST', headers: await mutationHeaders(payload), body: JSON.stringify(payload)
+      });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to update quotation acceptance status');
@@ -1109,9 +1119,9 @@ export function AdminDocumentCentre({
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load document');
 
       const snap: DocumentSnapshot = data.snapshot;
-      const d = snap.document;loadedDocument.current=d;
+      const d = snap.document; loadedDocument.current = d;
 
-      const fam = documentFamilies.find(f => d.legal?.templateId ? f.legalTemplateId===d.legal.templateId : f.title===d.title) || documentFamilies.find(f=>f.kind===d.kind) || documentFamilies[0];
+      const fam = documentFamilies.find(f => d.legal?.templateId ? f.legalTemplateId === d.legal.templateId : f.title === d.title) || documentFamilies.find(f => f.kind === d.kind) || documentFamilies[0];
       restoringEditor.current = fam.id !== selectedFamilyId;
       setSelectedFamilyId(fam.id);
       setDocReference(d.reference);
@@ -1133,7 +1143,7 @@ export function AdminDocumentCentre({
       if (d.signatureSettings) {
         setQuotationSignatureMode(d.signatureSettings.mode || 'no_signature');
         setQuotationAcceptanceInstruction(d.signatureSettings.acceptanceInstruction || '');
-        setIssuerSignatureApproved(false);setSignatureRecipientName(d.signatureSettings.clientSignatoryName || '');setClientDesignation(d.signatureSettings.clientSignatoryDesignation || '');
+        setIssuerSignatureApproved(false); setSignatureRecipientName(d.signatureSettings.clientSignatoryName || ''); setClientDesignation(d.signatureSettings.clientSignatoryDesignation || '');
       }
       if (d.validityDays) {
         setQuotationValidityDays(d.validityDays);
@@ -1148,12 +1158,12 @@ export function AdminDocumentCentre({
       }
 
       setFinancialAdjustmentReason(d.financialAdjustmentReason || '');
-      if(d.legal?.values.organization_representative)setClientSignatory(d.legal.values.organization_representative);setSignatureRecipientName(d.signatureSettings?.clientSignatoryName || '');setClientDesignation(d.signatureSettings?.clientSignatoryDesignation || '');
+      if (d.legal?.values.organization_representative) setClientSignatory(d.legal.values.organization_representative); setSignatureRecipientName(d.signatureSettings?.clientSignatoryName || ''); setClientDesignation(d.signatureSettings?.clientSignatoryDesignation || '');
       setCustomerOwnerId(data.document?.customer_id || d.customerId || '');
-      setRecipientText(d.recipient);setDocDate(d.date);setDocLanguage(d.language);
+      setRecipientText(d.recipient); setDocDate(d.date); setDocLanguage(d.language);
       setLegalValues(d.legal?.values || {});
-      const w=d.workforce;
-      if(w){setInitialWorkers(String(w.initialWorkers ?? w.billingSnapshot?.billableWorkers ?? 0));setInitialStickers(String(w.initialStickers ?? 0));setWorkerRate(w.recurringRate || w.billingSnapshot?.unitRate || '3.99');setStickerUnitPrice(w.stickerUnitPrice || '5.00');setPaymentTerms(w.paymentTerms);setTaxTreatment(w.taxTreatment);setCommencementDate(w.commencementDate);if(w.billingSnapshot){setBillingPeriodStart(w.billingSnapshot.periodStart);setBillingPeriodEnd(w.billingSnapshot.periodEnd);setBillingCutoff(w.billingSnapshot.cutoffRule);setBillingCutoffAt(w.billingSnapshot.cutoffAt);setBillingConfirmedAt(w.billingSnapshot.confirmedAt);}}
+      const w = d.workforce;
+      if (w) { setInitialWorkers(String(w.initialWorkers ?? w.billingSnapshot?.billableWorkers ?? 0)); setInitialStickers(String(w.initialStickers ?? 0)); setWorkerRate(w.recurringRate || w.billingSnapshot?.unitRate || '3.99'); setStickerUnitPrice(w.stickerUnitPrice || '5.00'); setPaymentTerms(w.paymentTerms); setTaxTreatment(w.taxTreatment); setCommencementDate(w.commencementDate); if (w.billingSnapshot) { setBillingPeriodStart(w.billingSnapshot.periodStart); setBillingPeriodEnd(w.billingSnapshot.periodEnd); setBillingCutoff(w.billingSnapshot.cutoffRule); setBillingCutoffAt(w.billingSnapshot.cutoffAt); setBillingConfirmedAt(w.billingSnapshot.confirmedAt); } }
       setPreviewSnapshot(null);
       setActiveTab('create');
       setMobileMode('editor');
@@ -1184,20 +1194,20 @@ export function AdminDocumentCentre({
   }, [documents, searchQuery, filterOrg, filterKind, filterStatus]);
 
   // Counts are computed transactionally over persisted document heads, never from this page.
-  const stats = documentStats || {total:'—',drafts:'—',issued:'—',paid:'—',companies:'—'};
+  const stats = documentStats || { total: '—', drafts: '—', issued: '—', paid: '—', companies: '—' };
 
 
-  const beginDraft=(familyId=selectedFamilyId)=>{
-    restoringEditor.current=false;loadedDocument.current=null;setSavedSnapshotId('');setEditorRevision(0);setPreviewSnapshot(null);
-    setDocReference(`JAGA-${familyId==='commercial-quotation'?'QUOT':'DOC'}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0,8).toUpperCase()}`);
-    setSelectedFamilyId(familyId);setActiveTab('create');setMobileMode('editor');setIssuerSignatureApproved(false);
+  const beginDraft = (familyId = selectedFamilyId) => {
+    restoringEditor.current = false; loadedDocument.current = null; setSavedSnapshotId(''); setEditorRevision(0); setPreviewSnapshot(null);
+    setDocReference(`JAGA-${familyId === 'commercial-quotation' ? 'QUOT' : 'DOC'}-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
+    setSelectedFamilyId(familyId); setActiveTab('create'); setMobileMode('editor'); setIssuerSignatureApproved(false);
   };
 
   return (
     <div className="space-y-6">
-      {detailId && <DocumentRecordDetails id={detailId} language={language} onClose={()=>setDetailId('')} onChanged={loadData}/>}
-      {isBusy && !documentsLoaded && <p role="status" className="text-xs text-slate-400">{language==='bm'?'Memuatkan rekod tersimpan…':'Loading saved records…'}</p>}
-      {legacyCount>0 && <p role="status" className="text-amber-300 text-xs">{legacyCount} legacy snapshots require explicit identity reconciliation. <a href="#" onClick={async e=>{e.preventDefault();try{const r=await fetch('/api/admin/documents/reconciliation',{headers:await db.getAuthHeaders()});const d=await r.json();if(!r.ok)throw new Error(d.error);setNoticeMsg(d.snapshots.map((s:any)=>`${s.id}: ${s.reference}`).join(' | '));}catch(e:any){setErrorMsg(e.message);}}}>Read-only inventory</a></p>}
+      {detailId && <DocumentRecordDetails id={detailId} language={language} onClose={() => setDetailId('')} onChanged={loadData} />}
+      {isBusy && !documentsLoaded && <p role="status" className="text-xs text-slate-400">{language === 'bm' ? 'Memuatkan rekod tersimpan…' : 'Loading saved records…'}</p>}
+      {legacyCount > 0 && <p role="status" className="text-amber-300 text-xs">{legacyCount} legacy snapshots require explicit identity reconciliation. <a href="#" onClick={async e => { e.preventDefault(); try { const r = await fetch('/api/admin/documents/reconciliation', { headers: await db.getAuthHeaders() }); const d = await r.json(); if (!r.ok) throw new Error(d.error); setNoticeMsg(d.snapshots.map((s: any) => `${s.id}: ${s.reference}`).join(' | ')); } catch (e: any) { setErrorMsg(e.message); } }}>Read-only inventory</a></p>}
       {/* Top Header */}
       <div className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-6 sm:flex-row sm:items-center sm:justify-between shadow-2xl">
         <div className="flex items-center gap-4">
@@ -1256,11 +1266,10 @@ export function AdminDocumentCentre({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
-                isActive
+              className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${isActive
                   ? 'bg-red-600 text-white shadow-lg shadow-red-600/20'
                   : 'liquid-glass text-white/70 hover:bg-white/[0.08] hover:text-white border border-white/10'
-              }`}
+                }`}
             >
               <Icon size={16} />
               <span>{tab.label}</span>
@@ -1383,7 +1392,7 @@ export function AdminDocumentCentre({
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {[
-                  { id: 'commercial-quotation', title: 'Commercial Quotation', desc: 'RM5 stickers + RM3.99/mo subscription proposal' },
+                  { id: 'commercial-quotation', title: 'Commercial Quotation', desc: 'Essential, Professional & Enterprise 12m/6m B2B plans' },
                   { id: 'workforce-invoice', title: 'Monthly Workforce Invoice', desc: 'Active enrolled worker subscription invoice' },
                   { id: 'b2b-service-overview', title: 'B2B Service Overview', desc: 'Architecture, QR workflow, and PDPA compliance' },
                   { id: 'jaga-b2b-service', title: 'Master Service Agreement', desc: 'Full 12-month commercial terms and service scope' },
@@ -1450,13 +1459,12 @@ export function AdminDocumentCentre({
                         <td className="py-3 text-slate-200">{doc.title || doc.kind}</td>
                         <td className="py-3 max-w-[200px] truncate text-slate-400">{doc.recipient ? doc.recipient.split('\n')[0] : '—'}</td>
                         <td className="py-3">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-mono ${
-                            doc.status === 'issued' ? 'bg-emerald-500/20 text-emerald-400' :
-                            doc.status === 'legal_approved' ? 'bg-purple-500/20 text-purple-400' :
-                            doc.status === 'review_requested' ? 'bg-blue-500/20 text-blue-400' :
-                            'bg-amber-500/20 text-amber-300'
-                          }`}>
-                            {documentStateLabel(doc.status || 'draft',language)}
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-mono ${doc.status === 'issued' ? 'bg-emerald-500/20 text-emerald-400' :
+                              doc.status === 'legal_approved' ? 'bg-purple-500/20 text-purple-400' :
+                                doc.status === 'review_requested' ? 'bg-blue-500/20 text-blue-400' :
+                                  'bg-amber-500/20 text-amber-300'
+                            }`}>
+                            {documentStateLabel(doc.status || 'draft', language)}
                           </span>
                         </td>
                         <td className="py-3 font-mono text-emerald-400">{doc.total ? `RM ${doc.total.toFixed(2)}` : '—'}</td>
@@ -1489,9 +1497,8 @@ export function AdminDocumentCentre({
             <button
               type="button"
               onClick={() => setMobileMode('editor')}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
-                mobileMode === 'editor' ? 'bg-red-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${mobileMode === 'editor' ? 'bg-red-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               ✏️ {ui('Editor')}
             </button>
@@ -1501,9 +1508,8 @@ export function AdminDocumentCentre({
                 handlePreview();
                 setMobileMode('preview');
               }}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
-                mobileMode === 'preview' ? 'bg-red-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${mobileMode === 'preview' ? 'bg-red-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               👁️ {ui('Live Preview')}
             </button>
@@ -1533,11 +1539,10 @@ export function AdminDocumentCentre({
                             setEditorStep(item.step);
                             if (item.step === 5) handlePreview();
                           }}
-                          className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${
-                            active
+                          className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition ${active
                               ? 'bg-red-600 text-white shadow shadow-red-600/30'
                               : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white border border-white/10'
-                          }`}
+                            }`}
                         >
                           {item.label}
                         </button>
@@ -1555,485 +1560,518 @@ export function AdminDocumentCentre({
 
                 {/* Step 1: Document Family */}
                 {(showAllSteps || editorStep === 1) && (
-                <div className="space-y-4">
-                  <div className="border-b border-white/10 pb-3">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 1</span>
-                    <h2 className="text-xl font-bold text-white mt-0.5">{ui('Select Document Family')}</h2>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Choose from {documentFamilies.length} official JAGA commercial quotations, monthly invoices, legal agreements, and worker forms.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className={labelClasses} htmlFor="doc-family-select">{ui('Document Template')}</label>
-                    <select
-                      id="doc-family-select"
-                      className={inputClasses}
-                      value={selectedFamilyId}
-                      onChange={e => beginDraft(e.target.value)}
-                    >
-                      <optgroup label="Commercial & Billing">
-                        {documentFamilies.filter(f => f.category === 'commercial').map(f => (
-                          <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Legal Master Agreements">
-                        {documentFamilies.filter(f => f.category === 'legal').map(f => (
-                          <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Worker Privacy & Consent">
-                        {documentFamilies.filter(f => f.category === 'privacy').map(f => (
-                          <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Operations & Handover">
-                        {documentFamilies.filter(f => f.category === 'operations').map(f => (
-                          <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
-                        ))}
-                      </optgroup>
-                    </select>
-                  </div>
-
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white">{activeFamily.title}</span>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-300">
-                        Version {activeFamily.version}
-                      </span>
+                  <div className="space-y-4">
+                    <div className="border-b border-white/10 pb-3">
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 1</span>
+                      <h2 className="text-xl font-bold text-white mt-0.5">{ui('Select Document Family')}</h2>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Choose from {documentFamilies.length} official JAGA commercial quotations, monthly invoices, legal agreements, and worker forms.
+                      </p>
                     </div>
-                    <p className="text-slate-400">{activeFamily.description}</p>
+
+                    <div>
+                      <label className={labelClasses} htmlFor="doc-family-select">{ui('Document Template')}</label>
+                      <select
+                        id="doc-family-select"
+                        className={inputClasses}
+                        value={selectedFamilyId}
+                        onChange={e => beginDraft(e.target.value)}
+                      >
+                        <optgroup label="Commercial & Billing">
+                          {documentFamilies.filter(f => f.category === 'commercial').map(f => (
+                            <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Legal Master Agreements">
+                          {documentFamilies.filter(f => f.category === 'legal').map(f => (
+                            <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Worker Privacy & Consent">
+                          {documentFamilies.filter(f => f.category === 'privacy').map(f => (
+                            <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Operations & Handover">
+                          {documentFamilies.filter(f => f.category === 'operations').map(f => (
+                            <option key={f.id} value={f.id}>{f.title} · v{f.version}</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white">{activeFamily.title}</span>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-300">
+                          Version {activeFamily.version}
+                        </span>
+                      </div>
+                      <p className="text-slate-400">{activeFamily.description}</p>
+                    </div>
                   </div>
-                </div>
                 )}
 
                 {/* Step 2: Client Company & Authoritative Database Overview */}
                 {(showAllSteps || editorStep === 2) && (
-                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 2</span>
-                  <h3 className="text-base font-bold text-white">{ui('Client Company / Organization')}</h3>
+                  <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 2</span>
+                    <h3 className="text-base font-bold text-white">{ui('Client Company / Organization')}</h3>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-org-select">{ui('Select Organization')}</label>
-                      <select
-                        id="doc-org-select"
-                        className={inputClasses}
-                        value={selectedOrgId}
-                        onChange={e => {applyOrganization(e.target.value);beginDraft();}}
-                      >
-                        <option value="">Custom / Prospective Customer</option>
-                        {organizations.map(org => (
-                          <option key={org.id} value={org.id}>{org.name}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-lang-select">{ui('Document Language')}</label>
-                      <select
-                        id="doc-lang-select"
-                        className={inputClasses}
-                        value={docLanguage}
-                        onChange={e => setDocLanguage(e.target.value as 'en' | 'bm')}
-                      >
-                        <option value="en">English (Official Commercial)</option>
-                        <option value="bm">Bahasa Melayu (Rasmi)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Company Authoritative Overview Box */}
-                  {!selectedOrgId && <label className="block text-xs text-slate-300">{language==='bm'?'ID pelanggan sedia ada (dokumen individu)':'Existing customer ID (standalone document)'}<input aria-label="Existing customer ID" className={inputClasses} value={customerOwnerId} onChange={e=>setCustomerOwnerId(e.target.value.trim())}/><span>{language==='bm'?'Pilih organisasi atau pelanggan sedia ada; tiada akaun baharu dicipta.':'Select an organization or an existing customer; no account is created.'}</span></label>}
-                  {selectedOrgId && orgOverview && (
-                    <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Building className="text-amber-400" size={16} />
-                          <span className="text-xs font-bold text-amber-300">
-                            {ui('Company Billing & Sticker Inventory')}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">
-                          {ui('Authoritative Database Records')}
-                        </span>
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-3 text-xs">
-                        <div className="rounded-xl bg-black/30 p-2.5">
-                          <span className="text-slate-400 text-[10px] block uppercase">{ui('Active Workers')}</span>
-                          <span className="text-lg font-bold text-white">{orgOverview.worker_count ?? 0}</span>
-                          <span className="text-[10px] text-slate-500 block">Review queue: {orgOverview.pending_reviews ?? 0}</span>
-                        </div>
-                        <div className="rounded-xl bg-black/30 p-2.5">
-                          <span className="text-slate-400 text-[10px] block uppercase">{ui('Total Stickers')}</span>
-                          <span className="text-lg font-bold text-white">{orgOverview.stickers?.total ?? 0}</span>
-                          <span className="text-[10px] text-slate-500 block">
-                            {orgOverview.stickers?.activated ?? 0} active, {orgOverview.stickers?.unclaimed ?? 0} stock
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-black/30 p-2.5 border border-emerald-500/30">
-                          <span className="text-emerald-400 text-[10px] block uppercase font-bold">{ui('Billable Uninvoiced')}</span>
-                          <span className="text-lg font-bold text-emerald-400">{orgOverview.stickers?.billable_uninvoiced ?? 0}</span>
-                          <span className="text-[10px] text-slate-400 block">
-                            {orgOverview.stickers?.previously_billed ?? 0} already billed
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
-                        <div className="text-[11px] text-slate-400">
-                          Agreed: RM {Number(orgOverview.rates?.billing_rate_per_worker ?? 3.99).toFixed(2)}/worker · RM {Number(orgOverview.rates?.sticker_unit_price ?? 5.0).toFixed(2)}/sticker
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleApplyAuthoritativeQuantities}
-                          className="rounded-xl bg-amber-500/20 border border-amber-500/40 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500 hover:text-slate-950 transition"
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-org-select">{ui('Select Organization')}</label>
+                        <select
+                          id="doc-org-select"
+                          className={inputClasses}
+                          value={selectedOrgId}
+                          onChange={e => { applyOrganization(e.target.value); beginDraft(); }}
                         >
-                          ⚡ {ui('Auto-fill Billable Quantities')}
-                        </button>
+                          <option value="">Custom / Prospective Customer</option>
+                          {organizations.map(org => (
+                            <option key={org.id} value={org.id}>{org.name}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-lang-select">{ui('Document Language')}</label>
+                        <select
+                          id="doc-lang-select"
+                          className={inputClasses}
+                          value={docLanguage}
+                          onChange={e => setDocLanguage(e.target.value as 'en' | 'bm')}
+                        >
+                          <option value="en">English (Official Commercial)</option>
+                          <option value="bm">Bahasa Melayu (Rasmi)</option>
+                        </select>
                       </div>
                     </div>
-                  )}
 
-                  <div>
-                    <label className={labelClasses} htmlFor="doc-recipient-input">{ui('Recipient Details (Name, SSM, Address, Contact)')}</label>
-                    <textarea
-                      id="doc-recipient-input"
-                      rows={3}
-                      className={inputClasses}
-                      value={recipientText}
-                      onChange={e => setRecipientText(e.target.value)}
-                      placeholder="Enter customer company name, registration number, address, and attention..."
-                    />
+                    {/* Company Authoritative Overview Box */}
+                    {!selectedOrgId && <label className="block text-xs text-slate-300">{language === 'bm' ? 'ID pelanggan sedia ada (dokumen individu)' : 'Existing customer ID (standalone document)'}<input aria-label="Existing customer ID" className={inputClasses} value={customerOwnerId} onChange={e => setCustomerOwnerId(e.target.value.trim())} /><span>{language === 'bm' ? 'Pilih organisasi atau pelanggan sedia ada; tiada akaun baharu dicipta.' : 'Select an organization or an existing customer; no account is created.'}</span></label>}
+                    {selectedOrgId && orgOverview && (
+                      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Building className="text-amber-400" size={16} />
+                            <span className="text-xs font-bold text-amber-300">
+                              {ui('Company Billing & Sticker Inventory')}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">
+                            {ui('Authoritative Database Records')}
+                          </span>
+                        </div>
+
+                        <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                          <div className="rounded-xl bg-black/30 p-2.5">
+                            <span className="text-slate-400 text-[10px] block uppercase">{ui('Active Workers')}</span>
+                            <span className="text-lg font-bold text-white">{orgOverview.worker_count ?? 0}</span>
+                            <span className="text-[10px] text-slate-500 block">Review queue: {orgOverview.pending_reviews ?? 0}</span>
+                          </div>
+                          <div className="rounded-xl bg-black/30 p-2.5">
+                            <span className="text-slate-400 text-[10px] block uppercase">{ui('Total Stickers')}</span>
+                            <span className="text-lg font-bold text-white">{orgOverview.stickers?.total ?? 0}</span>
+                            <span className="text-[10px] text-slate-500 block">
+                              {orgOverview.stickers?.activated ?? 0} active, {orgOverview.stickers?.unclaimed ?? 0} stock
+                            </span>
+                          </div>
+                          <div className="rounded-xl bg-black/30 p-2.5 border border-emerald-500/30">
+                            <span className="text-emerald-400 text-[10px] block uppercase font-bold">{ui('Billable Uninvoiced')}</span>
+                            <span className="text-lg font-bold text-emerald-400">{orgOverview.stickers?.billable_uninvoiced ?? 0}</span>
+                            <span className="text-[10px] text-slate-400 block">
+                              {orgOverview.stickers?.previously_billed ?? 0} already billed
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                          <div className="text-[11px] text-slate-400">
+                            Agreed: RM {Number(orgOverview.rates?.billing_rate_per_worker ?? 3.99).toFixed(2)}/worker · RM {Number(orgOverview.rates?.sticker_unit_price ?? 5.0).toFixed(2)}/sticker
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleApplyAuthoritativeQuantities}
+                            className="rounded-xl bg-amber-500/20 border border-amber-500/40 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500 hover:text-slate-950 transition"
+                          >
+                            ⚡ {ui('Auto-fill Billable Quantities')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className={labelClasses} htmlFor="doc-recipient-input">{ui('Recipient Details (Name, SSM, Address, Contact)')}</label>
+                      <textarea
+                        id="doc-recipient-input"
+                        rows={3}
+                        className={inputClasses}
+                        value={recipientText}
+                        onChange={e => setRecipientText(e.target.value)}
+                        placeholder="Enter customer company name, registration number, address, and attention..."
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClasses} htmlFor="doc-ssm-input">{ui('Customer Organization SSM / Registration Number')}</label>
+                      <input
+                        id="doc-ssm-input"
+                        type="text"
+                        className={inputClasses}
+                        value={customerOrgSsm}
+                        onChange={e => {
+                          const val = e.target.value;
+                          if (val.trim() && val.trim() === settings.ssmNumber.trim()) {
+                            setErrorMsg('Corporate identity violation: Customer registration cannot be set to JAGA Technologies SSM registration.');
+                          } else {
+                            setErrorMsg('');
+                          }
+                          setCustomerOrgSsm(val);
+                        }}
+                        placeholder="Customer SSM / registration number"
+                      />
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Issuer SSM is strictly JAGA TECHNOLOGIES ({settings.ssmNumber}). Customer SSM applies strictly to the client/recipient.
+                      </p>
+                    </div>
+
+                    <label className="flex items-center gap-3 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={orgVerified}
+                        onChange={e => setOrgVerified(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-red-600 focus:ring-red-500"
+                      />
+                      <span>Verified organization identity and authorized signing authority.</span>
+                    </label>
                   </div>
-
-                  <div>
-                    <label className={labelClasses} htmlFor="doc-ssm-input">{ui('Customer Organization SSM / Registration Number')}</label>
-                    <input
-                      id="doc-ssm-input"
-                      type="text"
-                      className={inputClasses}
-                      value={customerOrgSsm}
-                      onChange={e => {
-                        const val = e.target.value;
-                        if (val.trim() && val.trim() === settings.ssmNumber.trim()) {
-                          setErrorMsg('Corporate identity violation: Customer registration cannot be set to JAGA Technologies SSM registration.');
-                        } else {
-                          setErrorMsg('');
-                        }
-                        setCustomerOrgSsm(val);
-                      }}
-                      placeholder="Customer SSM / registration number"
-                    />
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Issuer SSM is strictly JAGA TECHNOLOGIES ({settings.ssmNumber}). Customer SSM applies strictly to the client/recipient.
-                    </p>
-                  </div>
-
-                  <label className="flex items-center gap-3 text-xs text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={orgVerified}
-                      onChange={e => setOrgVerified(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-700 bg-slate-950 text-red-600 focus:ring-red-500"
-                    />
-                    <span>Verified organization identity and authorized signing authority.</span>
-                  </label>
-                </div>
                 )}
 
                 {/* Step 3: Commercial Terms, Dates & Dynamic Line Items */}
                 {(showAllSteps || editorStep === 3) && (
-                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 3</span>
-                  <h3 className="text-base font-bold text-white">{ui('Line Items & Commercial Terms')}</h3>
+                  <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 3</span>
+                    <h3 className="text-base font-bold text-white">{ui('Line Items & Commercial Terms')}</h3>
 
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-ref-input">{ui('Document Reference')}</label>
-                      <input
-                        id="doc-ref-input"
-                        type="text"
-                        className={inputClasses}
-                        readOnly={!!savedSnapshotId} value={docReference}
-                        onChange={e => setDocReference(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-date-input">{ui('Document Date')}</label>
-                      <input
-                        id="doc-date-input"
-                        type="date"
-                        className={inputClasses}
-                        value={docDate}
-                        onChange={e => setDocDate(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-commence-input">{ui('Commencement Date')}</label>
-                      <input
-                        id="doc-commence-input"
-                        type="date"
-                        className={inputClasses}
-                        value={commencementDate}
-                        onChange={e => setCommencementDate(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Monthly Invoice Specific Billing Period & Snapshot Check */}
-                  {activeFamily.kind === 'invoice' && !customerOwnerId && !(savedSnapshotId && loadedDocument.current && !loadedDocument.current.workforce) && (
-                    <div className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-4">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="text-blue-400" size={16} />
-                        <span className="text-xs font-bold text-blue-300">{ui('Billing Period')} & Cutoff Snapshot</span>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <div>
-                          <label className={labelClasses} htmlFor="period-start-input">{ui('Period Start')}</label>
-                          <input
-                            id="period-start-input"
-                            type="date"
-                            className={inputClasses}
-                            value={billingPeriodStart}
-                            onChange={e => setBillingPeriodStart(e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClasses} htmlFor="period-end-input">{ui('Period End')}</label>
-                          <input
-                            id="period-end-input"
-                            type="date"
-                            className={inputClasses}
-                            value={billingPeriodEnd}
-                            onChange={e => setBillingPeriodEnd(e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClasses} htmlFor="cutoff-rule-input">{ui('Billing Cutoff Rule')}</label>
-                          <input
-                            id="cutoff-rule-input"
-                            type="text"
-                            className={inputClasses}
-                            value={billingCutoff}
-                            onChange={e => setBillingCutoff(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <label className="block text-xs text-blue-200">{language==='bm'?'Masa tutup sebenar (UTC)':'Actual billing cutoff timestamp (UTC)'}<input aria-label="Actual billing cutoff timestamp" className={inputClasses} value={billingCutoffAt} onChange={e=>setBillingCutoffAt(e.target.value)} placeholder="YYYY-MM-DDTHH:mm:ss.sssZ"/></label>
-                      <label className="flex items-start gap-3 text-xs text-blue-200 cursor-pointer border-t border-white/10 pt-3">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-ref-input">{ui('Document Reference')}</label>
                         <input
-                          id="doc-confirm-snapshot"
-                          type="checkbox"
-                          checked={billingSnapshotConfirmed}
-                          onChange={e => {setBillingSnapshotConfirmed(e.target.checked);setBillingConfirmedAt(e.target.checked?new Date().toISOString():'');}}
-                          className="mt-0.5 h-4 w-4 rounded border-blue-400 bg-slate-950 text-blue-600 focus:ring-blue-500"
+                          id="doc-ref-input"
+                          type="text"
+                          className={inputClasses}
+                          readOnly={!!savedSnapshotId} value={docReference}
+                          onChange={e => setDocReference(e.target.value)}
                         />
-                        <span>
-                          <strong>{ui('Confirm Billing Snapshot')}:</strong> I confirm that the active workforce headcount and unbilled inventory for this billing cycle have been reviewed against authoritative records.
-                        </span>
-                      </label>
-                    </div>
-                  )}
-
-                  {/* Dynamic Editable Line Items Table */}
-                  {(activeFamily.kind === 'quotation' || activeFamily.kind === 'invoice') && (
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-4">
-                      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                        <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                          <DollarSign size={14} /> Financial Line Items
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleAddLineItem}
-                          className="flex items-center gap-1 rounded-xl bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/10 transition"
-                        >
-                          <PlusCircle size={12} />
-                          <span>{ui('Add Line Item')}</span>
-                        </button>
                       </div>
-
-                      {lineItems.length === 0 ? (
-                        <div className="py-4 text-center text-xs text-slate-500">
-                          No line items configured. Click "Add Line Item" to enter items.
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {lineItems.map((item, idx) => {
-                            const calc = calculateLineItem(item.quantity, item.unitPrice || 0);
-                            return (
-                              <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10px] font-mono text-slate-400">Line {idx + 1}</span>
-                                  {lineItems.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveLineItem(item.id)}
-                                      className="text-slate-500 hover:text-red-400 transition"
-                                      title="Remove line"
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
-                                  )}
-                                </div>
-                                <div className="grid gap-2 sm:grid-cols-12">
-                                  <div className="sm:col-span-6">
-                                    <input
-                                      type="text"
-                                      className={inputClasses}
-                                      value={item.description}
-                                      placeholder="Description"
-                                      onChange={e => handleUpdateLineItem(item.id, 'description', e.target.value)}
-                                    />
-                                  </div>
-                                  <div className="sm:col-span-2">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      className={inputClasses}
-                                      value={item.quantity}
-                                      placeholder="Qty"
-                                      onChange={e => handleUpdateLineItem(item.id, 'quantity', parseInt(e.target.value, 10) || 0)}
-                                    />
-                                  </div>
-                                  <div className="sm:col-span-2">
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      className={inputClasses}
-                                      value={item.unitPrice}
-                                      placeholder="Unit RM"
-                                      onChange={e => handleUpdateLineItem(item.id, 'unitPrice', e.target.value)}
-                                    />
-                                  </div>
-                                  <div className="sm:col-span-2 flex items-center justify-end px-2">
-                                    <span className="font-mono text-xs font-bold text-white">
-                                      RM {calc.amount.toFixed(2)}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      <label className="block text-xs text-slate-300">{language==='bm'?'Sebab pelarasan komersial (jika jumlah berbeza daripada asas)':'Commercial adjustment reason (if amounts differ from source basis)'}<input aria-label="Commercial adjustment reason" className={inputClasses} value={financialAdjustmentReason} onChange={e=>setFinancialAdjustmentReason(e.target.value)}/></label>
-                      {/* Calculated Financial Summary */}
-                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs space-y-1.5">
-                        <div className="flex justify-between text-slate-400">
-                          <span>{ui('Subtotal')}:</span>
-                          <span className="font-mono text-white">RM {financialSummary.summary.subtotal.toFixed(2)}</span>
-                        </div>
-                        <div className="flex justify-between border-t border-white/10 pt-1.5 font-bold text-white text-sm">
-                          <span>{ui('Total Amount (RM)')}:</span>
-                          <span className="font-mono text-emerald-400">RM {financialSummary.summary.total.toFixed(2)}</span>
-                        </div>
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-date-input">{ui('Document Date')}</label>
+                        <input
+                          id="doc-date-input"
+                          type="date"
+                          className={inputClasses}
+                          value={docDate}
+                          onChange={e => setDocDate(e.target.value)}
+                        />
                       </div>
-
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-commence-input">{ui('Commencement Date')}</label>
+                        <input
+                          id="doc-commence-input"
+                          type="date"
+                          className={inputClasses}
+                          value={commencementDate}
+                          onChange={e => setCommencementDate(e.target.value)}
+                        />
+                      </div>
                     </div>
-                  )}
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-worksite-input">{ui('Worksite / Project Name')}</label>
-                      <input
-                        id="doc-worksite-input"
-                        type="text"
-                        className={inputClasses}
-                        value={worksiteName}
-                        placeholder="e.g. Pasir Gudang Terminal, Site Alpha"
-                        onChange={e => setWorksiteName(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClasses} htmlFor="doc-payment-terms-input">{ui('Payment Terms')}</label>
-                      <input
-                        id="doc-payment-terms-input"
-                        type="text"
-                        className={inputClasses}
-                        value={paymentTerms}
-                        onChange={e => setPaymentTerms(e.target.value)}
-                      />
+                    {/* Monthly Invoice Specific Billing Period & Snapshot Check */}
+                    {activeFamily.kind === 'invoice' && !customerOwnerId && !(savedSnapshotId && loadedDocument.current && !loadedDocument.current.workforce) && (
+                      <div className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-4">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="text-blue-400" size={16} />
+                          <span className="text-xs font-bold text-blue-300">{ui('Billing Period')} & Cutoff Snapshot</span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div>
+                            <label className={labelClasses} htmlFor="period-start-input">{ui('Period Start')}</label>
+                            <input
+                              id="period-start-input"
+                              type="date"
+                              className={inputClasses}
+                              value={billingPeriodStart}
+                              onChange={e => setBillingPeriodStart(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelClasses} htmlFor="period-end-input">{ui('Period End')}</label>
+                            <input
+                              id="period-end-input"
+                              type="date"
+                              className={inputClasses}
+                              value={billingPeriodEnd}
+                              onChange={e => setBillingPeriodEnd(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelClasses} htmlFor="cutoff-rule-input">{ui('Billing Cutoff Rule')}</label>
+                            <input
+                              id="cutoff-rule-input"
+                              type="text"
+                              className={inputClasses}
+                              value={billingCutoff}
+                              onChange={e => setBillingCutoff(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <label className="block text-xs text-blue-200">{language === 'bm' ? 'Masa tutup sebenar (UTC)' : 'Actual billing cutoff timestamp (UTC)'}<input aria-label="Actual billing cutoff timestamp" className={inputClasses} value={billingCutoffAt} onChange={e => setBillingCutoffAt(e.target.value)} placeholder="YYYY-MM-DDTHH:mm:ss.sssZ" /></label>
+                        <label className="flex items-start gap-3 text-xs text-blue-200 cursor-pointer border-t border-white/10 pt-3">
+                          <input
+                            id="doc-confirm-snapshot"
+                            type="checkbox"
+                            checked={billingSnapshotConfirmed}
+                            onChange={e => { setBillingSnapshotConfirmed(e.target.checked); setBillingConfirmedAt(e.target.checked ? new Date().toISOString() : ''); }}
+                            className="mt-0.5 h-4 w-4 rounded border-blue-400 bg-slate-950 text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>
+                            <strong>{ui('Confirm Billing Snapshot')}:</strong> I confirm that the active workforce headcount and unbilled inventory for this billing cycle have been reviewed against authoritative records.
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Dynamic Editable Line Items Table */}
+                    {(activeFamily.kind === 'quotation' || activeFamily.kind === 'invoice') && (
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-4">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                          <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                            <DollarSign size={14} /> Financial Line Items
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleAddLineItem}
+                            className="flex items-center gap-1 rounded-xl bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/10 transition"
+                          >
+                            <PlusCircle size={12} />
+                            <span>{ui('Add Line Item')}</span>
+                          </button>
+                        </div>
+
+                        {activeFamily.kind === 'quotation' && (
+                          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mr-1">
+                              {language === 'bm' ? 'Praset Pakej B2B:' : 'B2B Package Presets:'}
+                            </span>
+                            {(
+                              [
+                                { label: 'Essential 12m (RM800)', tier: 'essential', cycle: '12m' },
+                                { label: 'Essential 6m (RM580)', tier: 'essential', cycle: '6m' },
+                                { label: 'Professional 12m (RM3,000)', tier: 'professional', cycle: '12m' },
+                                { label: 'Professional 6m (RM2,050)', tier: 'professional', cycle: '6m' },
+                                { label: 'Enterprise 12m (From RM6,000)', tier: 'enterprise', cycle: '12m' },
+                              ] as { label: string; tier: B2BPlanId; cycle: B2BBillingCycle }[]
+                            ).map((preset) => (
+                              <button
+                                key={`${preset.tier}-${preset.cycle}`}
+                                type="button"
+                                onClick={() => {
+                                  setLineItems(buildB2BQuotationLineItems(preset.tier, preset.cycle));
+                                  setNoticeMsg(
+                                    language === 'bm'
+                                      ? `Praset digunakan: ${preset.label}`
+                                      : `Applied preset: ${preset.label}`
+                                  );
+                                }}
+                                className="rounded-lg border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-2.5 py-1 text-[11px] font-semibold text-white transition"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {lineItems.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-slate-500">
+                            No line items configured. Click "Add Line Item" to enter items.
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            {lineItems.map((item, idx) => {
+                              const calc = calculateLineItem(item.quantity, item.unitPrice || 0);
+                              return (
+                                <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-mono text-slate-400">Line {idx + 1}</span>
+                                    {lineItems.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveLineItem(item.id)}
+                                        className="text-slate-500 hover:text-red-400 transition"
+                                        title="Remove line"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="grid gap-2 sm:grid-cols-12">
+                                    <div className="sm:col-span-6">
+                                      <input
+                                        type="text"
+                                        className={inputClasses}
+                                        value={item.description}
+                                        placeholder="Description"
+                                        onChange={e => handleUpdateLineItem(item.id, 'description', e.target.value)}
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        className={inputClasses}
+                                        value={item.quantity}
+                                        placeholder="Qty"
+                                        onChange={e => handleUpdateLineItem(item.id, 'quantity', parseInt(e.target.value, 10) || 0)}
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        className={inputClasses}
+                                        value={item.unitPrice}
+                                        placeholder="Unit RM"
+                                        onChange={e => handleUpdateLineItem(item.id, 'unitPrice', e.target.value)}
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-2 flex items-center justify-end px-2">
+                                      <span className="font-mono text-xs font-bold text-white">
+                                        RM {calc.amount.toFixed(2)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <label className="block text-xs text-slate-300">{language === 'bm' ? 'Sebab pelarasan komersial (jika jumlah berbeza daripada asas)' : 'Commercial adjustment reason (if amounts differ from source basis)'}<input aria-label="Commercial adjustment reason" className={inputClasses} value={financialAdjustmentReason} onChange={e => setFinancialAdjustmentReason(e.target.value)} /></label>
+                        {/* Calculated Financial Summary */}
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs space-y-1.5">
+                          <div className="flex justify-between text-slate-400">
+                            <span>{ui('Subtotal')}:</span>
+                            <span className="font-mono text-white">RM {financialSummary.summary.subtotal.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between border-t border-white/10 pt-1.5 font-bold text-white text-sm">
+                            <span>{ui('Total Amount (RM)')}:</span>
+                            <span className="font-mono text-emerald-400">RM {financialSummary.summary.total.toFixed(2)}</span>
+                          </div>
+                        </div>
+
+                      </div>
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-worksite-input">{ui('Worksite / Project Name')}</label>
+                        <input
+                          id="doc-worksite-input"
+                          type="text"
+                          className={inputClasses}
+                          value={worksiteName}
+                          placeholder="e.g. Pasir Gudang Terminal, Site Alpha"
+                          onChange={e => setWorksiteName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClasses} htmlFor="doc-payment-terms-input">{ui('Payment Terms')}</label>
+                        <input
+                          id="doc-payment-terms-input"
+                          type="text"
+                          className={inputClasses}
+                          value={paymentTerms}
+                          onChange={e => setPaymentTerms(e.target.value)}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
                 )}
 
                 {/* Step 4: Clauses Customizer */}
                 {(showAllSteps || editorStep === 4) && (
-                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 4</span>
-                      <h3 className="text-base font-bold text-white">Clauses & Content Editor</h3>
+                  <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 4</span>
+                        <h3 className="text-base font-bold text-white">Clauses & Content Editor</h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => resetTemplateClauses(activeFamily)}
+                        className="text-xs font-semibold text-red-400 hover:text-red-300 underline"
+                      >
+                        Reset to Master Clauses
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => resetTemplateClauses(activeFamily)}
-                      className="text-xs font-semibold text-red-400 hover:text-red-300 underline"
-                    >
-                      Reset to Master Clauses
-                    </button>
-                  </div>
 
-                  <div className="space-y-3">
-                    {clauses.map((clause, idx) => (
-                      <details key={idx} className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
-                        <summary className="cursor-pointer text-xs font-bold text-slate-200">
-                          {idx + 1}. {clause.heading}
-                        </summary>
-                        <div className="mt-3 space-y-2">
-                          <input
-                            type="text"
-                            className={inputClasses}
-                            value={clause.heading}
-                            onChange={e => {
-                              setCustomizedClauses(true);
-                              const next = [...clauses];
-                              next[idx].heading = e.target.value;
-                              setClauses(next);
-                            }}
-                          />
-                          <textarea
-                            rows={4}
-                            className={inputClasses}
-                            value={clause.paragraphs.join('\n\n')}
-                            onChange={e => {
-                              setCustomizedClauses(true);
-                              const next = [...clauses];
-                              next[idx].paragraphs = e.target.value.split('\n\n').filter(Boolean);
-                              setClauses(next);
-                            }}
-                          />
-                        </div>
-                      </details>
-                    ))}
+                    <div className="space-y-3">
+                      {clauses.map((clause, idx) => (
+                        <details key={idx} className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+                          <summary className="cursor-pointer text-xs font-bold text-slate-200">
+                            {idx + 1}. {clause.heading}
+                          </summary>
+                          <div className="mt-3 space-y-2">
+                            <input
+                              type="text"
+                              className={inputClasses}
+                              value={clause.heading}
+                              onChange={e => {
+                                setCustomizedClauses(true);
+                                const next = [...clauses];
+                                next[idx].heading = e.target.value;
+                                setClauses(next);
+                              }}
+                            />
+                            <textarea
+                              rows={4}
+                              className={inputClasses}
+                              value={clause.paragraphs.join('\n\n')}
+                              onChange={e => {
+                                setCustomizedClauses(true);
+                                const next = [...clauses];
+                                next[idx].paragraphs = e.target.value.split('\n\n').filter(Boolean);
+                                setClauses(next);
+                              }}
+                            />
+                          </div>
+                        </details>
+                      ))}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCustomizedClauses(true);
-                        setClauses([...clauses, { heading: 'Additional Terms & Conditions', paragraphs: ['Enter custom clause terms here...'] }]);
-                      }}
-                      className="w-full flex items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 py-2.5 text-xs font-semibold text-slate-400 hover:border-red-500 hover:text-white transition"
-                    >
-                      <PlusCircle size={14} />
-                      <span>{ui('Add Custom Section')}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomizedClauses(true);
+                          setClauses([...clauses, { heading: 'Additional Terms & Conditions', paragraphs: ['Enter custom clause terms here...'] }]);
+                        }}
+                        className="w-full flex items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 py-2.5 text-xs font-semibold text-slate-400 hover:border-red-500 hover:text-white transition"
+                      >
+                        <PlusCircle size={14} />
+                        <span>{ui('Add Custom Section')}</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
                 )}
 
                 {/* Step 5: Signatures & Action Toolbar */}
                 {(showAllSteps || editorStep === 5) && (
-                <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 5</span>
-                  <h3 className="text-base font-bold text-white">{ui('Signatures & Actions')}</h3>
+                  <div className={`${showAllSteps ? 'border-t border-white/10 pt-5 ' : ''}space-y-4`}>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-red-400">Step 5</span>
+                    <h3 className="text-base font-bold text-white">{ui('Signatures & Actions')}</h3>
 
                     <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                       <div className="flex items-center justify-between">
@@ -2050,11 +2088,10 @@ export function AdminDocumentCentre({
                         {/* Choice A: no_signature */}
                         <div
                           onClick={() => setQuotationSignatureMode('no_signature')}
-                          className={`cursor-pointer rounded-xl border p-3.5 transition ${
-                            quotationSignatureMode === 'no_signature'
+                          className={`cursor-pointer rounded-xl border p-3.5 transition ${quotationSignatureMode === 'no_signature'
                               ? 'border-red-500 bg-red-950/30 ring-1 ring-red-500'
                               : 'border-white/10 bg-white/[0.02] hover:border-white/20'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2">
                             <input
@@ -2064,21 +2101,20 @@ export function AdminDocumentCentre({
                               onChange={() => setQuotationSignatureMode('no_signature')}
                               className="text-red-600 focus:ring-red-500"
                             />
-                            <span className="text-xs font-bold text-white">{language==='bm'?'Pilihan A: Tiada tandatangan (lalai)':'Choice A: No Signatures (Default)'}</span>
+                            <span className="text-xs font-bold text-white">{language === 'bm' ? 'Pilihan A: Tiada tandatangan (lalai)' : 'Choice A: No Signatures (Default)'}</span>
                           </div>
                           <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                            {language==='bm'?'Tiada blok tandatangan. Persetujuan atau pelaksanaan yang diperlukan mesti direkodkan secara berasingan.':'No signature blocks. Required consent or execution must be recorded separately.'}
+                            {language === 'bm' ? 'Tiada blok tandatangan. Persetujuan atau pelaksanaan yang diperlukan mesti direkodkan secara berasingan.' : 'No signature blocks. Required consent or execution must be recorded separately.'}
                           </p>
                         </div>
 
                         {/* Choice B: issuer_only */}
                         <div
                           onClick={() => setQuotationSignatureMode('issuer_only')}
-                          className={`cursor-pointer rounded-xl border p-3.5 transition ${
-                            quotationSignatureMode === 'issuer_only'
+                          className={`cursor-pointer rounded-xl border p-3.5 transition ${quotationSignatureMode === 'issuer_only'
                               ? 'border-red-500 bg-red-950/30 ring-1 ring-red-500'
                               : 'border-white/10 bg-white/[0.02] hover:border-white/20'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2">
                             <input
@@ -2088,7 +2124,7 @@ export function AdminDocumentCentre({
                               onChange={() => setQuotationSignatureMode('issuer_only')}
                               className="text-red-600 focus:ring-red-500"
                             />
-                            <span className="text-xs font-bold text-white">{language==='bm'?'Pilihan B: Tandatangan JAGA diberi kuasa':'Choice B: Authorized JAGA Signature'}</span>
+                            <span className="text-xs font-bold text-white">{language === 'bm' ? 'Pilihan B: Tandatangan JAGA diberi kuasa' : 'Choice B: Authorized JAGA Signature'}</span>
                           </div>
                           <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
                             Authorized JAGA handwritten signature is applied only upon finalization. Editable drafts display a placeholder notice.
@@ -2098,11 +2134,10 @@ export function AdminDocumentCentre({
                         {/* Choice C: customer_only */}
                         <div
                           onClick={() => setQuotationSignatureMode('customer_only')}
-                          className={`cursor-pointer rounded-xl border p-3.5 transition ${
-                            quotationSignatureMode === 'customer_only'
+                          className={`cursor-pointer rounded-xl border p-3.5 transition ${quotationSignatureMode === 'customer_only'
                               ? 'border-red-500 bg-red-950/30 ring-1 ring-red-500'
                               : 'border-white/10 bg-white/[0.02] hover:border-white/20'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2">
                             <input
@@ -2112,21 +2147,20 @@ export function AdminDocumentCentre({
                               onChange={() => setQuotationSignatureMode('customer_only')}
                               className="text-red-600 focus:ring-red-500"
                             />
-                            <span className="text-xs font-bold text-white">{activeFamily.kind==='quotation'?(language==='bm'?'Pilihan C: Penerimaan pelanggan':'Choice C: Customer Acceptance Only'):(language==='bm'?'Pilihan C: Pengakuan penerima':'Choice C: Recipient Acknowledgement')}</span>
+                            <span className="text-xs font-bold text-white">{activeFamily.kind === 'quotation' ? (language === 'bm' ? 'Pilihan C: Penerimaan pelanggan' : 'Choice C: Customer Acceptance Only') : (language === 'bm' ? 'Pilihan C: Pengakuan penerima' : 'Choice C: Recipient Acknowledgement')}</span>
                           </div>
                           <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                            {language==='bm'?'Pengakuan mengikut tujuan dokumen, dengan nama, jawatan, tarikh dan tandatangan.':'Recipient acknowledgement for this document, with name, designation, date and signature.'}
+                            {language === 'bm' ? 'Pengakuan mengikut tujuan dokumen, dengan nama, jawatan, tarikh dan tandatangan.' : 'Recipient acknowledgement for this document, with name, designation, date and signature.'}
                           </p>
                         </div>
 
                         {/* Choice D: both */}
                         <div
                           onClick={() => setQuotationSignatureMode('both')}
-                          className={`cursor-pointer rounded-xl border p-3.5 transition ${
-                            quotationSignatureMode === 'both'
+                          className={`cursor-pointer rounded-xl border p-3.5 transition ${quotationSignatureMode === 'both'
                               ? 'border-red-500 bg-red-950/30 ring-1 ring-red-500'
                               : 'border-white/10 bg-white/[0.02] hover:border-white/20'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2">
                             <input
@@ -2136,60 +2170,60 @@ export function AdminDocumentCentre({
                               onChange={() => setQuotationSignatureMode('both')}
                               className="text-red-600 focus:ring-red-500"
                             />
-                            <span className="text-xs font-bold text-white">{language==='bm'?'Pilihan D: Kedua-dua tandatangan':'Choice D: Both Signatures'}</span>
+                            <span className="text-xs font-bold text-white">{language === 'bm' ? 'Pilihan D: Kedua-dua tandatangan' : 'Choice D: Both Signatures'}</span>
                           </div>
                           <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                            {language==='bm'?'Tandatangan JAGA yang dibenarkan dan pengakuan penerima.':'Authorized JAGA signature and recipient acknowledgement.'}
+                            {language === 'bm' ? 'Tandatangan JAGA yang dibenarkan dan pengakuan penerima.' : 'Authorized JAGA signature and recipient acknowledgement.'}
                           </p>
                         </div>
                       </div>
 
-                      {activeFamily.kind==='quotation' && <>
-                      {/* Optional Acceptance Instruction */}
-                      <div>
-                        <label className={labelClasses} htmlFor="quotation-acceptance-instruction">
-                          {language === 'bm' ? 'Arahan Penerimaan Pelanggan (Pilihan)' : 'Customer Acceptance Instruction (Optional)'}
-                        </label>
-                        <input
-                          id="quotation-acceptance-instruction"
-                          type="text"
-                          placeholder={language === 'bm'
-                            ? 'cth. Sila kemukakan Pesanan Pembelian (PO) rasmi atau tandatangan dan emelkan ke jagamybiz@gmail.com.'
-                            : 'e.g. To accept this quotation, please issue an official Purchase Order or sign and return via email to jagamybiz@gmail.com.'}
-                          className={inputClasses}
-                          value={quotationAcceptanceInstruction}
-                          onChange={e => setQuotationAcceptanceInstruction(e.target.value)}
-                        />
-                      </div>
-
-                      {/* Validity Period in Days */}
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      {activeFamily.kind === 'quotation' && <>
+                        {/* Optional Acceptance Instruction */}
                         <div>
-                          <label className={labelClasses} htmlFor="quotation-validity-days">
-                            {language === 'bm' ? 'Tempoh Sah Sebut Harga (Hari)' : 'Quotation Validity (Days)'}
+                          <label className={labelClasses} htmlFor="quotation-acceptance-instruction">
+                            {language === 'bm' ? 'Arahan Penerimaan Pelanggan (Pilihan)' : 'Customer Acceptance Instruction (Optional)'}
                           </label>
                           <input
-                            id="quotation-validity-days"
-                            type="number"
-                            min="1"
-                            max="365"
+                            id="quotation-acceptance-instruction"
+                            type="text"
+                            placeholder={language === 'bm'
+                              ? 'cth. Sila kemukakan Pesanan Pembelian (PO) rasmi atau tandatangan dan emelkan ke jagamybiz@gmail.com.'
+                              : 'e.g. To accept this quotation, please issue an official Purchase Order or sign and return via email to jagamybiz@gmail.com.'}
                             className={inputClasses}
-                            value={quotationValidityDays}
-                            onChange={e => setQuotationValidityDays(Math.max(1, parseInt(e.target.value, 10) || 30))}
+                            value={quotationAcceptanceInstruction}
+                            onChange={e => setQuotationAcceptanceInstruction(e.target.value)}
                           />
                         </div>
-                        <div className="flex flex-col justify-end">
-                          <p className="text-xs text-slate-400 pb-2">
-                            {language === 'bm' ? 'Tarikh Sah Hingga:' : 'Quotation Valid Until:'}{' '}
-                            <strong className="font-mono text-emerald-400 font-bold">
-                              {computeQuotationValidityDate(docDate, quotationValidityDays)}
-                            </strong>
-                          </p>
+
+                        {/* Validity Period in Days */}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label className={labelClasses} htmlFor="quotation-validity-days">
+                              {language === 'bm' ? 'Tempoh Sah Sebut Harga (Hari)' : 'Quotation Validity (Days)'}
+                            </label>
+                            <input
+                              id="quotation-validity-days"
+                              type="number"
+                              min="1"
+                              max="365"
+                              className={inputClasses}
+                              value={quotationValidityDays}
+                              onChange={e => setQuotationValidityDays(Math.max(1, parseInt(e.target.value, 10) || 30))}
+                            />
+                          </div>
+                          <div className="flex flex-col justify-end">
+                            <p className="text-xs text-slate-400 pb-2">
+                              {language === 'bm' ? 'Tarikh Sah Hingga:' : 'Quotation Valid Until:'}{' '}
+                              <strong className="font-mono text-emerald-400 font-bold">
+                                {computeQuotationValidityDate(docDate, quotationValidityDays)}
+                              </strong>
+                            </p>
+                          </div>
                         </div>
-                      </div>
 
                       </>}
-                      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs text-slate-300">{language==='bm'?'Nama penerima':'Recipient name'}<input aria-label="Recipient signatory name" className={inputClasses} value={signatureRecipientName} onChange={e=>setSignatureRecipientName(e.target.value)}/></label><label className="text-xs text-slate-300">{language==='bm'?'Jawatan penerima':'Recipient designation'}<input aria-label="Recipient designation" className={inputClasses} value={clientDesignation} onChange={e=>setClientDesignation(e.target.value)}/></label></div>
+                      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs text-slate-300">{language === 'bm' ? 'Nama penerima' : 'Recipient name'}<input aria-label="Recipient signatory name" className={inputClasses} value={signatureRecipientName} onChange={e => setSignatureRecipientName(e.target.value)} /></label><label className="text-xs text-slate-300">{language === 'bm' ? 'Jawatan penerima' : 'Recipient designation'}<input aria-label="Recipient designation" className={inputClasses} value={clientDesignation} onChange={e => setClientDesignation(e.target.value)} /></label></div>
                       {/* Signature Approval Checkbox for Choice B & D */}
                       {(quotationSignatureMode === 'issuer_only' || quotationSignatureMode === 'both') && (
                         <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 space-y-2">
@@ -2215,45 +2249,45 @@ export function AdminDocumentCentre({
                         </div>
                       )}
                     </div>
-                  {/* Primary Action Buttons */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={handlePreview}
-                      className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-white hover:bg-white/10 transition shadow-lg"
-                    >
-                      <Eye size={16} />
-                      <span>{ui('Preview Document')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveDraft}
-                      disabled={isBusy}
-                      className="flex items-center justify-center gap-2 rounded-2xl bg-amber-600/80 hover:bg-amber-600 py-3 text-xs font-bold text-white transition shadow-lg disabled:opacity-50"
-                    >
-                      <CheckCircle2 size={16} />
-                      <span>{ui(isBusy ? 'Saving...' : 'Save Draft Snapshot')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleFinalize}
-                      disabled={isBusy}
-                      className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 py-3 text-xs font-bold text-white transition shadow-lg shadow-emerald-600/30 disabled:opacity-50"
-                    >
-                      <Lock size={16} />
-                      <span>{ui('Finalize Document')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDownloadPdf}
-                      disabled={isBusy}
-                      className="flex items-center justify-center gap-2 rounded-2xl border border-red-500/50 bg-red-950/30 py-3 text-xs font-bold text-red-300 hover:bg-red-900/50 transition disabled:opacity-50"
-                    >
-                      <Download size={16} />
-                      <span>{ui('Export PDF')}</span>
-                    </button>
+                    {/* Primary Action Buttons */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={handlePreview}
+                        className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-white hover:bg-white/10 transition shadow-lg"
+                      >
+                        <Eye size={16} />
+                        <span>{ui('Preview Document')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveDraft}
+                        disabled={isBusy}
+                        className="flex items-center justify-center gap-2 rounded-2xl bg-amber-600/80 hover:bg-amber-600 py-3 text-xs font-bold text-white transition shadow-lg disabled:opacity-50"
+                      >
+                        <CheckCircle2 size={16} />
+                        <span>{ui(isBusy ? 'Saving...' : 'Save Draft Snapshot')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleFinalize}
+                        disabled={isBusy}
+                        className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 py-3 text-xs font-bold text-white transition shadow-lg shadow-emerald-600/30 disabled:opacity-50"
+                      >
+                        <Lock size={16} />
+                        <span>{ui('Finalize Document')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadPdf}
+                        disabled={isBusy}
+                        className="flex items-center justify-center gap-2 rounded-2xl border border-red-500/50 bg-red-950/30 py-3 text-xs font-bold text-red-300 hover:bg-red-900/50 transition disabled:opacity-50"
+                      >
+                        <Download size={16} />
+                        <span>{ui('Export PDF')}</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
                 )}
 
                 {/* Guided Wizard Navigation + Persistent Quick Actions */}
@@ -2462,13 +2496,12 @@ export function AdminDocumentCentre({
                         <td className="py-3.5 font-semibold text-slate-200">{doc.title || doc.kind}</td>
                         <td className="py-3.5 max-w-[180px] truncate text-slate-400">{doc.recipient ? doc.recipient.split('\n')[0] : '—'}</td>
                         <td className="py-3.5">
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-mono ${
-                            doc.status === 'issued' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                            doc.status === 'legal_approved' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
-                            doc.status === 'review_requested' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
-                            'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                          }`}>
-                            {documentStateLabel(doc.status || 'draft',language)}
+                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-mono ${doc.status === 'issued' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                              doc.status === 'legal_approved' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
+                                doc.status === 'review_requested' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
+                                  'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            }`}>
+                            {documentStateLabel(doc.status || 'draft', language)}
                           </span>
                         </td>
                         <td className="py-3.5 font-mono text-white">
@@ -2476,22 +2509,20 @@ export function AdminDocumentCentre({
                         </td>
                         <td className="py-3.5">
                           {doc.kind === 'invoice' ? (
-                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold ${
-                              doc.paymentStatus === 'paid' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
-                              'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            }`}>
-                              {paymentStateLabel(doc.paymentStatus || 'unpaid',language)}
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold ${doc.paymentStatus === 'paid' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                                'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              }`}>
+                              {paymentStateLabel(doc.paymentStatus || 'unpaid', language)}
                             </span>
                           ) : doc.kind === 'quotation' ? (
                             <div className="flex flex-col gap-0.5">
-                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold w-fit ${
-                                doc.acceptanceStatus === 'accepted' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
-                                doc.acceptanceStatus === 'rejected' ? 'bg-red-500/20 text-red-300 border border-red-500/30' :
-                                doc.acceptanceStatus === 'expired' ? 'bg-slate-700/50 text-slate-400 border border-slate-600/50' :
-                                doc.acceptanceStatus === 'sent' ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' :
-                                'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                              }`}>
-                                {documentStateLabel(doc.acceptanceStatus || 'draft',language)}
+                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold w-fit ${doc.acceptanceStatus === 'accepted' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                                  doc.acceptanceStatus === 'rejected' ? 'bg-red-500/20 text-red-300 border border-red-500/30' :
+                                    doc.acceptanceStatus === 'expired' ? 'bg-slate-700/50 text-slate-400 border border-slate-600/50' :
+                                      doc.acceptanceStatus === 'sent' ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' :
+                                        'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                }`}>
+                                {documentStateLabel(doc.acceptanceStatus || 'draft', language)}
                               </span>
                               {doc.validUntil && (
                                 <span className="text-[9px] font-mono text-slate-500">
@@ -2506,7 +2537,7 @@ export function AdminDocumentCentre({
                         <td className="py-3.5 font-mono text-slate-400">{doc.created_at ? doc.created_at.slice(0, 10) : '—'}</td>
                         <td className="py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button type="button" className="rounded-xl border border-white/20 px-2 py-1" onClick={()=>setDetailId(doc.id)}>{language==='bm'?'Buka':'Open'}</button>
+                            <button type="button" className="rounded-xl border border-white/20 px-2 py-1" onClick={() => setDetailId(doc.id)}>{language === 'bm' ? 'Buka' : 'Open'}</button>
                             {doc.kind === 'quotation' && (
                               <>
                                 <button
@@ -2534,11 +2565,11 @@ export function AdminDocumentCentre({
                                 </button>
                               </>
                             )}
-                            {doc.kind === 'invoice' && ['issued','sent','accepted'].includes(doc.status || '') && doc.paymentStatus !== 'paid' && (
+                            {doc.kind === 'invoice' && ['issued', 'sent', 'accepted'].includes(doc.status || '') && doc.paymentStatus !== 'paid' && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setPaymentDoc(doc);setPaymentReconciled(false);
+                                  setPaymentDoc(doc); setPaymentReconciled(false);
                                   setPaymentAmount(String(doc.balance ?? doc.total ?? ''));
                                 }}
                                 className="rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 transition"
@@ -2550,7 +2581,7 @@ export function AdminDocumentCentre({
                             )}
                             <button
                               type="button"
-                              disabled={doc.kind==='receipt'||doc.status==='accepted'||doc.paymentStatus==='paid'||doc.paymentStatus==='partially_paid'}
+                              disabled={doc.kind === 'receipt' || doc.status === 'accepted' || doc.paymentStatus === 'paid' || doc.paymentStatus === 'partially_paid'}
                               onClick={() => handleReviseSaved(doc.id)}
                               className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10 transition"
                             >
@@ -2616,7 +2647,7 @@ export function AdminDocumentCentre({
                             {org.category || 'Enterprise'}
                           </span>
                           <span className="text-xs text-slate-400 font-mono">
-                            <button onClick={()=>{setFilterOrg(org.id);setDocumentPage(1);setActiveTab('saved');}}>{language==='bm'?'Buka dokumen tersimpan':'Open saved documents'}</button>
+                            <button onClick={() => { setFilterOrg(org.id); setDocumentPage(1); setActiveTab('saved'); }}>{language === 'bm' ? 'Buka dokumen tersimpan' : 'Open saved documents'}</button>
                           </span>
                         </div>
                         <h4 className="text-base font-bold text-white">{org.name}</h4>
@@ -2634,7 +2665,7 @@ export function AdminDocumentCentre({
                       <button
                         type="button"
                         onClick={() => {
-                          applyOrganization(org.id);beginDraft();
+                          applyOrganization(org.id); beginDraft();
                         }}
                         className="w-full flex items-center justify-center gap-2 rounded-xl bg-purple-600/20 border border-purple-500/40 py-2.5 text-xs font-bold text-purple-200 hover:bg-purple-600 hover:text-white transition"
                       >
@@ -2918,11 +2949,10 @@ export function AdminDocumentCentre({
                   Founder-managed private signature raster image for official documents. Applied to finalized quotations only when approved by the founder with a database-approved signatory binding.
                 </p>
               </div>
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-mono font-bold border ${
-                signatureConfigured
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-mono font-bold border ${signatureConfigured
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                   : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-              }`}>
+                }`}>
                 {signatureConfigured ? 'Private signature asset configured' : 'No approved asset confirmed'}
               </span>
             </div>
@@ -3083,7 +3113,7 @@ export function AdminDocumentCentre({
                 />
               </div>
 
-              <label className="flex gap-2 text-sm text-white"><input type="checkbox" required checked={paymentReconciled} onChange={e=>setPaymentReconciled(e.target.checked)}/>{language==='bm'?'Saya telah menyemak bukti bayaran sebenar. Ini rekonsiliasi manual, bukan pengesahan gerbang.':'I checked actual payment evidence. This is manual reconciliation, not gateway verification.'}</label>
+              <label className="flex gap-2 text-sm text-white"><input type="checkbox" required checked={paymentReconciled} onChange={e => setPaymentReconciled(e.target.checked)} />{language === 'bm' ? 'Saya telah menyemak bukti bayaran sebenar. Ini rekonsiliasi manual, bukan pengesahan gerbang.' : 'I checked actual payment evidence. This is manual reconciliation, not gateway verification.'}</label>
               <div className="pt-3 border-t border-white/10 flex items-center justify-end gap-3">
                 <button
                   type="button"
@@ -3216,13 +3246,12 @@ export function AdminDocumentCentre({
                 <button
                   type="submit"
                   disabled={isSubmittingAcceptance}
-                  className={`rounded-xl px-5 py-2 text-xs font-bold text-white transition shadow-lg disabled:opacity-50 ${
-                    acceptanceAction === 'reject'
+                  className={`rounded-xl px-5 py-2 text-xs font-bold text-white transition shadow-lg disabled:opacity-50 ${acceptanceAction === 'reject'
                       ? 'bg-red-600 hover:bg-red-500 shadow-red-600/30'
                       : acceptanceAction === 'accept'
-                      ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
-                      : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/30'
-                  }`}
+                        ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
+                        : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/30'
+                    }`}
                 >
                   {isSubmittingAcceptance ? 'Recording...' : 'Confirm Status Update'}
                 </button>
@@ -3285,12 +3314,11 @@ export function AdminDocumentCentre({
                   {historyData.history.map((record: any, idx: number) => (
                     <div key={record.id || idx} className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-mono font-bold uppercase ${
-                          record.status === 'accepted' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
-                          record.status === 'rejected' ? 'bg-red-500/20 text-red-300 border border-red-500/30' :
-                          record.status === 'expired' ? 'bg-slate-700/50 text-slate-400 border border-slate-600/50' :
-                          'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                        }`}>
+                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-mono font-bold uppercase ${record.status === 'accepted' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                            record.status === 'rejected' ? 'bg-red-500/20 text-red-300 border border-red-500/30' :
+                              record.status === 'expired' ? 'bg-slate-700/50 text-slate-400 border border-slate-600/50' :
+                                'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                          }`}>
                           {record.status}
                         </span>
                         <span className="text-[10px] font-mono text-slate-400">

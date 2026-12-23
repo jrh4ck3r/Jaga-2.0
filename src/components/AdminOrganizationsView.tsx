@@ -1,23 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  PlusCircle, 
-  Users, 
-  FileText, 
-  Printer, 
-  ExternalLink, 
-  Copy, 
-  Check, 
-  ArrowRight, 
-  AlertCircle, 
-  DollarSign, 
-  Tag, 
-  Calendar, 
-  RefreshCw, 
-  CheckCircle2, 
-  Clock, 
-  HardHat, 
-  Truck, 
+import {
+  Building2,
+  PlusCircle,
+  Users,
+  FileText,
+  Printer,
+  ExternalLink,
+  Copy,
+  Check,
+  ArrowRight,
+  AlertCircle,
+  DollarSign,
+  Tag,
+  Calendar,
+  RefreshCw,
+  CheckCircle2,
+  Clock,
+  HardHat,
+  Truck,
   Briefcase,
   X,
   QrCode,
@@ -886,11 +886,10 @@ export function AdminOrganizationsView({
         <button
           type="button"
           onClick={() => setActiveMainTab('organizations')}
-          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-            activeMainTab === 'organizations'
+          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeMainTab === 'organizations'
               ? 'bg-amber-500 text-slate-950 font-black shadow-lg'
               : 'liquid-glass text-white/70 hover:text-white'
-          }`}
+            }`}
         >
           <Building2 size={16} />
           <span>{lang === 'bm' ? 'Organisasi' : 'Organizations'}</span>
@@ -907,11 +906,10 @@ export function AdminOrganizationsView({
               setSelectedRosterOrgId(organizations[0].id);
             }
           }}
-          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-            activeMainTab === 'workers'
+          className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${activeMainTab === 'workers'
               ? 'bg-amber-500 text-slate-950 font-black shadow-lg'
               : 'liquid-glass text-white/70 hover:text-white'
-          }`}
+            }`}
         >
           <Users size={16} />
           <span>{lang === 'bm' ? 'Pekerja & Pelekat QR' : 'Workers'}</span>
@@ -940,243 +938,242 @@ export function AdminOrganizationsView({
       {/* Organizations Grid */}
       {activeMainTab === 'organizations' && (
         organizations.length === 0 ? (
-        <div className="liquid-glass rounded-3xl p-12 text-center space-y-4 border border-white/10">
-          <Building2 size={40} className="text-white/30 mx-auto" />
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-white">
-              {lang === 'bm' ? 'Tiada Organisasi Didaftarkan' : 'No Organizations Registered'}
-            </h3>
-            <p className="text-xs text-white/60 max-w-md mx-auto">
-              {lang === 'bm'
-                ? 'Daftarkan organisasi pelanggan pertama anda untuk mula mengumpul data pekerja di tapak kerja.'
-                : 'Register your first client organization to start worksite worker collections.'}
-            </p>
+          <div className="liquid-glass rounded-3xl p-12 text-center space-y-4 border border-white/10">
+            <Building2 size={40} className="text-white/30 mx-auto" />
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-white">
+                {lang === 'bm' ? 'Tiada Organisasi Didaftarkan' : 'No Organizations Registered'}
+              </h3>
+              <p className="text-xs text-white/60 max-w-md mx-auto">
+                {lang === 'bm'
+                  ? 'Daftarkan organisasi pelanggan pertama anda untuk mula mengumpul data pekerja di tapak kerja.'
+                  : 'Register your first client organization to start worksite worker collections.'}
+              </p>
+            </div>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-2xl shadow-lg transition inline-flex items-center gap-2"
+            >
+              <PlusCircle size={16} />
+              <span>{lang === 'bm' ? 'Daftar Sekarang' : 'Register Now'}</span>
+            </button>
           </div>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-2xl shadow-lg transition inline-flex items-center gap-2"
-          >
-            <PlusCircle size={16} />
-            <span>{lang === 'bm' ? 'Daftar Sekarang' : 'Register Now'}</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {organizations.map(org => {
-            const workerCount = org.worker_count || 0;
-            const pendingReviews = (org as any).pending_review_count || 0;
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {organizations.map(org => {
+              const workerCount = org.worker_count || 0;
+              const pendingReviews = (org as any).pending_review_count || 0;
 
-            return (
-              <div 
-                key={org.id}
-                className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-5 shadow-2xl flex flex-col justify-between"
-              >
-                <div className="space-y-4">
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-lg font-black text-white tracking-tight">{org.name}</h3>
-                        {getCategoryBadge(org.category)}
+              return (
+                <div
+                  key={org.id}
+                  className="liquid-glass-strong rounded-3xl p-6 border border-white/15 space-y-5 shadow-2xl flex flex-col justify-between"
+                >
+                  <div className="space-y-4">
+                    {/* Card Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-lg font-black text-white tracking-tight">{org.name}</h3>
+                          {getCategoryBadge(org.category)}
+                        </div>
+                        <p className="text-xs text-white/50 font-mono">
+                          ID: {org.id.slice(0, 8)}... {org.ssm_number ? `· SSM: ${org.ssm_number} ` : ''}| {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}/bln/pekerja | Pelekat: RM{Number(org.sticker_unit_price).toFixed(2)}
+                        </p>
                       </div>
-                      <p className="text-xs text-white/50 font-mono">
-                        ID: {org.id.slice(0, 8)}... {org.ssm_number ? `· SSM: ${org.ssm_number} ` : ''}| {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}/bln/pekerja | Pelekat: RM{Number(org.sticker_unit_price).toFixed(2)}
-                      </p>
-                    </div>
 
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase shrink-0 ${
-                      org.status === 'active' 
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                    }`}>
-                      {org.status}
-                    </span>
-                  </div>
-
-                  {/* Worker & Collection Metrics */}
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1">
-                      <span className="text-[10px] font-mono text-white/50 uppercase block">
-                        {t.activeWorkerCount}
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase shrink-0 ${org.status === 'active'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                        }`}>
+                        {org.status}
                       </span>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-black text-white">{workerCount}</span>
-                        <span className="text-[10px] text-emerald-400 font-semibold">{lang === 'bm' ? 'aktif' : 'active'}</span>
-                      </div>
                     </div>
 
-                    <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1">
-                      <span className="text-[10px] font-mono text-amber-400 uppercase block">
-                        {lang === 'bm' ? 'Menunggu Semakan' : 'Pending Reviews'}
-                      </span>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-black text-amber-400">{pendingReviews}</span>
-                        <span className="text-[10px] text-white/50">{lang === 'bm' ? 'pekerja' : 'workers'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Contact Info */}
-                  {(org.contact_person || org.contact_email || org.contact_phone) && (
-                    <div className="text-xs text-white/70 space-y-0.5 pt-1">
-                      {org.contact_person && (
-                        <p><span className="text-white/40">{lang === 'bm' ? 'Wakil' : 'Contact'}:</span> {org.contact_person}</p>
-                      )}
-                      {org.contact_phone && (
-                        <p><span className="text-white/40">{lang === 'bm' ? 'Tel' : 'Phone'}:</span> {org.contact_phone}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Field Access & Documents Strip (Compact) */}
-                  <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-mono text-white/40 uppercase block">
-                          {lang === 'bm' ? 'Pautan & Kod Tapak' : 'Field Collector & Code'}
+                    {/* Worker & Collection Metrics */}
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1">
+                        <span className="text-[10px] font-mono text-white/50 uppercase block">
+                          {t.activeWorkerCount}
                         </span>
-                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                          <span className="text-xs font-mono text-white/80 truncate">
-                            /field-collect/{org.id.slice(0, 8)}...
-                          </span>
-                          {org.field_access_code && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-black text-amber-300 tracking-wider">
-                              {org.field_access_code}
-                            </span>
-                          )}
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-2xl font-black text-white">{workerCount}</span>
+                          <span className="text-[10px] text-emerald-400 font-semibold">{lang === 'bm' ? 'aktif' : 'active'}</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyFieldLink(org.id)}
-                          className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-white flex items-center gap-1 transition border border-white/10 cursor-pointer"
-                          title={lang === 'bm' ? 'Salin Pautan Tapak' : 'Copy Collector Link'}
-                        >
-                          {copiedOrgId === org.id ? (
-                            <Check size={13} className="text-emerald-400" />
-                          ) : (
-                            <Copy size={13} />
-                          )}
-                          <span>{copiedOrgId === org.id ? (lang === 'bm' ? 'Disalin' : 'Copied') : (lang === 'bm' ? 'Pautan' : 'Link')}</span>
-                        </button>
-
-                        {org.field_access_code && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(org.field_access_code!);
-                              showToast(lang === 'bm' ? 'Kod akses tapak disalin!' : 'Field access code copied!', 'info');
-                            }}
-                            className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-300 flex items-center gap-1 transition border border-amber-500/20 cursor-pointer"
-                            title={lang === 'bm' ? 'Salin Kod Akses' : 'Copy Access Code'}
-                          >
-                            <Copy size={13} />
-                            <span>{lang === 'bm' ? 'Kod' : 'Code'}</span>
-                          </button>
-                        )}
-
-                        <a
-                          href={`/field-collect/${org.id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="liquid-glass hover:bg-white/10 p-1.5 rounded-xl text-white/70 hover:text-white transition border border-white/10"
-                          title={lang === 'bm' ? 'Buka Borang Tapak' : 'Open Field Form'}
-                        >
-                          <ExternalLink size={13} />
-                        </a>
+                      <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1">
+                        <span className="text-[10px] font-mono text-amber-400 uppercase block">
+                          {lang === 'bm' ? 'Menunggu Semakan' : 'Pending Reviews'}
+                        </span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-2xl font-black text-amber-400">{pendingReviews}</span>
+                          <span className="text-[10px] text-white/50">{lang === 'bm' ? 'pekerja' : 'workers'}</span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1.5 border-t border-white/5">
-                      <button
-                        type="button"
-                        onClick={() => { setDocumentOrganizationId(org.id); setActiveMainTab('documents'); }}
-                        className="text-xs text-red-200 hover:text-red-100 underline flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <FileText size={13} />
-                        <span>{lang === 'bm' ? 'Dokumen organisasi' : 'Organization documents'}</span>
-                      </button>
+                    {/* Contact Info */}
+                    {(org.contact_person || org.contact_email || org.contact_phone) && (
+                      <div className="text-xs text-white/70 space-y-0.5 pt-1">
+                        {org.contact_person && (
+                          <p><span className="text-white/40">{lang === 'bm' ? 'Wakil' : 'Contact'}:</span> {org.contact_person}</p>
+                        )}
+                        {org.contact_phone && (
+                          <p><span className="text-white/40">{lang === 'bm' ? 'Tel' : 'Phone'}:</span> {org.contact_phone}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Field Access & Documents Strip (Compact) */}
+                    <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-mono text-white/40 uppercase block">
+                            {lang === 'bm' ? 'Pautan & Kod Tapak' : 'Field Collector & Code'}
+                          </span>
+                          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            <span className="text-xs font-mono text-white/80 truncate">
+                              /field-collect/{org.id.slice(0, 8)}...
+                            </span>
+                            {org.field_access_code && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-black text-amber-300 tracking-wider">
+                                {org.field_access_code}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyFieldLink(org.id)}
+                            className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-white flex items-center gap-1 transition border border-white/10 cursor-pointer"
+                            title={lang === 'bm' ? 'Salin Pautan Tapak' : 'Copy Collector Link'}
+                          >
+                            {copiedOrgId === org.id ? (
+                              <Check size={13} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={13} />
+                            )}
+                            <span>{copiedOrgId === org.id ? (lang === 'bm' ? 'Disalin' : 'Copied') : (lang === 'bm' ? 'Pautan' : 'Link')}</span>
+                          </button>
+
+                          {org.field_access_code && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(org.field_access_code!);
+                                showToast(lang === 'bm' ? 'Kod akses tapak disalin!' : 'Field access code copied!', 'info');
+                              }}
+                              className="liquid-glass hover:bg-white/10 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-amber-300 flex items-center gap-1 transition border border-amber-500/20 cursor-pointer"
+                              title={lang === 'bm' ? 'Salin Kod Akses' : 'Copy Access Code'}
+                            >
+                              <Copy size={13} />
+                              <span>{lang === 'bm' ? 'Kod' : 'Code'}</span>
+                            </button>
+                          )}
+
+                          <a
+                            href={`/field-collect/${org.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="liquid-glass hover:bg-white/10 p-1.5 rounded-xl text-white/70 hover:text-white transition border border-white/10"
+                            title={lang === 'bm' ? 'Buka Borang Tapak' : 'Open Field Form'}
+                          >
+                            <ExternalLink size={13} />
+                          </a>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1.5 border-t border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => { setDocumentOrganizationId(org.id); setActiveMainTab('documents'); }}
+                          className="text-xs text-red-200 hover:text-red-100 underline flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FileText size={13} />
+                          <span>{lang === 'bm' ? 'Dokumen organisasi' : 'Organization documents'}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
+
+                  {/* Bottom Actions */}
+                  <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={org.status !== 'active'}
+                      onClick={() => setAddWorkersOrg(org)}
+                      className="flex-1 min-w-[130px] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <UserPlus size={14} />
+                      <span>{lang === 'bm' ? '+ Tambah Pekerja' : '+ Add Workers'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => onNavigateToReview(org.id)}
+                      className="flex-1 min-w-[125px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Users size={14} />
+                      <span>{t.reviewQueueTitle}</span>
+                      {pendingReviews > 0 && (
+                        <span className="bg-slate-950 text-amber-400 text-[10px] px-1.5 py-0.2 rounded-full ml-0.5">
+                          {pendingReviews}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      onClick={() => handleOpenWorkersTab(org)}
+                      className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10 cursor-pointer"
+                      title={lang === 'bm' ? 'Pelekat Pekerja & Kod QR' : 'Worker Stickers & QR'}
+                    >
+                      <QrCode size={14} className="text-amber-400" />
+                      <span>{t.workerStickersBtn}</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleOpenWorkspace(org)}
+                      className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-amber-500/20"
+                      title={lang === 'bm' ? 'Ruang Kerja Perniagaan Syarikat' : 'Company Business Workspace'}
+                    >
+                      <Building2 size={14} className="text-amber-400" />
+                      <span>{lang === 'bm' ? 'Ruang Kerja' : 'Workspace'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPortalAccess(org)}
+                      className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-emerald-500/25 cursor-pointer"
+                      title={lang === 'bm' ? 'Pelan Safety Pro & Akses Portal Syarikat' : 'Safety Pro Tier & Company Portal Access'}
+                    >
+                      <ShieldCheck size={14} className="text-emerald-400" />
+                      <span>{org.plan_tier === 'workforce_safety_pro' ? 'Safety Pro' : 'Portal / Tier'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleOpenQuotationModal(org)}
+                      className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10"
+                    >
+                      <DollarSign size={14} className="text-emerald-400" />
+                      <span>{t.generateQuotationBtn}</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleOpenHistoryModal(org)}
+                      className="liquid-glass hover:bg-white/10 text-white/80 hover:text-white text-xs py-2.5 px-3 rounded-xl transition border border-white/10"
+                      title={lang === 'bm' ? 'Lihat Rekod Sebut Harga' : 'View Quotation Records'}
+                    >
+                      <FileText size={14} />
+                    </button>
+                  </div>
+
                 </div>
-
-                {/* Bottom Actions */}
-                <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={org.status !== 'active'}
-                    onClick={() => setAddWorkersOrg(org)}
-                    className="flex-1 min-w-[130px] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <UserPlus size={14} />
-                    <span>{lang === 'bm' ? '+ Tambah Pekerja' : '+ Add Workers'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => onNavigateToReview(org.id)}
-                    className="flex-1 min-w-[125px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs py-2.5 px-3.5 rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Users size={14} />
-                    <span>{t.reviewQueueTitle}</span>
-                    {pendingReviews > 0 && (
-                      <span className="bg-slate-950 text-amber-400 text-[10px] px-1.5 py-0.2 rounded-full ml-0.5">
-                        {pendingReviews}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => handleOpenWorkersTab(org)}
-                    className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10 cursor-pointer"
-                    title={lang === 'bm' ? 'Pelekat Pekerja & Kod QR' : 'Worker Stickers & QR'}
-                  >
-                    <QrCode size={14} className="text-amber-400" />
-                    <span>{t.workerStickersBtn}</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleOpenWorkspace(org)}
-                    className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-amber-500/20"
-                    title={lang === 'bm' ? 'Ruang Kerja Perniagaan Syarikat' : 'Company Business Workspace'}
-                  >
-                    <Building2 size={14} className="text-amber-400" />
-                    <span>{lang === 'bm' ? 'Ruang Kerja' : 'Workspace'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenPortalAccess(org)}
-                    className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center gap-1.5 border border-emerald-500/25 cursor-pointer"
-                    title={lang === 'bm' ? 'Pelan Safety Pro & Akses Portal Syarikat' : 'Safety Pro Tier & Company Portal Access'}
-                  >
-                    <ShieldCheck size={14} className="text-emerald-400" />
-                    <span>{org.plan_tier === 'workforce_safety_pro' ? 'Safety Pro' : 'Portal / Tier'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleOpenQuotationModal(org)}
-                    className="liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center gap-1.5 border border-white/10"
-                  >
-                    <DollarSign size={14} className="text-emerald-400" />
-                    <span>{t.generateQuotationBtn}</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleOpenHistoryModal(org)}
-                    className="liquid-glass hover:bg-white/10 text-white/80 hover:text-white text-xs py-2.5 px-3 rounded-xl transition border border-white/10"
-                    title={lang === 'bm' ? 'Lihat Rekod Sebut Harga' : 'View Quotation Records'}
-                  >
-                    <FileText size={14} />
-                  </button>
-                </div>
-
-              </div>
-            );
-          })}
-        </div>
-      ))}
+              );
+            })}
+          </div>
+        ))}
 
       {/* TAB 2: Workers Roster & QR Codes Table */}
       {activeMainTab === 'workers' && (
@@ -1364,11 +1361,10 @@ export function AdminOrganizationsView({
                                   <span className="font-mono font-bold text-amber-400 text-sm block">
                                     {sticker.pin}
                                   </span>
-                                  <span className={`inline-block px-2 py-0.2 rounded-full text-[9px] font-mono font-bold uppercase ${
-                                    sticker.status === 'activated'
+                                  <span className={`inline-block px-2 py-0.2 rounded-full text-[9px] font-mono font-bold uppercase ${sticker.status === 'activated'
                                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                                       : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                  }`}>
+                                    }`}>
                                     {sticker.status}
                                   </span>
                                 </div>
@@ -1466,7 +1462,7 @@ export function AdminOrganizationsView({
                 <Building2 size={20} className="text-amber-400" />
                 <span>{lang === 'bm' ? 'Daftar Organisasi Baharu' : 'Register New Organization'}</span>
               </h3>
-              <button 
+              <button
                 onClick={() => setShowCreateModal(false)}
                 className="text-white/50 hover:text-white transition"
               >
@@ -1622,7 +1618,7 @@ export function AdminOrganizationsView({
                 </h3>
                 <p className="text-xs text-amber-400 font-bold">{selectedOrgForQuotation.name}</p>
               </div>
-              <button 
+              <button
                 onClick={() => setSelectedOrgForQuotation(null)}
                 className="text-white/50 hover:text-white transition"
               >
@@ -1744,7 +1740,7 @@ export function AdminOrganizationsView({
                 </h3>
                 <p className="text-xs text-white/60">{historyOrg.name}</p>
               </div>
-              <button 
+              <button
                 onClick={() => setHistoryOrg(null)}
                 className="text-white/50 hover:text-white transition"
               >
@@ -1764,7 +1760,7 @@ export function AdminOrganizationsView({
             ) : (
               <div className="space-y-4">
                 {orgQuotations.map(q => (
-                  <div 
+                  <div
                     key={q.id}
                     className="bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
@@ -1891,18 +1887,17 @@ export function AdminOrganizationsView({
                             </span>
                           )}
                           {sticker?.status && (
-                            <span className={`text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full ${
-                              sticker.status === 'activated'
+                            <span className={`text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full ${sticker.status === 'activated'
                                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                                 : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                            }`}>
+                              }`}>
                               {sticker.status}
                             </span>
                           )}
                         </div>
 
                         <p className="text-[11px] text-white/50 font-mono">
-                          {w.worker_phone ? `Tel: ${w.worker_phone}` : ''} 
+                          {w.worker_phone ? `Tel: ${w.worker_phone}` : ''}
                           {w.site_location ? ` | Lokasi: ${w.site_location}` : ''}
                           {w.equipment_operated ? ` | Jentera: ${w.equipment_operated}` : ''}
                         </p>
@@ -2454,27 +2449,25 @@ export function AdminOrganizationsView({
                 type="button"
                 disabled={isSavingPortalAccess}
                 onClick={() => handleUpdatePlanTier(portalAccessOrg, 'workforce_qr')}
-                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${
-                  (portalAccessOrg.plan_tier || 'workforce_qr') === 'workforce_qr'
+                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${(portalAccessOrg.plan_tier || 'workforce_qr') === 'workforce_qr'
                     ? 'border-amber-400 bg-amber-500/15 text-white'
                     : 'border-white/15 bg-white/5 text-white/70'
-                }`}
+                  }`}
               >
-                <div className="font-black">Workforce QR</div>
-                <div className="text-[11px] opacity-75">QR Stickers + Site Roster</div>
+                <div className="font-black">Essential</div>
+                <div className="text-[11px] opacity-75">Up to 10 workers · 1 site · QR Identity & Dashboard</div>
               </button>
               <button
                 type="button"
                 disabled={isSavingPortalAccess}
                 onClick={() => handleUpdatePlanTier(portalAccessOrg, 'workforce_safety_pro')}
-                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${
-                  portalAccessOrg.plan_tier === 'workforce_safety_pro'
+                className={`p-3 rounded-2xl border text-left text-xs cursor-pointer ${portalAccessOrg.plan_tier === 'workforce_safety_pro'
                     ? 'border-emerald-400 bg-emerald-500/15 text-white'
                     : 'border-white/15 bg-white/5 text-white/70'
-                }`}
+                  }`}
               >
-                <div className="font-black">Workforce Safety Pro</div>
-                <div className="text-[11px] opacity-75">Sites + Reports + Review</div>
+                <div className="font-black">Professional / Enterprise</div>
+                <div className="text-[11px] opacity-75">Multi-site · Incidents, CAPA & Monthly PDF Reports</div>
               </button>
             </div>
 

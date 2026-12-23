@@ -294,11 +294,10 @@ export function WorkforcePortalPage({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition shrink-0 cursor-pointer border ${
-                    isActive
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition shrink-0 cursor-pointer border ${isActive
                       ? 'bg-gradient-to-r from-red-600/22 to-white/[0.06] text-white border-red-500/40 border-l-2 border-l-[#FF2A2A] shadow-lg'
                       : 'text-white/65 hover:text-white hover:bg-white/[0.05] border-transparent'
-                  }`}
+                    }`}
                 >
                   <span className="flex items-center gap-2">
                     <span className={`font-mono text-[10px] shrink-0 ${isActive ? 'text-[#FF4D4D]' : 'text-white/35'}`}>
@@ -328,7 +327,7 @@ export function WorkforcePortalPage({
             <div className="flex items-center justify-between text-[10px] font-mono">
               <span className="text-white/45">PLAN</span>
               <span className={planTier === 'workforce_safety_pro' ? 'text-emerald-300 font-bold' : 'text-white/75 font-bold'}>
-                {planTier === 'workforce_safety_pro' ? 'SAFETY PRO' : 'WORKFORCE QR'}
+                {planTier === 'workforce_safety_pro' ? 'PROFESSIONAL' : 'ESSENTIAL'}
               </span>
             </div>
           </div>
@@ -353,17 +352,16 @@ export function WorkforcePortalPage({
                 {ROLE_LABELS[role]?.[lang] || role}
               </span>
               <span
-                className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full ${
-                  planTier === 'workforce_safety_pro'
+                className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full ${planTier === 'workforce_safety_pro'
                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                     : 'bg-white/10 text-white/70 border border-white/15'
-                }`}
+                  }`}
               >
-                {planTier === 'workforce_safety_pro' ? 'Workforce Safety Pro' : 'Workforce QR'}
+                {planTier === 'workforce_safety_pro' ? 'Professional' : 'Essential'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white truncate">
-              {activeNavItem.label} — <span className="text-white/65 font-semibold">{activeOrg?.name || 'Portal'}</span>
+              {activeNavItem.label} / <span className="text-white/65 font-semibold">{activeOrg?.name || 'Portal'}</span>
             </h1>
           </div>
 
@@ -428,298 +426,346 @@ export function WorkforcePortalPage({
                 </div>
               </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <ShieldCheck size={16} className="text-emerald-400" />
-                <span>{lang === 'bm' ? 'Kemajuan Persediaan Syarikat' : 'Onboarding Readiness'}</span>
-              </h3>
-              <div className="space-y-2 text-xs">
-                {[
-                  { done: onboarding.hasOrgDetails, label: lang === 'bm' ? 'Profil organisasi disahkan' : 'Organization profile verified' },
-                  { done: onboarding.hasSites, label: lang === 'bm' ? 'Tapak projek pertama dicipta' : 'First project site created' },
-                  { done: onboarding.hasSafetyTeam, label: lang === 'bm' ? 'Pegawai keselamatan / penyelia dijemput' : 'Safety officers / supervisors invited' },
-                  { done: onboarding.hasWorkers, label: lang === 'bm' ? 'Pekerja didaftarkan ke tapak' : 'Workers registered to site' },
-                  { done: onboarding.hasActivatedQr, label: lang === 'bm' ? 'Pelekat QR kecemasan diaktifkan' : 'Emergency QR stickers activated' },
-                ].map((step, i) => (
-                  <div key={i} className="flex items-center gap-2.5 text-white/80">
-                    {step.done ? (
-                      <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                    ) : (
-                      <Circle size={15} className="text-white/25 shrink-0" />
-                    )}
-                    <span className={step.done ? 'text-white' : 'text-white/50'}>{step.label}</span>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
+                  <h3 className="text-sm font-black text-white flex items-center gap-2">
+                    <ShieldCheck size={16} className="text-emerald-400" />
+                    <span>{lang === 'bm' ? 'Kemajuan Persediaan Syarikat' : 'Onboarding Readiness'}</span>
+                  </h3>
+                  <div className="space-y-2 text-xs">
+                    {[
+                      { done: onboarding.hasOrgDetails, label: lang === 'bm' ? 'Profil organisasi disahkan' : 'Organization profile verified' },
+                      { done: onboarding.hasSites, label: lang === 'bm' ? 'Tapak projek pertama dicipta' : 'First project site created' },
+                      { done: onboarding.hasSafetyTeam, label: lang === 'bm' ? 'Pegawai keselamatan / penyelia dijemput' : 'Safety officers / supervisors invited' },
+                      { done: onboarding.hasWorkers, label: lang === 'bm' ? 'Pekerja didaftarkan ke tapak' : 'Workers registered to site' },
+                      { done: onboarding.hasActivatedQr, label: lang === 'bm' ? 'Pelekat QR kecemasan diaktifkan' : 'Emergency QR stickers activated' },
+                    ].map((step, i) => (
+                      <div key={i} className="flex items-center gap-2.5 text-white/80">
+                        {step.done ? (
+                          <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                        ) : (
+                          <Circle size={15} className="text-white/25 shrink-0" />
+                        )}
+                        <span className={step.done ? 'text-white' : 'text-white/50'}>{step.label}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
 
-            <div className="lg:col-span-2 liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-white">
-                  {lang === 'bm' ? 'Status Tapak Semasa' : 'Site Health Overview'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('sites')}
-                  className="text-xs font-bold text-amber-300 hover:underline cursor-pointer"
-                >
-                  {lang === 'bm' ? 'Urus Tapak →' : 'Manage Sites →'}
-                </button>
-              </div>
-              {sites.length === 0 ? (
-                <p className="text-xs text-white/50 py-6 text-center">
-                  {lang === 'bm' ? 'Tiada tapak dicipta lagi.' : 'No sites created yet.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {sites.slice(0, 6).map((site) => (
-                    <div
-                      key={site.id}
+                <div className="lg:col-span-2 liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-white">
+                      {lang === 'bm' ? 'Status Tapak Semasa' : 'Site Health Overview'}
+                    </h3>
+                    <button
+                      type="button"
                       onClick={() => setActiveTab('sites')}
-                      className="rounded-2xl bg-white/5 border border-white/10 hover:border-white/25 p-3.5 cursor-pointer transition space-y-1.5"
+                      className="text-xs font-bold text-amber-300 hover:underline cursor-pointer"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-white text-xs truncate">{site.name}</span>
-                        <span className="text-[10px] font-mono text-white/50">{site.site_code}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-mono text-white/65">
-                        <span>{site.worker_count ?? 0} workers</span>
-                        <span className="text-emerald-400">{site.readiness_pct ?? 0}% ready</span>
-                        <span className="text-amber-300">{site.pending_reports_count ?? 0} pending</span>
-                      </div>
+                      {lang === 'bm' ? 'Urus Tapak →' : 'Manage Sites →'}
+                    </button>
+                  </div>
+                  {sites.length === 0 ? (
+                    <p className="text-xs text-white/50 py-6 text-center">
+                      {lang === 'bm' ? 'Tiada tapak dicipta lagi.' : 'No sites created yet.'}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {sites.slice(0, 6).map((site) => (
+                        <div
+                          key={site.id}
+                          onClick={() => setActiveTab('sites')}
+                          className="rounded-2xl bg-white/5 border border-white/10 hover:border-white/25 p-3.5 cursor-pointer transition space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-white text-xs truncate">{site.name}</span>
+                            <span className="text-[10px] font-mono text-white/50">{site.site_code}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] font-mono text-white/65">
+                            <span>{site.worker_count ?? 0} workers</span>
+                            <span className="text-emerald-400">{site.readiness_pct ?? 0}% ready</span>
+                            <span className="text-amber-300">{site.pending_reports_count ?? 0} pending</span>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SITES TAB */}
-      {activeTab === 'sites' && (
-        <SitesSection
-          orgId={selectedOrgId}
-          orgName={activeOrg?.name || ''}
-          planTier={planTier}
-          role={role}
-          sites={sites}
-          lang={lang}
-          showToast={showToast}
-          onRefresh={() => loadOrgData(selectedOrgId)}
-          onSelectSiteWorkers={(sid) => {
-            setSiteFilter(sid);
-            setActiveTab('workers');
-          }}
-          onSelectSiteReports={(sid) => {
-            setSiteFilter(sid);
-            setActiveTab('reports');
-          }}
-        />
-      )}
-
-      {/* WORKFORCE TAB */}
-      {activeTab === 'workers' && (
-        <WorkforceRosterSection
-          orgId={selectedOrgId}
-          role={role}
-          workers={workers}
-          sites={sites}
-          siteFilter={siteFilter}
-          onSiteFilterChange={setSiteFilter}
-          lang={lang}
-          showToast={showToast}
-          onRefresh={() => loadOrgData(selectedOrgId)}
-        />
-      )}
-
-      {/* SAFETY REPORTS TAB */}
-      {activeTab === 'reports' && (
-        planTier !== 'workforce_safety_pro' ? (
-          <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-3 max-w-xl mx-auto">
-            <Lock size={30} className="mx-auto text-amber-400" />
-            <h3 className="text-xl font-black text-white">
-              {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Safety Pro' : 'Upgrade to JAGA Workforce Safety Pro'}
-            </h3>
-            <p className="text-xs text-white/70 leading-relaxed">
-              {lang === 'bm'
-                ? 'Organisasi ini kini berada pada pelan Workforce QR (pelekat QR & kesediaan pekerja). Pelan Workforce Safety Pro membuka modul pelaporan insiden/bahaya QR tapak, bukti foto, dan pengesahan pegawai keselamatan.'
-                : 'This organization is currently on Workforce QR (emergency stickers & worker readiness). Workforce Safety Pro unlocks Site Safety QR hazard/incident reporting, photo evidence, and Safety Officer verification workflows.'}
-            </p>
-          </div>
-        ) : (
-          <SafetyReportsSection
-            orgId={selectedOrgId}
-            role={role}
-            sites={sites}
-            workers={workers.map((w) => ({ id: w.id, full_name: w.full_name, current_site_id: w.current_site_id }))}
-            members={members}
-            siteFilter={siteFilter}
-            onSiteFilterChange={setSiteFilter}
-            lang={lang}
-            showToast={showToast}
-            onReportUpdated={() => loadOrgData(selectedOrgId)}
-            onNavigateToActions={() => setActiveTab('actions')}
-          />
-        )
-      )}
-
-      {/* CORRECTIVE ACTIONS (CAPA) TAB */}
-      {activeTab === 'actions' && (
-        planTier !== 'workforce_safety_pro' ? (
-          <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-3 max-w-xl mx-auto">
-            <Lock size={30} className="mx-auto text-amber-400" />
-            <h3 className="text-xl font-black text-white">
-              {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Safety Pro' : 'Upgrade to JAGA Workforce Safety Pro'}
-            </h3>
-            <p className="text-xs text-white/70 leading-relaxed">
-              {lang === 'bm'
-                ? 'Modul Tindakan Pembetulan (CAPA) tersedia dalam pelan Workforce Safety Pro untuk menjejak tugasan pembaikan, bukti gambar dan tarikh akhir.'
-                : 'Corrective Action Management (CAPA) requires Workforce Safety Pro to assign fixes, collect completion evidence, and verify closure.'}
-            </p>
-          </div>
-        ) : (
-          <CorrectiveActionsSection
-            orgId={selectedOrgId}
-            role={role}
-            sites={sites}
-            siteFilter={siteFilter}
-            onSiteFilterChange={setSiteFilter}
-            lang={lang}
-            showToast={showToast}
-            onActionUpdated={() => loadOrgData(selectedOrgId)}
-          />
-        )
-      )}
-
-      {/* INTELLIGENCE & MONTHLY REPORTS TAB */}
-      {activeTab === 'intelligence' && canViewSafetyIntelligence(role) && (
-        planTier !== 'workforce_safety_pro' ? (
-          <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-3 max-w-xl mx-auto">
-            <Lock size={30} className="mx-auto text-amber-400" />
-            <h3 className="text-xl font-black text-white">
-              {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Safety Pro' : 'Upgrade to JAGA Workforce Safety Pro'}
-            </h3>
-            <p className="text-xs text-white/70 leading-relaxed">
-              {lang === 'bm'
-                ? 'Modul Analitik Keselamatan, Perbandingan Tapak & Laporan Bulanan PDF tersedia dalam pelan Workforce Safety Pro.'
-                : 'Safety Intelligence, Multi-Site Comparison, and Monthly PDF Reports require JAGA Workforce Safety Pro.'}
-            </p>
-          </div>
-        ) : (
-          <SafetyIntelligenceSection
-            orgId={selectedOrgId}
-            role={role}
-            sites={sites}
-            siteFilter={siteFilter}
-            onSiteFilterChange={setSiteFilter}
-            lang={lang}
-            showToast={showToast}
-          />
-        )
-      )}
-
-      {/* TEAM & ROLES TAB */}
-      {activeTab === 'team' && canManageOrgMembers(role) && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <form onSubmit={handleInviteMember} className="liquid-glass rounded-3xl border border-white/15 p-5 space-y-4 h-fit">
-            <h3 className="text-base font-black text-white flex items-center gap-2">
-              <Plus size={16} className="text-red-400" />
-              <span>{lang === 'bm' ? 'Tambah Ahli Pasukan' : 'Grant Team Access'}</span>
-            </h3>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-white/60 mb-1">
-                {lang === 'bm' ? 'Emel Akaun JAGA *' : 'JAGA Account Email *'}
-              </label>
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="safety@company.com"
-                className="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3 py-2 text-xs text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-white/60 mb-1">
-                {lang === 'bm' ? 'Peranan *' : 'Role *'}
-              </label>
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as OrgMemberRole)}
-                className="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white"
-              >
-                {ORG_MEMBER_ROLES.filter((r) => role === 'company_owner' || r !== 'company_owner').map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r][lang]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {inviteRole !== 'company_owner' && sites.length > 0 && (
-              <div>
-                <label className="block text-[11px] font-mono uppercase text-white/60 mb-1.5">
-                  {lang === 'bm' ? 'Skop Tapak Dibenarkan' : 'Allowed Sites'}
-                </label>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {sites.map((s) => (
-                    <label key={s.id} className="flex items-center gap-2 text-xs text-white/80 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={inviteSiteIds.includes(s.id)}
-                        onChange={(e) =>
-                          setInviteSiteIds((prev) =>
-                            e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id)
-                          )
-                        }
-                      />
-                      <span>{s.name} ({s.site_code})</span>
-                    </label>
-                  ))}
+                  )}
                 </div>
               </div>
-            )}
-            <button
-              type="submit"
-              disabled={isInviting}
-              className="w-full bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
-            >
-              {isInviting ? (lang === 'bm' ? 'Menyimpan...' : 'Saving...') : (lang === 'bm' ? 'Simpan Akses Ahli' : 'Assign Member Role')}
-            </button>
-          </form>
+            </div>
+          )}
 
-          <div className="lg:col-span-2 liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
-            <h3 className="text-base font-black text-white">
-              {lang === 'bm' ? 'Senarai Pengurusan & Pegawai Tapak' : 'Authorized Company Team'}
-            </h3>
-            {members.length === 0 ? (
-              <p className="text-xs text-white/50 py-6 text-center">No members assigned yet.</p>
+          {/* SITES TAB */}
+          {activeTab === 'sites' && (
+            <SitesSection
+              orgId={selectedOrgId}
+              orgName={activeOrg?.name || ''}
+              planTier={planTier}
+              role={role}
+              sites={sites}
+              lang={lang}
+              showToast={showToast}
+              onRefresh={() => loadOrgData(selectedOrgId)}
+              onSelectSiteWorkers={(sid) => {
+                setSiteFilter(sid);
+                setActiveTab('workers');
+              }}
+              onSelectSiteReports={(sid) => {
+                setSiteFilter(sid);
+                setActiveTab('reports');
+              }}
+            />
+          )}
+
+          {/* WORKFORCE TAB */}
+          {activeTab === 'workers' && (
+            <WorkforceRosterSection
+              orgId={selectedOrgId}
+              role={role}
+              workers={workers}
+              sites={sites}
+              siteFilter={siteFilter}
+              onSiteFilterChange={setSiteFilter}
+              lang={lang}
+              showToast={showToast}
+              onRefresh={() => loadOrgData(selectedOrgId)}
+            />
+          )}
+
+          {/* SAFETY REPORTS TAB */}
+          {activeTab === 'reports' && (
+            planTier !== 'workforce_safety_pro' ? (
+              <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-4 max-w-xl mx-auto">
+                <Lock size={30} className="mx-auto text-amber-400" />
+                <h3 className="text-xl font-black text-white">
+                  {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Professional' : 'Upgrade to JAGA Workforce Professional'}
+                </h3>
+                <p className="text-xs text-white/70 leading-relaxed">
+                  {lang === 'bm'
+                    ? 'Organisasi ini kini berada pada pelan Essential (identiti QR & registri tapak). Pelan Professional (RM3,000 / tahun pada Pelan 12 Bulan, persediaan RM0, 50 pelekat QR percuma; atau RM2,050 pada Pelan 6 Bulan) membuka Daftar Insiden & Nyaris Kemalangan, bukti foto, dan pengesahan pegawai keselamatan.'
+                    : 'This organization is currently on Essential (QR identity & site registry). Professional (RM3,000 / year on 12-Month Plan with RM0 setup and 50 free QR stickers; or RM2,050 on 6-Month Plan) unlocks the Incident & Near-Miss Register, photo evidence, and Safety Officer verification workflows.'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <a
+                    href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20we%20would%20like%20to%20upgrade%20to%20JAGA%20Workforce%20Professional."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-full bg-white text-slate-950 font-bold text-xs hover:bg-white/90 transition"
+                  >
+                    {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
+                  </a>
+                  <a
+                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
+                  >
+                    business@jagamy.com
+                  </a>
+                </div>
+              </div>
             ) : (
-              <div className="space-y-2.5">
-                {members.map((m) => (
-                  <div key={m.id} className="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div>
-                      <p className="font-bold text-white">{m.users?.full_name || m.users?.email}</p>
-                      <p className="text-[11px] font-mono text-white/50">{m.users?.email}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[11px]">
-                        {ROLE_LABELS[m.role]?.[lang] || m.role}
-                      </span>
-                      <span className="text-[11px] font-mono text-white/55">
-                        {m.role === 'company_owner'
-                          ? (lang === 'bm' ? 'Semua tapak' : 'All sites')
-                          : `${m.site_ids.length} site(s)`}
-                      </span>
+              <SafetyReportsSection
+                orgId={selectedOrgId}
+                role={role}
+                sites={sites}
+                workers={workers.map((w) => ({ id: w.id, full_name: w.full_name, current_site_id: w.current_site_id }))}
+                members={members}
+                siteFilter={siteFilter}
+                onSiteFilterChange={setSiteFilter}
+                lang={lang}
+                showToast={showToast}
+                onReportUpdated={() => loadOrgData(selectedOrgId)}
+                onNavigateToActions={() => setActiveTab('actions')}
+              />
+            )
+          )}
+
+          {/* CORRECTIVE ACTIONS (CAPA) TAB */}
+          {activeTab === 'actions' && (
+            planTier !== 'workforce_safety_pro' ? (
+              <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-4 max-w-xl mx-auto">
+                <Lock size={30} className="mx-auto text-amber-400" />
+                <h3 className="text-xl font-black text-white">
+                  {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Professional' : 'Upgrade to JAGA Workforce Professional'}
+                </h3>
+                <p className="text-xs text-white/70 leading-relaxed">
+                  {lang === 'bm'
+                    ? 'Modul Tugasan Keselamatan & Tindakan Pembetulan tersedia dalam pelan Professional (RM3,000 / tahun pada Pelan 12 Bulan, atau RM2,050 pada Pelan 6 Bulan) untuk menjejak tugasan pembaikan, bukti gambar dan tarikh akhir.'
+                    : 'Safety Tasks & Corrective Actions require JAGA Workforce Professional (RM3,000 / year on 12-Month Plan, or RM2,050 on 6-Month Plan) to assign fixes, collect completion evidence, and verify closure.'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <a
+                    href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20we%20would%20like%20to%20upgrade%20to%20JAGA%20Workforce%20Professional."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-full bg-white text-slate-950 font-bold text-xs hover:bg-white/90 transition"
+                  >
+                    {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
+                  </a>
+                  <a
+                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
+                  >
+                    business@jagamy.com
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <CorrectiveActionsSection
+                orgId={selectedOrgId}
+                role={role}
+                sites={sites}
+                siteFilter={siteFilter}
+                onSiteFilterChange={setSiteFilter}
+                lang={lang}
+                showToast={showToast}
+                onActionUpdated={() => loadOrgData(selectedOrgId)}
+              />
+            )
+          )}
+
+          {/* INTELLIGENCE & MONTHLY REPORTS TAB */}
+          {activeTab === 'intelligence' && canViewSafetyIntelligence(role) && (
+            planTier !== 'workforce_safety_pro' ? (
+              <div className="liquid-glass rounded-3xl border border-amber-500/30 p-8 text-center space-y-4 max-w-xl mx-auto">
+                <Lock size={30} className="mx-auto text-amber-400" />
+                <h3 className="text-xl font-black text-white">
+                  {lang === 'bm' ? 'Naik Taraf ke JAGA Workforce Professional' : 'Upgrade to JAGA Workforce Professional'}
+                </h3>
+                <p className="text-xs text-white/70 leading-relaxed">
+                  {lang === 'bm'
+                    ? 'Modul Analitik Keselamatan Tapak & Laporan Keselamatan PDF Bulanan tersedia dalam pelan Professional (RM3,000 / tahun pada Pelan 12 Bulan, atau RM2,050 pada Pelan 6 Bulan).'
+                    : 'Site Safety Intelligence and Monthly Safety PDF Reports require JAGA Workforce Professional (RM3,000 / year on 12-Month Plan, or RM2,050 on 6-Month Plan).'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <a
+                    href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20we%20would%20like%20to%20upgrade%20to%20JAGA%20Workforce%20Professional."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-full bg-white text-slate-950 font-bold text-xs hover:bg-white/90 transition"
+                  >
+                    {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
+                  </a>
+                  <a
+                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
+                  >
+                    business@jagamy.com
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <SafetyIntelligenceSection
+                orgId={selectedOrgId}
+                role={role}
+                sites={sites}
+                siteFilter={siteFilter}
+                onSiteFilterChange={setSiteFilter}
+                lang={lang}
+                showToast={showToast}
+              />
+            )
+          )}
+
+          {/* TEAM & ROLES TAB */}
+          {activeTab === 'team' && canManageOrgMembers(role) && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <form onSubmit={handleInviteMember} className="liquid-glass rounded-3xl border border-white/15 p-5 space-y-4 h-fit">
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <Plus size={16} className="text-red-400" />
+                  <span>{lang === 'bm' ? 'Tambah Ahli Pasukan' : 'Grant Team Access'}</span>
+                </h3>
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-white/60 mb-1">
+                    {lang === 'bm' ? 'Emel Akaun JAGA *' : 'JAGA Account Email *'}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="safety@company.com"
+                    className="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-white/60 mb-1">
+                    {lang === 'bm' ? 'Peranan *' : 'Role *'}
+                  </label>
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as OrgMemberRole)}
+                    className="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white"
+                  >
+                    {ORG_MEMBER_ROLES.filter((r) => role === 'company_owner' || r !== 'company_owner').map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r][lang]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {inviteRole !== 'company_owner' && sites.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase text-white/60 mb-1.5">
+                      {lang === 'bm' ? 'Skop Tapak Dibenarkan' : 'Allowed Sites'}
+                    </label>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {sites.map((s) => (
+                        <label key={s.id} className="flex items-center gap-2 text-xs text-white/80 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={inviteSiteIds.includes(s.id)}
+                            onChange={(e) =>
+                              setInviteSiteIds((prev) =>
+                                e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id)
+                              )
+                            }
+                          />
+                          <span>{s.name} ({s.site_code})</span>
+                        </label>
+                      ))}
                     </div>
                   </div>
-                ))}
+                )}
+                <button
+                  type="submit"
+                  disabled={isInviting}
+                  className="w-full bg-red-600 hover:bg-red-500 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {isInviting ? (lang === 'bm' ? 'Menyimpan...' : 'Saving...') : (lang === 'bm' ? 'Simpan Akses Ahli' : 'Assign Member Role')}
+                </button>
+              </form>
+
+              <div className="lg:col-span-2 liquid-glass rounded-3xl border border-white/15 p-5 space-y-3">
+                <h3 className="text-base font-black text-white">
+                  {lang === 'bm' ? 'Senarai Pengurusan & Pegawai Tapak' : 'Authorized Company Team'}
+                </h3>
+                {members.length === 0 ? (
+                  <p className="text-xs text-white/50 py-6 text-center">No members assigned yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {members.map((m) => (
+                      <div key={m.id} className="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div>
+                          <p className="font-bold text-white">{m.users?.full_name || m.users?.email}</p>
+                          <p className="text-[11px] font-mono text-white/50">{m.users?.email}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-[11px]">
+                            {ROLE_LABELS[m.role]?.[lang] || m.role}
+                          </span>
+                          <span className="text-[11px] font-mono text-white/55">
+                            {m.role === 'company_owner'
+                              ? (lang === 'bm' ? 'Semua tapak' : 'All sites')
+                              : `${m.site_ids.length} site(s)`}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </div>
+          )}
         </div>
       </div>
     </div>

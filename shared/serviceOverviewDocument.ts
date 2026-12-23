@@ -23,9 +23,8 @@ export function buildServiceOverviewDocument(
   settings: CorporateSettings = verifiedJagaCorporateSettings
 ): CorporateDocument {
   const bm = input.language === 'bm';
-  const workerRate = input.recurringWorkerRate || '3.99';
   const stickerRate = input.stickerUnitPrice || '5.00';
-  const support = input.supportContact || settings.email || 'support@jagamy.com';
+  const support = input.supportContact || 'business@jagamy.com';
   const site = input.worksiteName || 'Designated operational facilities & worksites';
   const org = input.organizationName || input.recipient.split('\n')[0] || 'Client Organization';
 
@@ -73,8 +72,8 @@ export function buildServiceOverviewDocument(
     {
       heading: 'Commercial Terms and Support Commitments',
       paragraphs: [
-        `Dynamic Subscription Model: RM ${workerRate} per active enrolled worker per month, billed according to agreed monthly billing cutoff snapshots. No rigid multi-year minimum headcount commitments.`,
-        `Physical Sticker Units: RM ${stickerRate} per unit (one-off purchase, including QR generation, durable printing, and linking capability).`,
+        'JAGA Workforce Plans (12-Month default or 6-Month term, no monthly self-serve billing): Essential (up to 10 workers, 1 site, 10 free QR stickers) at RM800/year (RM0 setup, 2 months free, effective RM6.67/worker/mo) or RM580 for 6 months (RM480 + RM100 setup; renewal RM480/6 months; extra seat RM8/worker/mo). Professional (up to 50 workers, multi-site, 50 free QR stickers) at RM3,000/year (RM0 setup, 2 months free, effective RM5.00/worker/mo) or RM2,050 for 6 months (RM1,800 + RM250 setup; renewal RM1,800/6 months; extra seat RM6/worker/mo). Enterprise (50+ workers, multi-branch) from RM6,000/year (~RM4.50 to RM5.00/worker/mo, custom contract).',
+        `Shared B2B Terms: Free seat swaps reassign departing workers' seats to new hires at RM0 software cost. Additional or replacement QR stickers are RM ${stickerRate} per sticker (or RM50 per 10-sticker spare pack). Direct bank transfer billing via Quotation, Invoice (7-day term), and Official Receipt; 14-day renewal grace period keeps live emergency QR profiles active.`,
         `Enterprise Support: Direct business support via ${support} and telephone ${settings.telephone || '+601171113184'} during standard business hours (Monday to Friday, 9:00 AM to 6:00 PM MYT). Emergency profile availability is maintained 24/7/365 on secure cloud infrastructure.`
       ]
     }
@@ -124,8 +123,8 @@ export function buildServiceOverviewDocument(
     {
       heading: 'Model Komersial dan Komitmen Sokongan',
       paragraphs: [
-        `Model Langganan Dinamik: RM ${workerRate} setiap pekerja aktif sebulan, dibilkan mengikut kiraan snapshot bulanan yang dipersetujui. Tiada komitmen minimum jangka panjang yang mengikat.`,
-        `Pelekat Fizikal QR: RM ${stickerRate} seunit (pembelian sekali sahaja, merangkumi penjanaan QR, cetakan tahan lasak, dan keupayaan pemautan).`,
+        'Pelan JAGA Workforce (Pelan 12 Bulan atau 6 Bulan, tiada pengebilan kendiri bulanan): Essential (sehingga 10 pekerja, 1 tapak, 10 pelekat QR percuma) pada RM800/tahun (persediaan RM0, percuma 2 bulan, efektif RM6.67/pekerja/bln) atau RM580 untuk 6 bulan (RM480 + RM100 persediaan; pembaharuan RM480/6 bulan; tempat tambahan RM8/pekerja/bln). Professional (sehingga 50 pekerja, berbilang tapak, 50 pelekat QR percuma) pada RM3,000/tahun (persediaan RM0, percuma 2 bulan, efektif RM5.00/pekerja/bln) atau RM2,050 untuk 6 bulan (RM1,800 + RM250 persediaan; pembaharuan RM1,800/6 bulan; tempat tambahan RM6/pekerja/bln). Enterprise (50+ pekerja, berbilang cawangan) dari RM6,000/tahun (~RM4.50 hingga RM5.00/pekerja/bln, kontrak tersuai).',
+        `Terma Bersama B2B: Pertukaran tempat percuma memindahkan tempat pekerja yang berhenti kepada pekerja baharu pada kos perisian RM0. Pelekat QR tambahan atau gantian ialah RM ${stickerRate} seunit (atau RM50 bagi pek ganti 10 pelekat). Pindahan bank terus melalui Sebut Harga, Invois (tempoh 7 hari), dan Resit Rasmi; tempoh ehsan pembaharuan 14 hari mengekalkan profil QR kecemasan aktif.`,
         `Sokongan Perusahaan: Sokongan perniagaan melalui emel ${support} dan telefon ${settings.telephone || '+601171113184'} pada waktu bekerja standard. Ketersediaan profil kecemasan dipantau 24/7/365 pada infrastruktur awan yang selamat.`
       ]
     }

@@ -38,8 +38,10 @@ export function validateBillingSnapshot(value: unknown, organizationReference: s
   }
   if (Date.parse(s.confirmedAt) < Date.parse(s.cutoffAt)) throw new Error('Snapshot cannot be confirmed before its cutoff');
   count(s.billableWorkers); moneyCents(s.unitRate);
-  return { reference: s.reference, organizationReference: s.organizationReference, periodStart: s.periodStart, periodEnd: s.periodEnd,
-    cutoffRule: s.cutoffRule, cutoffAt: s.cutoffAt, confirmedAt: s.confirmedAt, billableWorkers: s.billableWorkers, unitRate: s.unitRate };
+  return {
+    reference: s.reference, organizationReference: s.organizationReference, periodStart: s.periodStart, periodEnd: s.periodEnd,
+    cutoffRule: s.cutoffRule, cutoffAt: s.cutoffAt, confirmedAt: s.confirmedAt, billableWorkers: s.billableWorkers, unitRate: s.unitRate
+  };
 }
 /** Pure draft builder: copies snapshot values; never queries or recalculates from live workforce data. */
 export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, settings: CorporateSettings): CorporateDocument {
@@ -48,38 +50,49 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
   required(input.organizationReference, 'organization reference', 200); required(input.recipient, 'organization recipient', 1000);
   if (input.commencementDate) date(input.commencementDate, 'confirmed commencement');
   if (typeof input.commencementDate !== 'string' || typeof input.paymentTerms !== 'string' || input.paymentTerms.length > 1000 || typeof input.taxTreatment !== 'string' || input.taxTreatment.length > 1000) throw new Error('Invalid commercial terms');
-  const terms = { heading: 'Commercial status', paragraphs: [
-    `Commencement: ${input.commencementDate || 'Pending confirmation'}. Initial agreement term: 12 months from confirmed commencement, followed by automatic month-to-month continuation. Either Party may terminate on seven days written notice without an early termination fee.`,
-    `Payment terms: ${input.paymentTerms.trim() || 'Pending confirmation'}. Tax treatment: ${input.taxTreatment.trim() || 'Pending confirmation; no tax amount calculated'}. No signature, payment, activation or delivery is established by this draft.`,
-  ] };
+  const terms = {
+    heading: 'Commercial status', paragraphs: [
+      `Commencement: ${input.commencementDate || 'Pending confirmation'}. Direct bank-transfer billing only via Quotation, Invoice (7-day term), and Official Receipt. A 14-day renewal grace period keeps live emergency QR profiles active.`,
+      `Standard B2B terms: Free seat swaps when reassigning departing workers' seats to new hires at RM0 software cost. Additional or replacement QR stickers are RM5 per sticker (or RM50 per 10-sticker spare pack).`,
+      `Payment terms: ${input.paymentTerms.trim() || 'Direct bank transfer (7-day invoice term; 14-day renewal grace period)'}. Tax treatment: ${input.taxTreatment.trim() || 'Pending confirmation; no tax amount calculated'}. No signature, payment, activation or delivery is established by this draft.`,
+    ]
+  };
   let source: WorkforceFinancialInput;
   let rows: NonNullable<CorporateDocument['financialRows']>;
   let sections: CorporateDocument['sections'];
   if (input.kind === 'quotation') {
     count(input.initialWorkers); count(input.initialStickers);
     const recurring = moneyCents(input.recurringRate); const sticker = moneyCents(input.stickerUnitPrice);
-    source = { kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
+    source = {
+      kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
       commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment,
       initialWorkers: input.initialWorkers, initialStickers: input.initialStickers, recurringRate: input.recurringRate, stickerUnitPrice: input.stickerUnitPrice,
-      ...(input.signatureSettings ? { signatureSettings: input.signatureSettings } : {}) };
+      ...(input.signatureSettings ? { signatureSettings: input.signatureSettings } : {})
+    };
     rows = [{ description: `Initial physical QR stickers: one-off at RM ${(sticker / 100).toFixed(2)} per unit`, quantity: input.initialStickers!, amount: input.initialStickers! * sticker / 100 },
-      { description: `Initial one-month workforce subscription estimate: RM ${(recurring / 100).toFixed(2)} per active enrolled worker`, quantity: input.initialWorkers!, amount: input.initialWorkers! * recurring / 100 }];
-    sections = [{ heading: 'Initial quotation / order confirmation proposal', paragraphs: [
-      'Initial allocation only. These quantities are not a recurring headcount commitment or a minimum monthly invoice. This draft is not an accepted order confirmation.',
-      `Ongoing subscription: RM ${(recurring / 100).toFixed(2)} per active enrolled worker per month. Monthly invoices use the actual billable count and agreed rate in the relevant confirmed billing snapshot, subject to the agreed cutoff. Additions, removals and suspensions apply from the following billing cycle, as commercially agreed. Physical stickers are not automatically recharged each month.`,
-      'Amounts below are the one-off sticker charge and an illustrative initial one-month subscription estimate, before any unconfirmed taxes or other charges. They are not a 12-month prepaid commitment or proof of payment.',
-    ] }, terms];
+    { description: `Initial one-month workforce subscription estimate: RM ${(recurring / 100).toFixed(2)} per active enrolled worker`, quantity: input.initialWorkers!, amount: input.initialWorkers! * recurring / 100 }];
+    sections = [{
+      heading: 'Initial quotation / order confirmation proposal', paragraphs: [
+        'Standard JAGA Workforce packages (direct bank transfer; no monthly self-serve billing): Essential (up to 10 workers, 1 site, 10 free QR stickers) at RM800/year (RM0 setup, 2 months free, effective RM6.67/worker/mo) or RM580 for 6 months (RM480 + RM100 setup; renewal RM480/6 months; extra seat RM8/worker/mo). Professional (up to 50 workers, multi-site, 50 free QR stickers) at RM3,000/year (RM0 setup, 2 months free, effective RM5.00/worker/mo) or RM2,050 for 6 months (RM1,800 + RM250 setup; renewal RM1,800/6 months; extra seat RM6/worker/mo). Enterprise (50+ workers, multi-branch) from RM6,000/year (~RM4.50 to RM5.00/worker/mo, custom contract).',
+        'Free Seat Swaps: Reassign departing workers\' seats to new hires at RM0 software cost. Additional or Replacement QR Stickers: RM5 per sticker (or RM50 per 10-sticker spare pack). Existing grandfathered customer rates remain unaffected unless formally amended.',
+        'This draft is not an accepted order confirmation or proof of payment. Billing follows Quotation, Invoice (7-day term), and Official Receipt via direct bank transfer, with a 14-day renewal grace period keeping live emergency QR profiles active.',
+      ]
+    }, terms];
   } else {
     const snapshot = validateBillingSnapshot(input.billingSnapshot, input.organizationReference);
     const cents = moneyCents(snapshot.unitRate);
-    source = { kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
-      commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment, billingSnapshot: snapshot };
+    source = {
+      kind: input.kind, reference: input.reference, date: input.date, organizationReference: input.organizationReference, recipient: input.recipient,
+      commencementDate: input.commencementDate, paymentTerms: input.paymentTerms, taxTreatment: input.taxTreatment, billingSnapshot: snapshot
+    };
     rows = [{ description: `Active enrolled workforce subscription: RM ${(cents / 100).toFixed(2)} per worker per month (${snapshot.periodStart} to ${snapshot.periodEnd})`, quantity: snapshot.billableWorkers, amount: snapshot.billableWorkers * cents / 100 }];
-    sections = [{ heading: 'Retained billing snapshot basis', paragraphs: [
-      `Source: ${snapshot.reference}. Organization reference: ${snapshot.organizationReference}. Billing period: ${snapshot.periodStart} to ${snapshot.periodEnd}.`,
-      `Agreed cutoff rule: ${snapshot.cutoffRule}. Actual cutoff (UTC): ${snapshot.cutoffAt}. Source confirmation (UTC): ${snapshot.confirmedAt}. Billable active enrolled workers: ${snapshot.billableWorkers}. Agreed unit rate: RM ${(cents / 100).toFixed(2)} per worker per month.`,
-      'Basis supplied from an administrator-confirmed billing snapshot. Current roster counts and the initial quotation allocation are not used. Additions, removals and suspensions apply from the following billing cycle, as commercially agreed. Later workforce or price changes do not silently recalculate this document. Corrections require a separately referenced adjustment or replacement preserving the original.',
-    ] }, terms];
+    sections = [{
+      heading: 'Retained billing snapshot basis', paragraphs: [
+        `Source: ${snapshot.reference}. Organization reference: ${snapshot.organizationReference}. Billing period: ${snapshot.periodStart} to ${snapshot.periodEnd}.`,
+        `Agreed cutoff rule: ${snapshot.cutoffRule}. Actual cutoff (UTC): ${snapshot.cutoffAt}. Source confirmation (UTC): ${snapshot.confirmedAt}. Billable active enrolled workers: ${snapshot.billableWorkers}. Agreed unit rate: RM ${(cents / 100).toFixed(2)} per worker per month.`,
+        'Basis supplied from an administrator-confirmed billing snapshot. Current roster counts and the initial quotation allocation are not used. Additions, removals and suspensions apply from the following billing cycle, as commercially agreed. Later workforce or price changes do not silently recalculate this document. Corrections require a separately referenced adjustment or replacement preserving the original.',
+      ]
+    }, terms];
   }
   const centsTotal = rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
   if (centsTotal > 1e11) throw new Error('Financial draft exceeds supported amount');
@@ -102,8 +115,10 @@ export function buildWorkforceFinancialDocument(input: WorkforceFinancialInput, 
     sigs = [settings.signatory, 'Authorized organization representative'];
   }
 
-  return { kind: input.kind, language: 'en', title: input.kind === 'invoice' ? 'Monthly Workforce Invoice' : 'Initial Workforce Quotation',
+  return {
+    kind: input.kind, language: 'en', title: input.kind === 'invoice' ? 'Monthly Workforce Invoice' : 'Initial Workforce Quotation',
     reference: input.reference, date: input.date, recipient: input.recipient, version: '1.0.0',
     sections, financialRows: rows, total: centsTotal / 100, paymentStatus: input.kind === 'invoice' ? 'unpaid' : 'not_applicable',
-    signatures: sigs, ...(sigSettings ? { signatureSettings: sigSettings } : {}), workforce: source };
+    signatures: sigs, ...(sigSettings ? { signatureSettings: sigSettings } : {}), workforce: source
+  };
 }

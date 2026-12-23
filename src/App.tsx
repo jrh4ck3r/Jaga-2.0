@@ -68,6 +68,15 @@ import {
   Send
 } from 'lucide-react';
 import { SpotlightCard } from './components/SpotlightCard';
+import { WorkforceSafetyCalculator } from './components/WorkforceSafetyCalculator';
+import {
+  B2B_PLANS,
+  B2B_SHARED_TERMS,
+  B2BBillingCycle,
+  B2B_CONTACT,
+  getB2BWhatsAppUrl,
+  getB2BMailtoUrl
+} from '../shared/b2bPricing';
 import QRCode from 'qrcode';
 import { db, getSupabase } from './lib/db';
 import { AdminPagination } from './components/AdminPagination';
@@ -264,6 +273,9 @@ export default function App() {
   // Sticker Deactivation Confirmation State
   const [deactivatingStickerId, setDeactivatingStickerId] = useState<string | null>(null);
   const [isDeactivatingSticker, setIsDeactivatingSticker] = useState<boolean>(false);
+
+  // B2B Workforce Pricing Cycle Toggle (defaults to 12-Month Plan)
+  const [b2bBillingCycle, setB2bBillingCycle] = useState<B2BBillingCycle>('12m');
 
   // B2C Plan Selection & Free Sticker Delivery Address
   const [selectedB2CPlan, setSelectedB2CPlan] = useState<'6_month' | '1_year'>('1_year');
@@ -2566,111 +2578,178 @@ export default function App() {
                 </div>
 
                 {/* B2B Workforce Plans (3 Cards) */}
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-xl font-display font-bold text-white">
-                      {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
-                    </h3>
-                    <p className="text-xs text-white/60">
-                      {lang === 'bm'
-                        ? 'Pilih pelan mengikut saiz pasukan dan keperluan operasi organisasi anda (sebut harga khusus organisasi).'
-                        : 'Choose a plan that fits your workforce size and operational needs (organization-specific quotations).'}
-                    </p>
+                <div className="space-y-6">
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div className="space-y-1">
+                      <h3 className="text-xl font-display font-bold text-white">
+                        {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
+                      </h3>
+                      <p className="text-xs text-white/60">
+                        {lang === 'bm'
+                          ? 'Pengebilan terus melalui Sebut Harga, Invois (7 hari) dan Resit Rasmi. Tiada pembayaran kendiri bulanan.'
+                          : 'Direct bank-transfer billing via Quotation, Invoice (7-day term), and Official Receipt. No monthly self-serve billing.'}
+                      </p>
+                    </div>
+
+                    {/* 12-Month (default) vs 6-Month toggle */}
+                    <div
+                      role="tablist"
+                      aria-label={lang === 'bm' ? 'Tempoh bil B2B' : 'B2B billing cycle'}
+                      className="inline-flex items-center p-1 rounded-full bg-white/[0.04] border border-white/10 self-start md:self-auto"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={b2bBillingCycle === '12m'}
+                        onClick={() => setB2bBillingCycle('12m')}
+                        className={`px-4 py-2 rounded-full text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                          b2bBillingCycle === '12m'
+                            ? 'bg-white text-slate-950 shadow'
+                            : 'text-white/65 hover:text-white'
+                        }`}
+                      >
+                        <span>{lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}</span>
+                        <span
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+                            b2bBillingCycle === '12m'
+                              ? 'bg-emerald-500/20 text-emerald-800'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {lang === 'bm' ? 'Percuma 2 bln' : '2 mo free'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={b2bBillingCycle === '6m'}
+                        onClick={() => setB2bBillingCycle('6m')}
+                        className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${
+                          b2bBillingCycle === '6m'
+                            ? 'bg-white text-slate-950 shadow'
+                            : 'text-white/65 hover:text-white'
+                        }`}
+                      >
+                        {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* B2B Card 1: Essential */}
-                    <SpotlightCard className="rounded-2xl p-6 space-y-6 hover:border-white/25 transition" spotlightColor="rgba(255, 255, 255, 0.08)">
-                      <div className="space-y-4">
-                        <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
-                          {lang === 'bm' ? '01 / ASAS' : '01 / ESSENTIAL'}
-                        </span>
-                        <div>
-                          <div className="flex items-baseline gap-1.5">
-                            <span className="text-3xl font-display font-extrabold text-white tabular-nums">RM 3.99</span>
-                            <span className="text-xs text-white/50">{lang === 'bm' ? '/ pekerja / bln' : '/ worker / mo'}</span>
-                          </div>
-                          <p className="text-[11px] text-amber-400/90 font-semibold mt-1">
-                            {lang === 'bm' ? '+ RM 5.00 / pelekat fizikal' : '+ RM 5.00 / physical sticker'}
-                          </p>
-                        </div>
-                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan kecil (1–15 pekerja)' : 'Small teams (1–15 active workers)'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Registri pekerja & profil QR' : 'Worker registry & QR profiles'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Kutipan data tapak & semakan admin' : 'Worksite intake & admin approval'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Rekod aktiviti imbasan QR' : 'QR scan activity record'}</span></li>
-                        </ul>
-                      </div>
-                      <a
-                        href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20an%20Essential%20Workforce%20(B2B)%20quotation."
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-xs py-3 rounded-full transition border border-white/15 flex items-center justify-center gap-1.5 mt-6"
-                      >
-                        <span>{lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quote'}</span>
-                      </a>
-                    </SpotlightCard>
+                    {B2B_PLANS.map((plan) => {
+                      const activePrice = plan.pricing[b2bBillingCycle];
+                      const isFeatured = plan.recommended;
+                      const altCycle: B2BBillingCycle = b2bBillingCycle === '12m' ? '6m' : '12m';
+                      const altPrice = plan.pricing[altCycle];
+                      return (
+                        <React.Fragment key={plan.id}>
+                          <SpotlightCard
+                            className={`rounded-2xl p-6 flex flex-col justify-between gap-6 transition relative ${
+                              isFeatured
+                                ? 'border-red-500/45 shadow-[0_0_36px_rgba(255,42,42,0.14)]'
+                                : 'hover:border-white/25'
+                            }`}
+                            spotlightColor={isFeatured ? 'rgba(255, 42, 42, 0.18)' : 'rgba(255, 255, 255, 0.08)'}
+                          >
+                          {isFeatured && (
+                            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
+                          )}
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[11px] font-mono font-bold uppercase tracking-widest ${
+                                  isFeatured ? 'text-[#FF2A2A]' : 'text-white/50'
+                                }`}
+                              >
+                                {plan.index} / {plan.name[lang].toUpperCase()}
+                              </span>
+                              {isFeatured && (
+                                <span className="text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/35">
+                                  {lang === 'bm' ? 'Paling Popular' : 'Most Popular'}
+                                </span>
+                              )}
+                            </div>
 
-                    {/* B2B Card 2: Professional (Featured) */}
-                    <SpotlightCard className="rounded-2xl p-6 border-red-500/45 space-y-6 shadow-[0_0_36px_rgba(255,42,42,0.14)]" spotlightColor="rgba(255, 42, 42, 0.18)">
-                      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
-                      <div className="space-y-4">
-                        <span className="text-[11px] font-mono font-bold text-[#FF2A2A] uppercase tracking-widest">
-                          {lang === 'bm' ? '02 / PROFESIONAL' : '02 / PROFESSIONAL'}
-                        </span>
-                        <div>
-                          <div className="text-3xl font-display font-extrabold text-white">
-                            {lang === 'bm' ? 'Sebut Harga' : 'Custom Quote'}
-                          </div>
-                          <p className="text-[11px] text-white/65 font-semibold mt-1">
-                            {lang === 'bm' ? 'Bermula RM 3.99/pekerja · RM 5.00/pelekat' : 'From RM 3.99/worker · RM 5.00/sticker'}
-                          </p>
-                        </div>
-                        <ul className="space-y-2 text-xs text-white/85 pt-3 border-t border-white/[0.08]">
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pasukan berkembang (16–50+ pekerja)' : 'Growing teams (16–50+ workers)'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Semua ciri Pelan Asas' : 'All Essential features'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Helaian cetak pelekat A4 pukal' : 'Bulk A4 workforce sticker sheets'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pautan terus Pegawai Keselamatan Tapak' : 'Site Safety Officer tap-to-call'}</span></li>
-                        </ul>
-                      </div>
-                      <a
-                        href="https://wa.me/601171113184?text=Hello%20JAGA%20Technologies%2C%20I%20would%20like%20a%20Professional%20Workforce%20(B2B)%20quotation."
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3 rounded-full transition shadow-lg neon-red-glow flex items-center justify-center gap-1.5 mt-6"
-                      >
-                        <span>{lang === 'bm' ? 'Mohon Sebut Harga B2B' : 'Request B2B Quote'}</span>
-                      </a>
-                    </SpotlightCard>
+                            <div className="space-y-1.5">
+                              <div className="flex items-baseline flex-wrap gap-1.5">
+                                <span className="text-3xl font-display font-extrabold text-white tabular-nums">
+                                  {activePrice.priceDisplay[lang]}
+                                </span>
+                                <span className="text-xs text-white/50">{activePrice.priceSubtext[lang]}</span>
+                              </div>
+                              <p className="text-[11px] text-emerald-300/95 font-semibold leading-snug">
+                                {activePrice.breakdown[lang]}
+                              </p>
+                              <p className="text-[11px] text-white/45 leading-snug">
+                                {altCycle === '6m'
+                                  ? `${lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}: ${altPrice.priceDisplay[lang]} (${altPrice.breakdown[lang]})`
+                                  : `${lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}: ${altPrice.priceDisplay[lang]} ${altPrice.priceSubtext[lang]} (${altPrice.breakdown[lang]})`}
+                              </p>
+                            </div>
 
-                    {/* B2B Card 3: Enterprise */}
-                    <SpotlightCard className="rounded-2xl p-6 space-y-6 hover:border-white/25 transition" spotlightColor="rgba(255, 255, 255, 0.08)">
-                      <div className="space-y-4">
-                        <span className="text-[11px] font-mono font-bold text-white/50 uppercase tracking-widest">
-                          {lang === 'bm' ? '03 / KORPORAT' : '03 / ENTERPRISE'}
-                        </span>
-                        <div>
-                          <div className="text-3xl font-display font-extrabold text-white">
-                            {lang === 'bm' ? 'Pelan Korporat' : 'Enterprise Quote'}
+                            <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2.5 space-y-1">
+                              <p className="text-xs font-bold text-white/90">{plan.allowance[lang]}</p>
+                              <p className="text-[11px] text-white/55">
+                                {lang === 'bm' ? 'Tempat pekerja tambahan: ' : 'Extra worker seat: '}
+                                <span className="text-white/85 font-semibold">{plan.extraWorkerSeat.rate[lang]}</span>
+                                <span className="text-white/45"> ({plan.extraWorkerSeat.note[lang]})</span>
+                              </p>
+                            </div>
+
+                            <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
+                              {plan.modules.map((mod) => (
+                                <li key={mod.en} className="flex items-start gap-2">
+                                  <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
+                                  <span>{mod[lang]}</span>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
-                          <p className="text-[11px] text-white/60 font-semibold mt-1">
-                            {lang === 'bm' ? 'Perjanjian khas organisasi' : 'Organization-specific agreement'}
-                          </p>
-                        </div>
-                        <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pekerja tanpa had (mengikut perjanjian)' : 'Unlimited workers (by agreement)'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Pengurusan berbilang tapak & syarikat' : 'Multi-site & company administration'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Sebut harga, invois & dokumen korporat' : 'Quotations, invoicing & corporate docs'}</span></li>
-                          <li className="flex items-center gap-2"><Check size={14} className="text-[#FF2A2A] shrink-0" /><span>{lang === 'bm' ? 'Sokongan onboarding khusus' : 'Dedicated onboarding support'}</span></li>
-                        </ul>
+
+                          <div className="space-y-2 pt-2">
+                            <a
+                              href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`w-full font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 ${
+                                isFeatured
+                                  ? 'bg-[#FF2A2A] hover:bg-red-600 text-white font-black shadow-lg neon-red-glow'
+                                  : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/15'
+                              }`}
+                            >
+                              <span>
+                                {plan.id === 'enterprise'
+                                  ? (lang === 'bm' ? 'Hubungi Pasukan B2B' : 'Contact B2B Sales')
+                                  : (lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation')}
+                              </span>
+                            </a>
+                            <a
+                              href={getB2BMailtoUrl(plan.name.en, b2bBillingCycle)}
+                              className="w-full text-[11px] text-white/50 hover:text-white/85 transition flex items-center justify-center gap-1 font-mono"
+                            >
+                              <Mail size={11} />
+                              <span>{B2B_CONTACT.email}</span>
+                            </a>
+                          </div>
+                          </SpotlightCard>
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+
+                  {/* Shared B2B Terms Strip */}
+                  <div className="sentinel-card rounded-2xl border border-white/[0.08] p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-5 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
+                    {B2B_SHARED_TERMS.map((term, idx) => (
+                      <div key={term.id} className={idx > 0 ? 'pt-4 md:pt-0 md:pl-5' : ''}>
+                        <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                          <Check size={13} className="text-emerald-400 shrink-0" />
+                          <span>{term.title[lang]}</span>
+                        </h4>
+                        <p className="text-[11px] text-white/60 leading-relaxed mt-1.5">
+                          {term.description[lang]}
+                        </p>
                       </div>
-                      <a
-                        href="/company-profile"
-                        className="w-full bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-xs py-3 rounded-full transition border border-white/15 flex items-center justify-center gap-1.5 mt-6"
-                      >
-                        <span>{lang === 'bm' ? 'Hubungi Kami / Profil' : 'Talk to Us'}</span>
-                      </a>
-                    </SpotlightCard>
+                    ))}
                   </div>
                 </div>
 
@@ -2687,6 +2766,10 @@ export default function App() {
                   </div>
                 </div>
               </section>
+
+              <div className="sentinel-divider" />
+
+              <WorkforceSafetyCalculator lang={lang} showToast={showToast} />
 
               <div className="sentinel-divider" />
 
