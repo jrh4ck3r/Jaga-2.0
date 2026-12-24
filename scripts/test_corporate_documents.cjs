@@ -14,18 +14,24 @@ function library() {
 const lib = library();
 function sample(kind = 'agreement', language = 'en') {
   const logo = 'data:image/png;base64,' + require('node:fs').readFileSync(path.resolve(__dirname, '../public/logo.png')).toString('base64');
-  return { schemaVersion: 1, status: 'draft', settings: { ...lib.blankCorporateSettings, proprietorName: 'Synthetic proprietor',
-    commencementDate: '2026-09-30', registrationDate: '2026-10-01', registrationExpiry: '2027-09-30', contactDetailsApproved: true,
-    logoDataUrl: logo, businessName: 'JAGA TECHNOLOGIES',
-    ssmNumber: 'SYNTHETIC - NOT A REGISTRATION', address: 'Synthetic QA address only. Not a registered business address.\nMalaysia',
-    email: 'synthetic@example.invalid', telephone: 'NOT A LIVE NUMBER', website: 'jagamy.com', signatory: 'Synthetic signatory' },
-    document: { kind, language, organizationId: SYNTHETIC_ORG_ID, reference: `JAGA-DRAFT-QA-${kind.toUpperCase()}`, date: '2026-10-15', version: 'QA 1.0',
+  return {
+    schemaVersion: 1, status: 'draft', settings: {
+      ...lib.blankCorporateSettings, proprietorName: 'Synthetic proprietor',
+      commencementDate: '2026-09-30', registrationDate: '2026-10-01', registrationExpiry: '2027-09-30', contactDetailsApproved: true,
+      logoDataUrl: logo, businessName: 'JAGA TECHNOLOGIES',
+      ssmNumber: 'SYNTHETIC - NOT A REGISTRATION', address: 'Synthetic QA address only. Not a registered business address.\nMalaysia',
+      email: 'synthetic@example.invalid', telephone: 'NOT A LIVE NUMBER', website: 'jagamy.com', signatory: 'Synthetic signatory'
+    },
+    document: {
+      kind, language, organizationId: SYNTHETIC_ORG_ID, reference: `JAGA-DRAFT-QA-${kind.toUpperCase()}`, date: '2026-10-15', version: 'QA 1.0',
       ...(kind === 'quotation' || kind === 'invoice' || kind === 'receipt'
         ? { financialRows: [{ description: 'Synthetic QA item', quantity: 2, unitPrice: 5, amount: 10 }], subtotal: 10, total: 10 }
         : {}),
       recipient: 'SYNTHETIC COMPANY - NOT A LIVE CUSTOMER\nNur Aisyah binti Abdullah / 王伟 / தமிழ்ச் செல்வன்\nSynthetic site address, Malaysia',
       sections: [{ heading: language === 'bm' ? 'Tujuan sampel' : 'Sample purpose', paragraphs: [language === 'bm' ? 'Dokumen ini menggunakan data sintetik untuk semakan reka bentuk sahaja. Ini bukan dokumen undang-undang yang dikeluarkan.' : 'This document uses synthetic information for design review only. It is not an issued legal document.'] }],
-      signatures: ['Synthetic Jaga signatory', language === 'bm' ? 'Wakil penerima' : 'Recipient representative'] } };
+      signatures: ['Synthetic Jaga signatory', language === 'bm' ? 'Wakil penerima' : 'Recipient representative']
+    }
+  };
 }
 async function run() {
   let passed = 0; const check = (value, label) => { assert(value, label); passed++; console.log('PASS ' + label); };
