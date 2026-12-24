@@ -978,7 +978,7 @@ export function AdminOrganizationsView({
                           {getCategoryBadge(org.category)}
                         </div>
                         <p className="text-xs text-white/50 font-mono">
-                          ID: {org.id.slice(0, 8)}... {org.ssm_number ? `· SSM: ${org.ssm_number} ` : ''}| {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}/bln/pekerja | Pelekat: RM{Number(org.sticker_unit_price).toFixed(2)}
+                          ID: {org.id.slice(0, 8)}... {org.ssm_number ? `· SSM: ${org.ssm_number} ` : ''}| {lang === 'bm' ? 'Kadar' : 'Rate'}: RM{Number(org.billing_rate_per_worker).toFixed(2)}{lang === 'bm' ? '/bln/pekerja' : '/mo/worker'} | {lang === 'bm' ? 'Pelekat' : 'Sticker'}: RM{Number(org.sticker_unit_price).toFixed(2)}
                         </p>
                       </div>
 
@@ -1772,7 +1772,7 @@ export function AdminOrganizationsView({
                         </span>
                       </div>
                       <p className="text-xs text-white/70">
-                        {q.worker_count} {lang === 'bm' ? 'pekerja' : 'workers'} | Pelekat: RM{Number(q.sticker_cost).toFixed(2)} | Servis Bulanan: RM{Number(q.monthly_service_cost).toFixed(2)}
+                        {q.worker_count} {lang === 'bm' ? 'pekerja' : 'workers'} | {lang === 'bm' ? 'Pelekat' : 'Sticker'}: RM{Number(q.sticker_cost).toFixed(2)} | {lang === 'bm' ? 'Servis Bulanan' : 'Monthly Service'}: RM{Number(q.monthly_service_cost).toFixed(2)}
                       </p>
                       {q.notes && (
                         <p className="text-[11px] text-amber-300/80 italic">"{q.notes}"</p>

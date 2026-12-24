@@ -41,6 +41,8 @@ async function run() {
   check(bmNotice.language === 'bm' && bmNotice.sections.some(s => s.heading === 'Hak dan aduan anda') && JSON.stringify(bmNotice.sections).includes('Pesuruhjaya'), 'BM notice contains substantive worker rights and complaint wording');
   check(bmNotice.signatures.length === 0 && lib.buildLegalDocument('jaga-worker-privacy-en', values, settings).signatures.length === 0, 'privacy notices do not become consent or signature forms');
   const f = fixture({ JAGA_LEGAL_APPROVER_AUTH_IDS: 'admin', JAGA_DOCUMENT_ISSUER_AUTH_IDS: 'admin' });
+  const organizationId = '00000000-0000-4000-8000-000000000010';
+  f.state.organizations.push({ id: organizationId, name: 'SPS' });
   f.state.corporate_document_settings = [{ id: 1, settings }];
   const server = f.app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -54,12 +56,10 @@ async function run() {
       check((await request('drafts', 'POST', { templateId: 'jaga-b2b-service', variables: values }, token)).status === 404, `legal write denies ${token || 'anonymous'} non-admin`);
     }
     const masters = await request('templates'); check(masters.body.templates.length === 9 && !Object.keys(masters.body.approvals).length, 'server exposes no automatically approved master');
-    check((await request('drafts', 'POST', { templateId: 'jaga-b2b-service', variables: { ...values, organization_ssm: '' } })).status === 400, 'API rejects missing organization values');
-    const saved = await request('drafts', 'POST', { templateId: 'jaga-b2b-service', variables: values });
+    check((await request('drafts', 'POST', { templateId: 'jaga-b2b-service', variables: { ...values, organization_ssm: '' }, organizationId })).status === 400, 'API rejects missing organization values');
+    const saved = await request('drafts', 'POST', { templateId: 'jaga-b2b-service', variables: values, organizationId });
     check(saved.status === 201 && saved.body.snapshot.status === 'draft' && !saved.body.snapshot.renderedHtml.includes('PENDING LEGAL REVIEW'), 'server retains draft metadata without printing internal review labels');
     const id = saved.body.id;
-    const organizationId = '00000000-0000-4000-8000-000000000010';
-    f.state.organizations.push({ id: organizationId, name: 'SPS' });
     const linked = await request('drafts', 'POST', { templateId: 'jaga-company-authorization', variables: values, organizationId });
     check(linked.status === 201 && linked.body.snapshot.document.legal.organizationId === organizationId, 'retained variables link to an existing authorized organization record');
     check((await request('drafts', 'POST', { templateId: 'jaga-company-authorization', variables: values, organizationId: '00000000-0000-4000-8000-000000000099' })).status === 404, 'nonexistent organization record rejected');
@@ -83,7 +83,7 @@ async function run() {
     const approvalRow = f.state.corporate_document_snapshots.find(row => row.snapshot.status === 'legal_approved');
     approvalRow.snapshot.workflow.templateDigest = 'stale-digest';
     check((await request(`documents/${id}/issue`, 'POST', { acknowledgedTerms: true })).status === 409, 'changed master wording invalidates prior approval');
-    f.fail(); check((await request('drafts', 'POST', { templateId: 'jaga-mutual-nda', variables: values })).status === 503, 'failed legal draft write never reports completion');
+    f.fail(); check((await request('drafts', 'POST', { templateId: 'jaga-mutual-nda', variables: values, organizationId })).status === 503, 'failed legal draft write never reports completion');
   } finally { await new Promise(r => server.close(r)); }
   const unconfigured = fixture(); unconfigured.state.corporate_document_settings = [{ id: 1, settings }];
   const denied = unconfigured.app.listen(0, '127.0.0.1'); await new Promise(r => denied.once('listening', r));

@@ -1,9 +1,11 @@
 // In-memory API fixture only. No .env, live Supabase, legal issuance or notification clients.
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { buildSync } = require('esbuild');
 const vm = require('node:vm');
 const path = require('node:path');
 const { fixture } = require('./test_s1_security.cjs');
+const SYNTHETIC_ORG_ID = '00000000-0000-4000-8000-000000000010';
 function library() {
   const bundle = buildSync({ stdin: { contents: "export * from './shared/corporateDocuments'; export * from './shared/jagaCorporateDefaults'; export * from './shared/legalTemplates'; export * from './shared/workforceDocuments'; export * from './src/lib/corporateLetterhead';", resolveDir: path.resolve(__dirname, '..') }, bundle: true, format: 'cjs', platform: 'node', write: false });
   const context = { module: { exports: {} }, exports: {}, crypto: require('node:crypto') };
@@ -17,17 +19,21 @@ function sample(kind = 'agreement', language = 'en') {
     logoDataUrl: logo, businessName: 'JAGA TECHNOLOGIES',
     ssmNumber: 'SYNTHETIC - NOT A REGISTRATION', address: 'Synthetic QA address only. Not a registered business address.\nMalaysia',
     email: 'synthetic@example.invalid', telephone: 'NOT A LIVE NUMBER', website: 'jagamy.com', signatory: 'Synthetic signatory' },
-    document: { kind, language, reference: `JAGA-DRAFT-QA-${kind.toUpperCase()}`, date: '2026-10-15', version: 'QA 1.0',
+    document: { kind, language, organizationId: SYNTHETIC_ORG_ID, reference: `JAGA-DRAFT-QA-${kind.toUpperCase()}`, date: '2026-10-15', version: 'QA 1.0',
+      ...(kind === 'quotation' || kind === 'invoice' || kind === 'receipt'
+        ? { financialRows: [{ description: 'Synthetic QA item', quantity: 2, unitPrice: 5, amount: 10 }], subtotal: 10, total: 10 }
+        : {}),
       recipient: 'SYNTHETIC COMPANY - NOT A LIVE CUSTOMER\nNur Aisyah binti Abdullah / 王伟 / தமிழ்ச் செல்வன்\nSynthetic site address, Malaysia',
       sections: [{ heading: language === 'bm' ? 'Tujuan sampel' : 'Sample purpose', paragraphs: [language === 'bm' ? 'Dokumen ini menggunakan data sintetik untuk semakan reka bentuk sahaja. Ini bukan dokumen undang-undang yang dikeluarkan.' : 'This document uses synthetic information for design review only. It is not an issued legal document.'] }],
       signatures: ['Synthetic Jaga signatory', language === 'bm' ? 'Wakil penerima' : 'Recipient representative'] } };
 }
 async function run() {
   let passed = 0; const check = (value, label) => { assert(value, label); passed++; console.log('PASS ' + label); };
-  const f = fixture(); const server = f.app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const f = fixture(); f.state.organizations.push({ id: SYNTHETIC_ORG_ID, name: 'Synthetic Company' });
+  const server = f.app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   async function request(url, method = 'GET', body, token = 'admin') {
-    const response = await fetch(base + '/api/admin/' + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetch(base + '/api/admin/' + url, { method, headers: { 'Content-Type': 'application/json', ...(method === 'POST' ? { 'Idempotency-Key': crypto.randomUUID() } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, data: await response.json() };
   }
   try {
@@ -54,7 +60,11 @@ async function run() {
     for (const kind of lib.documentKinds) {
       const draft = sample(kind); check(lib.validCorporateDocument(draft.document), `${kind} document validation`);
       const saved = await request('documents', 'POST', draft.document);
-      check(saved.status === 201 && saved.data.snapshot.renderedHtml.includes('data:image/png;base64,'), `${kind} immutable draft stores shared HTML and logo`);
+      if (kind === 'receipt') {
+        check(saved.status === 400, 'receipt cannot be created directly as an unpaid draft');
+      } else {
+        check(saved.status === 201 && saved.data.snapshot.renderedHtml.includes('data:image/png;base64,'), `${kind} immutable draft stores shared HTML and logo`);
+      }
     }
     const original = JSON.stringify(f.state.corporate_document_snapshots);
     f.state.corporate_document_settings[0].settings = { ...sample().settings, address: 'Updated synthetic address' };

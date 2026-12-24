@@ -302,8 +302,8 @@ export function FieldCollectPage({
           </div>
 
           <form onSubmit={handleAuthSubmit} className="space-y-4 text-left">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-mono text-white/70 uppercase">
+            <div>
+              <label className="block text-[11px] font-mono text-white/70 uppercase">
                 {lang === 'bm' ? 'Kod Laluan Akses' : 'Access Code'}
               </label>
               <input
@@ -311,7 +311,7 @@ export function FieldCollectPage({
                 value={accessCodeInput}
                 onChange={(e) => setAccessCodeInput(e.target.value)}
                 placeholder="cth. jaga2026"
-                className="w-full bg-slate-900/90 border border-white/20 rounded-2xl py-3.5 px-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#FF2A2A] transition"
+                className="mt-1.5 w-full bg-slate-900/90 border border-white/20 rounded-2xl py-3.5 px-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#FF2A2A] transition"
                 autoFocus
               />
             </div>

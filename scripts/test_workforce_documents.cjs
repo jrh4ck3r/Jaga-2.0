@@ -1,14 +1,17 @@
 // Synthetic data and in-memory API only. No .env/live Supabase/payments/alerts.
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { library, sample } = require('./test_corporate_documents.cjs');
 const { syntheticValues } = require('./test_legal_templates.cjs');
 const { fixture } = require('./test_s1_security.cjs');
+const ORG_ID = '00000000-0000-4000-8000-000000000010';
+const OTHER_ORG_ID = '00000000-0000-4000-8000-000000000011';
 function syntheticFinancial(kind = 'invoice', workers = 8) {
   return { kind, reference: kind === 'invoice' ? 'SYNTHETIC-INV-202611' : 'SYNTHETIC-INITIAL-QUOTE', date: '2026-11-01',
-    organizationReference: 'SYNTHETIC-SPS-REG', recipient: 'SPS — SYNTHETIC PREVIEW ONLY\nSynthetic registration/address/officer; no customer record',
+    organizationReference: ORG_ID, recipient: 'SPS — SYNTHETIC PREVIEW ONLY\nSynthetic registration/address/officer; no customer record',
     commencementDate: '', paymentTerms: '', taxTreatment: '',
     ...(kind === 'quotation' ? { recurringRate: '3.99', initialWorkers: 6, initialStickers: 6, stickerUnitPrice: '5.00' }
-      : { billingSnapshot: { reference: 'SYNTHETIC-SNAPSHOT-202611', organizationReference: 'SYNTHETIC-SPS-REG', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      : { billingSnapshot: { reference: 'SYNTHETIC-SNAPSHOT-202611', organizationReference: ORG_ID, periodStart: '2026-11-01', periodEnd: '2026-11-30',
         cutoffRule: 'SYNTHETIC AGREED RULE ONLY: final day before cycle, 23:59 Asia/Kuala_Lumpur', cutoffAt: '2026-10-31T15:59:00Z', confirmedAt: '2026-10-31T16:00:00Z', billableWorkers: workers, unitRate: '3.99' } }) };
 }
 async function run() {
@@ -24,7 +27,7 @@ async function run() {
   next.billingSnapshot.cutoffAt = '2026-11-30T15:59:00Z'; next.billingSnapshot.confirmedAt = '2026-11-30T16:00:00Z'; next.reference = 'SYNTHETIC-INV-202612';
   check(lib.buildWorkforceFinancialDocument(next, settings).total === 35.91 && invoice.total === 31.92, 'next-cycle snapshot produces its own invoice without repricing earlier cycle');
   check(lib.buildWorkforceFinancialDocument(syntheticFinancial('invoice', 0), settings).total === 0, 'zero billable workers is explicit and never replaced by initial allocation');
-  const other = syntheticFinancial('quotation'); other.organizationReference = 'OTHER-SYNTHETIC'; other.recipient = 'OTHER SYNTHETIC ORGANIZATION'; other.recurringRate = '4.25'; other.initialWorkers = 2; other.initialStickers = 1;
+  const other = syntheticFinancial('quotation'); other.organizationReference = OTHER_ORG_ID; other.recipient = 'OTHER SYNTHETIC ORGANIZATION'; other.recurringRate = '4.25'; other.initialWorkers = 2; other.initialStickers = 1;
   check(lib.buildWorkforceFinancialDocument(other, settings).total === 13.5, 'other organizations can use configurable quantities and worker rates');
   for (const [label, mutate] of [
     ['missing snapshot', x => delete x.billingSnapshot], ['wrong organization', x => x.billingSnapshot.organizationReference = 'OTHER'],
@@ -41,8 +44,9 @@ async function run() {
   check(clauses.includes('Required: Service start date') && !clauses.includes('term begins 2026-11'), 'commencement is pending and not inferred from document date');
   assert.throws(() => lib.buildLegalDocument('jaga-b2b-service', values, settings, true)); check(true, 'unconfirmed commencement blocks strict legal generation');
   const f = fixture(); f.state.corporate_document_settings = [{ id: 1, settings }];
+  f.state.organizations.push({ id: ORG_ID, name: 'SPS Synthetic' });
   const server = f.app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
-  async function post(document, token = 'admin') { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/documents`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(document) }); return { status: r.status, body: await r.json() }; }
+  async function post(document, token = 'admin') { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/documents`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(document) }); return { status: r.status, body: await r.json() }; }
   try {
     for (const token of ['', 'a', 'b']) check((await post(invoice, token)).status === 404, `${token || 'anonymous'} cannot save workforce financial drafts`);
     check((await post(invoice)).status === 400, 'invoice snapshot confirmation required server-side');

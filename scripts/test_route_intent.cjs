@@ -29,7 +29,9 @@ const cases = [
   ['/admin/organizations/review', undefined, { kind: 'admin', page: 'admin-review', orgId: 'review' }],
   ['/admin/master?pin=123', 'history', { kind: 'admin', page: 'admin-master' }],
   ['/admin/new-section', undefined, { kind: 'admin', page: 'admin-dashboard' }],
-  ...['/personal', '/workforce', '/login', '/register', '/other'].map(input => [input, undefined, { kind: 'unknown' }]),
+  ['/workforce', undefined, { kind: 'workforce', orgId: null }],
+  ['/workforce/ORG-1', undefined, { kind: 'workforce', orgId: 'ORG-1' }],
+  ...['/personal', '/login', '/register', '/other'].map(input => [input, undefined, { kind: 'unknown' }]),
 ];
 
 for (const [input, phase, expected] of cases) {

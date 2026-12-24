@@ -21,7 +21,39 @@ function fixture(env = {}) {
     organizations: [{id:'org',field_access_code:null,name:'Synthetic org',status:'active'}] };
   const writes = []; const reads = []; let failWrite = false;
   const client = { rpc: async (name,args) => {
-    assert.equal(name,'activate_sticker');
+    assert.ok(['activate_sticker','jaga_document_command'].includes(name), `unexpected rpc ${name}`);
+    if (name === 'jaga_document_command') {
+      if (failWrite) return { data: null, error: { message: 'Injected failure' } };
+      const { p_actor, p_action, p_id, p_expected, p_input } = args;
+      if (p_action === 'create' || p_action === 'finalize') {
+        const nextState = p_action === 'finalize' ? 'issued' : 'draft';
+        const nextRev = (Number(p_expected) || 0) + 1;
+        const snapId = p_input.snapshotId;
+        (state.corporate_document_snapshots ||= []).push({
+          id: snapId,
+          reference: p_input.snapshot.document.reference,
+          kind: p_input.snapshot.document.kind,
+          snapshot: p_input.snapshot,
+          created_by: p_actor,
+          created_at: new Date().toISOString()
+        });
+        state.corporate_documents ||= [];
+        const existing = state.corporate_documents.find(d => d.id === p_id);
+        const headRow = {
+          id: p_id,
+          current_snapshot_id: snapId,
+          revision: nextRev,
+          state: nextState,
+          total_sen: p_input.totalSen ?? 0,
+          organization_id: p_input.organizationId ?? null
+        };
+        if (existing) Object.assign(existing, headRow);
+        else state.corporate_documents.push(headRow);
+        writes.push({ table: 'corporate_documents', operation: 'mock-rpc' });
+        return { data: { id: p_id, snapshotId: snapId, state: nextState, revision: nextRev }, error: null };
+      }
+      return { data: null, error: { message: `Unsupported mock action ${p_action}` } };
+    }
     const sticker=state.stickers.find(s=>s.pin===args.p_pin);
     if(!sticker||sticker.status!=='unclaimed') return {data:{success:false},error:null};
     Object.assign(sticker,{status:'activated',profile_id:args.p_profile_id});writes.push({table:'stickers',operation:'mock-rpc'});
@@ -39,7 +71,7 @@ function fixture(env = {}) {
         in(k,v) { predicates.push(r => v.includes(r[k])); return q; },
         or(expression) { const ids = expression.split(',').map(s => s.split('.').slice(2).join('.'));
           predicates.push(r => ids.includes(r.id) || ids.includes(r.auth_user_id)); return q; },
-        order() { return q; }, limit() { return q; }, gte() { return q; }, neq(k,v) { predicates.push(r => r[k] !== v); return q; },
+        order() { return q; }, limit() { return q; }, range() { return q; }, gte() { return q; }, neq(k,v) { predicates.push(r => r[k] !== v); return q; },
         update(p) { operation='update';payload=p;return q; },
         insert(p) { operation='insert';payload=p;return q; },
         upsert(p) { operation='upsert';payload=p;return q; },
@@ -64,7 +96,7 @@ function fixture(env = {}) {
   };
   const fakeProcess = { env: { NODE_ENV:'production', SUPABASE_URL:'http://127.0.0.1:54321',
     SUPABASE_SECRET_KEY:'sb_secret_SYNTHETIC_ONLY_KEY', ...env } };
-  const context = { module:{exports:{}}, exports:{}, process:fakeProcess, Buffer, URL,
+  const context = { module:{exports:{}}, exports:{}, process:fakeProcess, Buffer, URL, structuredClone,
     console, setTimeout, clearTimeout, fetch:async()=>{throw Error('Outbound fetch forbidden');},
     require(name) {
       if(name==='dotenv') return {config:()=>{}};

@@ -6840,7 +6840,11 @@ export default function App() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                             <CheckCircle size={13} className="text-emerald-400 shrink-0" />
-                            <span>{lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged'}</span>
+                            <span>
+                              {scanStatus.success
+                                ? (lang === 'bm' ? 'Maklumat Perubatan Dimuatkan & Imbasan Dirakam' : 'Medical Profile Loaded & Scan Logged')
+                                : (lang === 'bm' ? 'Maklumat Perubatan Dimuatkan' : 'Medical Profile Loaded')}
+                            </span>
                           </span>
                           {viewingStickers && viewingStickers.length > 0 && (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
@@ -7277,12 +7281,12 @@ export default function App() {
                             ? 'Saya ingin bertanya mengenai JAGA.'
                             : 'I would like to enquire about JAGA.'
                       );
-                      window.location.href = `mailto:jagamybiz@gmail.com?subject=${subject}&body=${body}`;
+                      window.location.href = `mailto:business@jagamy.com?subject=${subject}&body=${body}`;
                       setFooterEnquiryEmail('');
                       showToast(
                         lang === 'bm'
-                          ? 'Membuka e-mel pertanyaan ke jagamybiz@gmail.com...'
-                          : 'Opening email enquiry to jagamybiz@gmail.com...',
+                          ? 'Membuka e-mel pertanyaan ke business@jagamy.com...'
+                          : 'Opening email enquiry to business@jagamy.com...',
                         'success'
                       );
                     }}
@@ -7400,10 +7404,10 @@ export default function App() {
                       +60 11-7111 3184
                     </a>
                     <a
-                      href="mailto:jagamybiz@gmail.com"
+                      href="mailto:business@jagamy.com"
                       className="block hover:text-white transition-colors"
                     >
-                      jagamybiz@gmail.com
+                      business@jagamy.com
                     </a>
                     <div className="pt-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-emerald-400 uppercase">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />

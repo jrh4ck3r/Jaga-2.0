@@ -15,5 +15,5 @@ export function simulatedPaymentsAllowed(env: Record<string, string | undefined>
         !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)) return false;
   } catch { return false; }
   // Test environments must not carry live delivery configuration.
-  return !env.SMS_API_KEY && !env.SMS_API_ENDPOINT;
+  return !env.SMS_API_KEY && !env.SMS_API_ENDPOINT && !env.RESEND_API_KEY;
 }

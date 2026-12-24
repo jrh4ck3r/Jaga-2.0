@@ -1550,17 +1550,17 @@ api.post('/scan', async (req, res) => {
       p_profile: profileId,
       p_scan: scanRecordId,
       p_ip: clientIp,
-      p_user_agent: String(clientUA).slice(0, 512),
-      p_latitude: null,
-      p_longitude: null,
-      p_location_shared: false
+      p_ua: String(clientUA).slice(0, 512),
+      p_lat: null,
+      p_lng: null,
+      p_shared: false
     });
     if (error || !reservation?.success) return res.status(reservation?.code === 'SCAN_RATE_LIMITED' ? 429 : 503).json({
       success: false, recorded: false, alertSent: false, code: reservation?.code === 'SCAN_RATE_LIMITED' ? 'SCAN_RATE_LIMITED' : 'SCAN_RECORD_FAILED', error: 'Scan could not be recorded / Imbasan tidak dapat direkodkan'
     });
     if (reservation.withdrawn) return res.json({ success: true, recorded: false, alertSent: false, emailSent: false, smsSent: false });
     cooldownActive = reservation.cooldownActive === true;
-    alertSuppressed24h = reservation.alertSuppressed === true;
+    alertSuppressed24h = reservation.alertSuppressed === true || reservation.alertSuppressed24h === true;
   } catch {
     return res.status(503).json({ success: false, recorded: false, alertSent: false, code: 'SCAN_RECORD_FAILED', error: 'Scan could not be recorded / Imbasan tidak dapat direkodkan' });
   }
