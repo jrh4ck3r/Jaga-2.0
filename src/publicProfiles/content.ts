@@ -21,7 +21,7 @@ export const founder = {
   introduction: 'I build practical digital tools that help businesses work better. My interests span web development, AI and digital business solutions. Through JAGA Technologies, I am focused on making essential emergency information easier to access.',
   // Populate only with an explicitly approved professional URL or photograph.
   professionalWebsite: '' as string,
-  photograph: '' as string,
+  photograph: '/founder-portrait.jpg' as string,
 };
 
 export const profileMetadata = {

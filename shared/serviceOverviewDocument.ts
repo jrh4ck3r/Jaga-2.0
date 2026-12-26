@@ -24,7 +24,7 @@ export function buildServiceOverviewDocument(
 ): CorporateDocument {
   const bm = input.language === 'bm';
   const stickerRate = input.stickerUnitPrice || '5.00';
-  const support = input.supportContact || 'business@jagamy.com';
+  const support = input.supportContact || 'jagamybiz@gmail.com';
   const site = input.worksiteName || 'Designated operational facilities & worksites';
   const org = input.organizationName || input.recipient.split('\n')[0] || 'Client Organization';
 

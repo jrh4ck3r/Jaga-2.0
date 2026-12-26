@@ -299,7 +299,7 @@ export function AdminDocumentCentre({
   const [worksiteName, setWorksiteName] = useState('');
   const [billingCutoff, setBillingCutoff] = useState('Last business day of each calendar month at 17:00 MYT');
   const [supportTerms, setSupportTerms] = useState('Standard business hours (Monday to Friday, 9:00 AM - 6:00 PM MYT)');
-  const [supportContact, setSupportContact] = useState('business@jagamy.com');
+  const [supportContact, setSupportContact] = useState('jagamybiz@gmail.com');
 
   // Invoice Specific Snapshot fields
   const [billingPeriodStart, setBillingPeriodStart] = useState(() => {

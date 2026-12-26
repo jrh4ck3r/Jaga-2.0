@@ -555,10 +555,10 @@ export function WorkforcePortalPage({
                     {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
                   </a>
                   <a
-                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    href="mailto:jagamybiz@gmail.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
                     className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
                   >
-                    business@jagamy.com
+                    jagamybiz@gmail.com
                   </a>
                 </div>
               </div>
@@ -602,10 +602,10 @@ export function WorkforcePortalPage({
                     {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
                   </a>
                   <a
-                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    href="mailto:jagamybiz@gmail.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
                     className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
                   >
-                    business@jagamy.com
+                    jagamybiz@gmail.com
                   </a>
                 </div>
               </div>
@@ -646,10 +646,10 @@ export function WorkforcePortalPage({
                     {lang === 'bm' ? 'Mohon Sebut Harga Naik Taraf' : 'Request Upgrade Quotation'}
                   </a>
                   <a
-                    href="mailto:business@jagamy.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
+                    href="mailto:jagamybiz@gmail.com?subject=JAGA%20Workforce%20Professional%20Upgrade%20Enquiry"
                     className="px-5 py-2.5 rounded-full bg-white/5 border border-white/15 text-white/80 hover:text-white text-xs font-mono transition"
                   >
-                    business@jagamy.com
+                    jagamybiz@gmail.com
                   </a>
                 </div>
               </div>

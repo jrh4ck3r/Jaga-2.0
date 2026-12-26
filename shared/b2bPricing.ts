@@ -4,7 +4,7 @@ export type B2BPlanId = 'essential' | 'professional' | 'enterprise';
 export const B2B_CONTACT = {
   whatsappNumber: '601171113184',
   whatsappUrlBase: 'https://wa.me/601171113184',
-  email: 'business@jagamy.com',
+  email: 'jagamybiz@gmail.com',
 } as const;
 
 export interface B2BBilingualText {

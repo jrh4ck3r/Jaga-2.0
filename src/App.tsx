@@ -2092,6 +2092,19 @@ export default function App() {
                 >
                   {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
                 </a>
+
+                <a
+                  href="/founder"
+                  className="pl-1.5 pr-3.5 py-1 rounded-full text-xs font-medium text-white/80 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.10] flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  title={lang === 'bm' ? 'Kad Hubungan Pengasas' : 'Founder Business Card'}
+                >
+                  <img
+                    src="/founder-portrait.jpg"
+                    alt="Tharshann Rao"
+                    className="w-5 h-5 rounded-full object-cover object-top ring-1 ring-amber-400/50 shrink-0"
+                  />
+                  <span>{lang === 'bm' ? 'Pengasas' : 'Founder'}</span>
+                </a>
               </nav>
 
               {/* Smart Right Cluster: Language + Single Account/Workspace Switcher */}
@@ -2282,6 +2295,18 @@ export default function App() {
                     className="block w-full text-left py-2 text-white/85 hover:text-white font-medium text-sm flex items-center gap-2"
                   >
                     <Building2 size={16} className="text-[#FF2A2A]" /> {lang === 'bm' ? 'Profil Syarikat' : 'Company Profile'}
+                  </a>
+                  <a
+                    href="/founder"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-left py-2 text-amber-200 hover:text-white font-medium text-sm flex items-center gap-2.5"
+                  >
+                    <img
+                      src="/founder-portrait.jpg"
+                      alt="Tharshann Rao"
+                      className="w-5 h-5 rounded-full object-cover object-top ring-1 ring-amber-400/50 shrink-0"
+                    />
+                    <span>{lang === 'bm' ? 'Kad Pengasas' : 'Founder Card'}</span>
                   </a>
                   <button
                     onClick={() => { setPage('shop'); setMobileMenuOpen(false); }}
@@ -7281,12 +7306,12 @@ export default function App() {
                             ? 'Saya ingin bertanya mengenai JAGA.'
                             : 'I would like to enquire about JAGA.'
                       );
-                      window.location.href = `mailto:business@jagamy.com?subject=${subject}&body=${body}`;
+                      window.location.href = `mailto:jagamybiz@gmail.com?subject=${subject}&body=${body}`;
                       setFooterEnquiryEmail('');
                       showToast(
                         lang === 'bm'
-                          ? 'Membuka e-mel pertanyaan ke business@jagamy.com...'
-                          : 'Opening email enquiry to business@jagamy.com...',
+                          ? 'Membuka e-mel pertanyaan ke jagamybiz@gmail.com...'
+                          : 'Opening email enquiry to jagamybiz@gmail.com...',
                         'success'
                       );
                     }}
@@ -7404,10 +7429,10 @@ export default function App() {
                       +60 11-7111 3184
                     </a>
                     <a
-                      href="mailto:business@jagamy.com"
+                      href="mailto:jagamybiz@gmail.com"
                       className="block hover:text-white transition-colors"
                     >
-                      business@jagamy.com
+                      jagamybiz@gmail.com
                     </a>
                     <div className="pt-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-emerald-400 uppercase">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
