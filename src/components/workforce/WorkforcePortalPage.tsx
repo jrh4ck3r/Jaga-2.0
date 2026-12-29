@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../lib/translations';
 import { db } from '../../lib/db';
+import { CountUp } from '../reactbits';
 import {
   ORG_MEMBER_ROLES,
   canManageOrgMembers,
@@ -167,7 +168,7 @@ export function WorkforcePortalPage({
 
   if (isLoadingOrgs) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-16 text-center text-white/50 text-sm">
+      <div className="min-h-screen w-full swiss-paper-canvas swiss-ambient-wash text-[#52525B] flex items-center justify-center px-4 py-16 text-sm font-mono uppercase tracking-wider">
         {lang === 'bm' ? 'Memuatkan Portal Keselamatan Pekerja...' : 'Loading JAGA Workforce Safety Portal...'}
       </div>
     );
@@ -175,13 +176,13 @@ export function WorkforcePortalPage({
 
   if (orgs.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16">
-        <div className="liquid-glass rounded-3xl border border-white/15 p-8 text-center space-y-4">
-          <Building2 size={36} className="mx-auto text-amber-400" />
-          <h2 className="text-2xl font-display font-black text-white">
+      <div className="min-h-screen w-full swiss-paper-canvas swiss-ambient-wash flex items-center justify-center px-4 py-16">
+        <div className="max-w-xl w-full swiss-acrylic-glass-strong rounded-3xl p-8 text-center space-y-4">
+          <Building2 size={36} className="mx-auto text-[#B45309]" />
+          <h2 className="text-2xl font-display font-black text-[#111113]">
             {lang === 'bm' ? 'Tiada Akses Organisasi B2B' : 'No B2B Organization Access Yet'}
           </h2>
-          <p className="text-xs text-white/65 leading-relaxed">
+          <p className="text-xs text-[#52525B] leading-relaxed">
             {lang === 'bm'
               ? 'Akaun anda belum dipautkan kepada mana-mana syarikat di JAGA Workforce. Minta Pemilik Syarikat atau Pentadbir JAGA menjemput emel anda.'
               : 'Your account has not been assigned to any organization in JAGA Workforce yet. Ask your Company Owner or JAGA Admin to add your email.'}
@@ -189,7 +190,7 @@ export function WorkforcePortalPage({
           <button
             type="button"
             onClick={onBackHome}
-            className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-5 py-2.5 rounded-2xl cursor-pointer"
+            className="bg-[#111113] hover:bg-[#27272A] text-[#F5F3EE] font-bold text-xs px-6 py-2.5 rounded-full cursor-pointer transition"
           >
             {lang === 'bm' ? 'Kembali' : 'Back to Dashboard'}
           </button>
@@ -237,31 +238,38 @@ export function WorkforcePortalPage({
   const activeNavItem = navTabs.find((item) => item.id === activeTab) || navTabs[0];
 
   return (
-    <div className="min-h-screen w-full lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      {/* FLUSH ATTACHED LEFT WORKFORCE SIDEBAR */}
-      <aside className="bg-[#060911]/95 backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-white/[0.08] lg:sticky lg:top-0 lg:h-screen flex flex-col justify-between">
-        <div className="p-4 border-b border-white/[0.08] flex items-center gap-2.5">
-          <img
-            src="/logo.png"
-            alt="jagamy Logo"
-            className="h-8 w-auto object-contain drop-shadow-[0_0_10px_rgba(255,42,42,0.45)] shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="text-xs font-display font-black tracking-tight text-white truncate">
-              JAGA <span className="text-[#FF2A2A]">WORKFORCE</span>
+    <div className="min-h-screen w-full swiss-paper-canvas swiss-ambient-wash text-[#111113] flex flex-col">
+      {/* Tier 1: Sticky Frosted Daylight Architectural Masthead */}
+      <header className="sticky top-0 z-30 swiss-nav-glass text-[#111113]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <img
+              src="/logo.png"
+              alt="jagamy Logo"
+              className="h-8 w-auto object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-display font-black tracking-tight text-[#111113] whitespace-nowrap">
+                  JAGA <span className="text-[#DC1E28]">WORKFORCE</span>
+                </span>
+                <span className="text-[9px] font-mono uppercase font-black px-2 py-0.5 rounded-full bg-[#111113] text-[#F5F3EE] whitespace-nowrap">
+                  {ROLE_LABELS[role]?.[lang] || role}
+                </span>
+                <span
+                  className={`text-[9px] font-mono uppercase font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${planTier === 'workforce_safety_pro'
+                    ? 'bg-emerald-600/12 text-[#047857] border border-emerald-700/20'
+                    : 'bg-white/80 text-[#52525B] border border-[#111113]/12'
+                    }`}
+                >
+                  {planTier === 'workforce_safety_pro' ? 'PRO' : 'ESSENTIAL'}
+                </span>
+              </div>
+              <p className="text-[10px] font-mono text-[#52525B] truncate hidden sm:block mt-0.5">
+                {activeNavItem.label} / {activeOrg?.name || 'Portal'}
+              </p>
             </div>
-            <div className="text-[10px] font-mono uppercase text-white/45 truncate">
-              Safety Management
-            </div>
-          </div>
-        </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-          {/* Organization Selector */}
-          <div className="space-y-1.5">
-            <label className="block text-[10px] font-mono uppercase tracking-wider text-white/45 px-1">
-              {lang === 'bm' ? 'Organisasi Aktif' : 'Organization'}
-            </label>
             {orgs.length > 1 ? (
               <select
                 value={selectedOrgId}
@@ -269,7 +277,7 @@ export function WorkforcePortalPage({
                   setSelectedOrgId(e.target.value);
                   window.history.pushState({}, '', `/workforce/${e.target.value}`);
                 }}
-                className="w-full rounded-xl bg-slate-950/80 border border-white/15 px-3 py-2 text-xs text-white font-bold cursor-pointer"
+                className="rounded-full swiss-input-light px-3.5 py-1.5 text-xs font-bold cursor-pointer max-w-[200px]"
               >
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -278,14 +286,35 @@ export function WorkforcePortalPage({
                 ))}
               </select>
             ) : (
-              <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-xs font-bold text-white truncate">
+              <span className="hidden md:inline-block rounded-full bg-white/80 border border-[#111113]/12 px-3 py-1 text-xs font-bold text-[#111113] truncate max-w-[200px]">
                 {activeOrg?.name || 'Organization Portal'}
-              </div>
+              </span>
             )}
           </div>
 
-          {/* Vertical Nav Rail */}
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadOrgData(selectedOrgId)}
+              className="swiss-acrylic-glass hover:bg-white text-[#111113] font-bold text-xs px-3.5 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <RefreshCw size={13} className={isLoadingDashboard ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">{lang === 'bm' ? 'Muat Semula' : 'Refresh'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="bg-[#111113] hover:bg-[#27272A] text-[#F5F3EE] font-bold text-xs px-4 py-1.5 rounded-full transition cursor-pointer whitespace-nowrap"
+            >
+              ← {lang === 'bm' ? 'Dashboard' : 'Dashboard'}
+            </button>
+          </div>
+        </div>
+
+        {/* Tier 2: Full-Width Architectural Numbered Index Strip */}
+        <div className="bg-[#EFECE4]/90 border-t border-[#111113]/10">
+          <nav className="max-w-[1440px] mx-auto px-4 sm:px-8 flex items-center gap-1 overflow-x-auto">
             {navTabs.map((tab, idx) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -294,20 +323,18 @@ export function WorkforcePortalPage({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition shrink-0 cursor-pointer border ${isActive
-                      ? 'bg-gradient-to-r from-red-600/22 to-white/[0.06] text-white border-red-500/40 border-l-2 border-l-[#FF2A2A] shadow-lg'
-                      : 'text-white/65 hover:text-white hover:bg-white/[0.05] border-transparent'
+                  className={`relative px-3.5 py-3 text-xs flex items-center gap-2 transition shrink-0 whitespace-nowrap border-b-2 cursor-pointer ${isActive
+                    ? 'border-[#DC1E28] text-[#111113] font-black'
+                    : 'border-transparent text-[#52525B] hover:text-[#111113] font-semibold'
                     }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <span className={`font-mono text-[10px] shrink-0 ${isActive ? 'text-[#FF4D4D]' : 'text-white/35'}`}>
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <Icon size={15} className={isActive ? 'text-[#FF2A2A]' : 'text-white/50'} />
-                    <span className="whitespace-nowrap">{tab.label}</span>
+                  <span className={`font-mono text-[10px] shrink-0 ${isActive ? 'text-[#DC1E28]' : 'text-[#71717A]'}`}>
+                    {String(idx + 1).padStart(2, '0')}
                   </span>
+                  <Icon size={14} className={isActive ? 'text-[#DC1E28]' : 'text-[#52525B]'} />
+                  <span>{tab.label}</span>
                   {typeof (tab as any).badge === 'number' && (tab as any).badge > 0 && (
-                    <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-red-600/25 text-red-300 border border-red-500/35">
+                    <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-full bg-[#DC1E28] text-white leading-none">
                       {(tab as any).badge}
                     </span>
                   )}
@@ -316,113 +343,58 @@ export function WorkforcePortalPage({
             })}
           </nav>
         </div>
+      </header>
 
-        {/* Role & Tier Summary + Back Footer */}
-        <div className="p-3.5 border-t border-white/[0.08] space-y-2.5 shrink-0">
-          <div className="hidden lg:block space-y-1.5 px-1">
-            <div className="flex items-center justify-between text-[10px] font-mono">
-              <span className="text-white/45">ROLE</span>
-              <span className="text-amber-300 font-bold uppercase">{ROLE_LABELS[role]?.[lang] || role}</span>
-            </div>
-            <div className="flex items-center justify-between text-[10px] font-mono">
-              <span className="text-white/45">PLAN</span>
-              <span className={planTier === 'workforce_safety_pro' ? 'text-emerald-300 font-bold' : 'text-white/75 font-bold'}>
-                {planTier === 'workforce_safety_pro' ? 'PROFESSIONAL' : 'ESSENTIAL'}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition text-center cursor-pointer"
-          >
-            ← {lang === 'bm' ? 'Kembali ke Dashboard' : 'Back to Dashboard'}
-          </button>
-        </div>
-      </aside>
-
-      {/* MAIN CONTENT COLUMN */}
-      <div className="min-w-0 flex flex-col min-h-screen">
-        {/* FLUSH STICKY WORKSPACE HEADER */}
-        <div className="sticky top-0 z-30 bg-[#04060B]/80 backdrop-blur-xl border-b border-white/[0.08] px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-mono uppercase font-black px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                {ROLE_LABELS[role]?.[lang] || role}
-              </span>
-              <span
-                className={`text-[10px] font-mono uppercase font-bold px-2.5 py-0.5 rounded-full ${planTier === 'workforce_safety_pro'
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-white/10 text-white/70 border border-white/15'
-                  }`}
-              >
-                {planTier === 'workforce_safety_pro' ? 'Professional' : 'Essential'}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white truncate">
-              {activeNavItem.label} / <span className="text-white/65 font-semibold">{activeOrg?.name || 'Portal'}</span>
-            </h1>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => loadOrgData(selectedOrgId)}
-            className="liquid-glass-pill hover:bg-white/10 text-white/85 font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
-          >
-            <RefreshCw size={13} className={isLoadingDashboard ? 'animate-spin' : ''} />
-            <span>{lang === 'bm' ? 'Muat Semula' : 'Refresh'}</span>
-          </button>
-        </div>
-
-        <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 sm:p-8 space-y-6">
+      {/* Tier 3: Daylight Main Workspace Surface */}
+      <div className="swiss-workspace-surface flex-1 w-full">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6">
 
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              {/* Sentinel 6-Cell Hairline Telemetry Bar */}
-              <div className="sentinel-card rounded-3xl overflow-hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+              {/* 6-Cell Swiss Architectural Telemetry Rail */}
+              <div className="swiss-acrylic-glass-strong rounded-[24px] overflow-hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#111113]/10">
                 <div className="p-4 sm:p-5">
-                  <div className="flex items-center justify-between text-white/45 mb-2">
-                    <span className="text-[10px] font-mono uppercase">01 {lang === 'bm' ? 'Pekerja' : 'Workforce'}</span>
-                    <Users size={14} className="text-white/45" />
+                  <div className="flex items-center justify-between text-[#52525B] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">01 {lang === 'bm' ? 'Pekerja' : 'Workforce'}</span>
+                    <Users size={14} className="text-[#71717A]" />
                   </div>
-                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.totalWorkforce}</p>
-                </div>
-                <div className="p-4 sm:p-5">
-                  <div className="flex items-center justify-between text-white/45 mb-2">
-                    <span className="text-[10px] font-mono uppercase">02 {lang === 'bm' ? 'Tapak Aktif' : 'Active Sites'}</span>
-                    <MapPin size={14} className="text-white/45" />
-                  </div>
-                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.activeSites}</p>
-                </div>
-                <div className="p-4 sm:p-5 bg-emerald-500/[0.03]">
-                  <div className="flex items-center justify-between text-emerald-300/70 mb-2">
-                    <span className="text-[10px] font-mono uppercase">03 {lang === 'bm' ? 'Kesediaan' : 'Readiness'}</span>
-                    <ShieldCheck size={14} className="text-emerald-400" />
-                  </div>
-                  <p className="text-3xl font-display font-extrabold text-emerald-400 tabular-nums">{kpis.readinessPct}%</p>
-                </div>
-                <div className="p-4 sm:p-5 bg-amber-500/[0.03]">
-                  <div className="flex items-center justify-between text-amber-300/75 mb-2">
-                    <span className="text-[10px] font-mono uppercase">04 {lang === 'bm' ? 'Belum Disemak' : 'Pending'}</span>
-                    <AlertTriangle size={14} className="text-amber-300" />
-                  </div>
-                  <p className="text-3xl font-display font-extrabold text-amber-300 tabular-nums">{kpis.pendingReportsCount}</p>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums"><CountUp to={kpis.totalWorkforce} duration={0.9} /></p>
                 </div>
                 <div className="p-4 sm:p-5">
-                  <div className="flex items-center justify-between text-white/45 mb-2">
-                    <span className="text-[10px] font-mono uppercase">05 {lang === 'bm' ? 'Tindakan' : 'Actions'}</span>
-                    <Clock size={14} className="text-white/55" />
+                  <div className="flex items-center justify-between text-[#52525B] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">02 {lang === 'bm' ? 'Tapak Aktif' : 'Active Sites'}</span>
+                    <MapPin size={14} className="text-[#71717A]" />
                   </div>
-                  <p className="text-3xl font-display font-extrabold text-white tabular-nums">{kpis.openActionsCount ?? 0}</p>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums"><CountUp to={kpis.activeSites} duration={0.9} /></p>
                 </div>
-                <div className={`p-4 sm:p-5 ${(kpis.overdueActionsCount ?? 0) > 0 ? 'bg-red-950/35' : ''}`}>
-                  <div className="flex items-center justify-between text-red-300/80 mb-2">
-                    <span className="text-[10px] font-mono uppercase">06 {lang === 'bm' ? 'Lewat Tempoh' : 'Overdue'}</span>
-                    <Activity size={14} className="text-red-400" />
+                <div className="p-4 sm:p-5 bg-emerald-600/[0.04]">
+                  <div className="flex items-center justify-between text-[#047857] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">03 {lang === 'bm' ? 'Kesediaan' : 'Readiness'}</span>
+                    <ShieldCheck size={14} className="text-[#047857]" />
                   </div>
-                  <p className="text-3xl font-display font-extrabold text-red-400 tabular-nums">{kpis.overdueActionsCount ?? 0}</p>
+                  <p className="text-3xl font-display font-extrabold text-emerald-400 tabular-nums"><CountUp to={kpis.readinessPct} suffix="%" duration={0.9} /></p>
+                </div>
+                <div className="p-4 sm:p-5 bg-amber-500/[0.05]">
+                  <div className="flex items-center justify-between text-[#B45309] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">04 {lang === 'bm' ? 'Belum Disemak' : 'Pending'}</span>
+                    <AlertTriangle size={14} className="text-[#B45309]" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-amber-300 tabular-nums"><CountUp to={kpis.pendingReportsCount} duration={0.9} /></p>
+                </div>
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-center justify-between text-[#52525B] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">05 {lang === 'bm' ? 'Tindakan' : 'Actions'}</span>
+                    <Clock size={14} className="text-[#71717A]" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-white tabular-nums"><CountUp to={kpis.openActionsCount ?? 0} duration={0.9} /></p>
+                </div>
+                <div className={`p-4 sm:p-5 ${(kpis.overdueActionsCount ?? 0) > 0 ? 'bg-[#DC1E28]/[0.06]' : ''}`}>
+                  <div className="flex items-center justify-between text-[#DC1E28] mb-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider">06 {lang === 'bm' ? 'Lewat Tempoh' : 'Overdue'}</span>
+                    <Activity size={14} className="text-[#DC1E28]" />
+                  </div>
+                  <p className="text-3xl font-display font-extrabold text-red-400 tabular-nums"><CountUp to={kpis.overdueActionsCount ?? 0} duration={0.9} /></p>
                 </div>
               </div>
 
