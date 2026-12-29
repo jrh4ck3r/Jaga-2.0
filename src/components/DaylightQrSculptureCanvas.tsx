@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import QRCode from 'qrcode';
+import { motion, AnimatePresence } from 'motion/react';
 
 export type SculptureInspectMode = 'studio' | 'scan' | 'exploded';
 
@@ -353,8 +354,8 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 60);
-    camera.position.set(0, 0.16, 10.2);
-    camera.lookAt(0.24, 0, 0);
+    camera.position.set(0, 0.12, 10.6);
+    camera.lookAt(0.08, -0.14, 0);
 
     // Dark-stage studio lighting rig matching the original JAGA Sentinel #04060B hero
     const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.25);
@@ -377,8 +378,8 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
 
     // --- OBJECT 1: Frosted Crystal Acrylic Emergency ID Card ---
     const cardGroup = new THREE.Group();
-    const cardW = 2.65;
-    const cardH = 3.72;
+    const cardW = 2.46;
+    const cardH = 3.46;
     const cardDepth = 0.14;
     const cardShape = roundedRectShape(cardW, cardH, 0.24);
     const cardGeo = new THREE.ExtrudeGeometry(cardShape, {
@@ -468,13 +469,13 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     laserHalo.position.set(0, 0, cardDepth / 2 + 0.16);
     cardGroup.add(laserHalo);
 
-    cardGroup.position.set(-0.56, 0.18, 0.42);
-    cardGroup.rotation.set(0.06, 0.18, 0.17);
+    cardGroup.position.set(-1.12, 0.22, 0.28);
+    cardGroup.rotation.set(0.05, 0.14, 0.07);
     stageGroup.add(cardGroup);
 
     // --- OBJECT 2: Circular Matte-Black & Signal-Red Helmet QR Sticker ---
     const discGroup = new THREE.Group();
-    const discRadius = 1.18;
+    const discRadius = 1.00;
     const discThickness = 0.075;
     const discGeo = new THREE.CylinderGeometry(discRadius, discRadius, discThickness, 64);
     discGeo.rotateX(Math.PI / 2);
@@ -510,9 +511,108 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     stickerBackMesh.position.set(0, 0, -(discThickness / 2 + 0.004));
     discGroup.add(stickerBackMesh);
 
-    discGroup.position.set(1.36, 0.18, -0.32);
-    discGroup.rotation.set(0.05, -0.16, -0.12);
+    discGroup.position.set(1.48, -0.02, 0.08);
+    discGroup.rotation.set(0.04, -0.14, -0.08);
     stageGroup.add(discGroup);
+
+    // 3D Crimson Scan Ring around the circular helmet sticker (lights up in 'scan' mode)
+    const discScanRingGeo = new THREE.TorusGeometry(discRadius + 0.08, 0.018, 12, 72);
+    const discScanRingMat = new THREE.MeshBasicMaterial({
+      color: 0xff2a2a,
+      transparent: true,
+      opacity: 0,
+    });
+    const discScanRing = new THREE.Mesh(discScanRingGeo, discScanRingMat);
+    discScanRing.position.set(0, 0, discThickness / 2 + 0.04);
+    discGroup.add(discScanRing);
+
+    // Subtle 3D Orbital Telemetry Particle Ring + Micro Studio Dust (GLSL Points)
+    const ringCount = 420;
+    const dustCount = 120;
+    const totalPts = ringCount + dustCount;
+    const ptPos = new Float32Array(totalPts * 3);
+    const ptSize = new Float32Array(totalPts);
+    const ptAccent = new Float32Array(totalPts);
+
+    for (let i = 0; i < ringCount; i++) {
+      const a = (i / ringCount) * Math.PI * 2;
+      const spread = (((i * 37) % 100) / 100 - 0.5) * 0.24;
+      const rx = 2.95 + spread;
+      const ry = 0.08 * Math.sin(a * 3.0) + (((i * 53) % 100) / 100 - 0.5) * 0.14;
+      const rz = 2.15 + spread * 0.7;
+      ptPos[i * 3] = Math.cos(a) * rx;
+      ptPos[i * 3 + 1] = ry;
+      ptPos[i * 3 + 2] = Math.sin(a) * rz;
+      ptSize[i] = 0.65 + ((i * 29) % 100) / 130;
+      ptAccent[i] = i % 5 === 0 ? 1.0 : 0.15;
+    }
+
+    for (let i = 0; i < dustCount; i++) {
+      const idx = ringCount + i;
+      const t1 = Math.sin(i * 12.9898) * 43758.5453;
+      const t2 = Math.sin(i * 78.233) * 19341.123;
+      const t3 = Math.sin(i * 45.164) * 28491.771;
+      const r1 = t1 - Math.floor(t1);
+      const r2 = t2 - Math.floor(t2);
+      const r3 = t3 - Math.floor(t3);
+      ptPos[idx * 3] = (r1 - 0.5) * 7.2;
+      ptPos[idx * 3 + 1] = (r2 - 0.5) * 5.0;
+      ptPos[idx * 3 + 2] = (r3 - 0.5) * 3.4 - 0.8;
+      ptSize[idx] = 0.42 + r1 * 0.55;
+      ptAccent[idx] = i % 4 === 0 ? 0.85 : 0.0;
+    }
+
+    const orbitGeo = new THREE.BufferGeometry();
+    orbitGeo.setAttribute('position', new THREE.BufferAttribute(ptPos, 3));
+    orbitGeo.setAttribute('a_size', new THREE.BufferAttribute(ptSize, 1));
+    orbitGeo.setAttribute('a_accent', new THREE.BufferAttribute(ptAccent, 1));
+
+    const orbitMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        u_time: { value: 0 },
+        u_boost: { value: 0 },
+      },
+      vertexShader: `
+        attribute float a_size;
+        attribute float a_accent;
+        uniform float u_time;
+        uniform float u_boost;
+        varying float v_accent;
+        varying float v_alpha;
+        void main() {
+          vec3 p = position;
+          p.y += sin(u_time * 0.65 + p.x * 0.8) * 0.05;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = (18.0 + u_boost * 6.0) * a_size * (1.0 / max(1.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+          v_accent = a_accent;
+          v_alpha = 0.28 + u_boost * 0.26 + 0.12 * smoothstep(-3.0, 2.0, p.z);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        varying float v_accent;
+        varying float v_alpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          float a = smoothstep(0.5, 0.0, d);
+          a *= a;
+          vec3 baseCol = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.17, 0.17), v_accent);
+          gl_FragColor = vec4(baseCol, a * v_alpha);
+        }
+      `,
+    });
+
+    const orbitGroup = new THREE.Group();
+    orbitGroup.position.set(0.18, 0.02, -0.55);
+    orbitGroup.rotation.x = 0.36;
+    orbitGroup.rotation.z = -0.14;
+    const orbitPoints = new THREE.Points(orbitGeo, orbitMat);
+    orbitGroup.add(orbitPoints);
+    stageGroup.add(orbitGroup);
 
     let disposed = false;
     let cardTex: THREE.CanvasTexture | null = null;
@@ -590,13 +690,23 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     const onResize = () => {
       const next = getSize();
       camera.aspect = next.w / next.h;
-      const isNarrow = next.w < 430;
-      camera.position.z = isNarrow ? 11.4 : next.w < 540 ? 10.6 : 10.2;
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(34 / 2));
+      const minZForWidth = 3.15 / (tanHalfFov * Math.max(0.7, camera.aspect));
+      camera.position.z = Math.max(10.4, Math.min(14.0, minZForWidth));
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(next.w, next.h);
       if (prefersReduced) renderer.render(scene, camera);
     };
+
+    let isVisible = true;
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(container);
 
     onResize();
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
@@ -615,7 +725,7 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     } else {
       const animate = () => {
         rafId = window.requestAnimationFrame(animate);
-        if (document.hidden) return;
+        if (document.hidden || !isVisible) return;
 
         const t = clock.getElapsedTime();
         const mode = modeRef.current;
@@ -630,13 +740,13 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
         const floatDisc = Math.sin(t * 0.95 + 1.4) * 0.07;
 
         // Mode-specific 3D targets
-        const targetCardX = mode === 'scan' ? -0.15 : mode === 'exploded' ? -0.72 : -0.56;
-        const targetCardZ = mode === 'scan' ? 0.95 : mode === 'exploded' ? 0.35 : 0.42;
-        const targetCardRotY = mode === 'scan' ? 0.02 : mode === 'exploded' ? 0.48 : 0.18;
-        const targetCardRotZ = mode === 'scan' ? 0.0 : mode === 'exploded' ? 0.08 : 0.17;
+        const targetCardX = mode === 'scan' ? -1.06 : mode === 'exploded' ? -1.16 : -1.12;
+        const targetCardZ = mode === 'scan' ? 0.72 : mode === 'exploded' ? 0.24 : 0.28;
+        const targetCardRotY = mode === 'scan' ? 0.02 : mode === 'exploded' ? 0.42 : 0.14;
+        const targetCardRotZ = mode === 'scan' ? 0.0 : mode === 'exploded' ? 0.05 : 0.07;
 
         cardGroup.position.x += (targetCardX - pointerCurrent.x * 0.10 - cardGroup.position.x) * 0.08;
-        cardGroup.position.y += (0.20 + floatCard + scrollCurrent * 0.25 - cardGroup.position.y) * 0.08;
+        cardGroup.position.y += (0.22 + floatCard + scrollCurrent * 0.22 - cardGroup.position.y) * 0.08;
         cardGroup.position.z += (targetCardZ - cardGroup.position.z) * 0.08;
 
         cardGroup.rotation.x += (0.04 + pointerCurrent.y * 0.08 + dragCurrent.pitch - cardGroup.rotation.x) * 0.08;
@@ -644,9 +754,9 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
         cardGroup.rotation.z += (targetCardRotZ - pointerCurrent.x * 0.02 - cardGroup.rotation.z) * 0.08;
 
         // Exploded hardware layers interpolation
-        const faceZTarget = mode === 'exploded' ? 0.56 : cardDepth / 2 + 0.048;
-        const backZTarget = mode === 'exploded' ? -0.56 : -(cardDepth / 2 + 0.048);
-        const clampOffset = mode === 'exploded' ? 0.38 : 0.03;
+        const faceZTarget = mode === 'exploded' ? 0.52 : cardDepth / 2 + 0.048;
+        const backZTarget = mode === 'exploded' ? -0.52 : -(cardDepth / 2 + 0.048);
+        const clampOffset = mode === 'exploded' ? 0.34 : 0.03;
         const acrylicZTarget = mode === 'exploded' ? -0.06 : 0;
 
         cardFaceMesh.position.z += (faceZTarget - cardFaceMesh.position.z) * 0.09;
@@ -656,14 +766,15 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
         acrylicMesh.position.z += (acrylicZTarget - acrylicMesh.position.z) * 0.09;
 
         // Helmet disc positioning per mode
-        const discXTarget = mode === 'exploded' ? 1.72 : mode === 'scan' ? 1.56 : 1.36;
-        const discZTarget = mode === 'exploded' ? -0.82 : mode === 'scan' ? -0.68 : -0.32;
+        const discXTarget = mode === 'exploded' ? 1.66 : mode === 'scan' ? 1.56 : 1.48;
+        const discZTarget = mode === 'exploded' ? -0.35 : mode === 'scan' ? -0.16 : 0.08;
+        const discRotYTarget = mode === 'exploded' ? -0.22 : -0.14;
         discGroup.position.x += (discXTarget + pointerCurrent.x * 0.16 - discGroup.position.x) * 0.08;
-        discGroup.position.y += (0.18 + floatDisc - scrollCurrent * 0.18 - discGroup.position.y) * 0.08;
+        discGroup.position.y += (-0.02 + floatDisc - scrollCurrent * 0.15 - discGroup.position.y) * 0.08;
         discGroup.position.z += (discZTarget - discGroup.position.z) * 0.08;
-        discGroup.rotation.x += (0.05 + pointerCurrent.y * 0.1 + dragCurrent.pitch * 0.6 - discGroup.rotation.x) * 0.08;
-        discGroup.rotation.y += (-0.16 + pointerCurrent.x * 0.2 + dragCurrent.yaw * 0.6 + scrollCurrent * 0.26 - discGroup.rotation.y) * 0.08;
-        discGroup.rotation.z = -0.12 + Math.sin(t * 0.5) * 0.03;
+        discGroup.rotation.x += (0.04 + pointerCurrent.y * 0.1 + dragCurrent.pitch * 0.6 - discGroup.rotation.x) * 0.08;
+        discGroup.rotation.y += (discRotYTarget + pointerCurrent.x * 0.2 + dragCurrent.yaw * 0.6 + scrollCurrent * 0.26 - discGroup.rotation.y) * 0.08;
+        discGroup.rotation.z = -0.08 + Math.sin(t * 0.5) * 0.025;
 
         // 3D Scan Laser Beam sweep in 'scan' mode
         const laserActive = mode === 'scan';
@@ -676,9 +787,20 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
         laserBar.position.y = sweepY;
         laserHalo.position.y = sweepY;
 
-        camera.position.x = pointerCurrent.x * 0.20;
-        camera.position.y = 0.16 - pointerCurrent.y * 0.10;
-        camera.lookAt(0.24, 0.05, 0);
+        // Synchronize helmet sticker scan ring & orbital particle halo
+        const targetRingOp = laserActive ? 0.78 + Math.sin(t * 4.5) * 0.16 : 0;
+        discScanRingMat.opacity += (targetRingOp - discScanRingMat.opacity) * 0.1;
+        const ringScale = laserActive ? 1.0 + Math.sin(t * 3.0) * 0.045 : 0.96;
+        discScanRing.scale.setScalar(ringScale);
+
+        orbitMat.uniforms.u_time.value = t;
+        const targetBoost = laserActive ? 1.0 : mode === 'exploded' ? 0.55 : 0.0;
+        orbitMat.uniforms.u_boost.value += (targetBoost - orbitMat.uniforms.u_boost.value) * 0.08;
+        orbitPoints.rotation.y = t * (laserActive ? 0.18 : 0.09) + dragCurrent.yaw * 0.25;
+
+        camera.position.x = pointerCurrent.x * 0.18;
+        camera.position.y = 0.12 - pointerCurrent.y * 0.08;
+        camera.lookAt(0.08, -0.14, 0);
 
         renderer.render(scene, camera);
       };
@@ -688,6 +810,7 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
+      io.disconnect();
       window.removeEventListener('pointermove', onWindowPointerMove);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
@@ -708,6 +831,10 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
       laserBarMat.dispose();
       laserHaloGeo.dispose();
       laserHaloMat.dispose();
+      discScanRingGeo.dispose();
+      discScanRingMat.dispose();
+      orbitGeo.dispose();
+      orbitMat.dispose();
       discGeo.dispose();
       discEdgeMat.dispose();
       stickerFaceGeo.dispose();
@@ -741,11 +868,30 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     );
   }
 
-  const modes: Array<{ id: SculptureInspectMode; labelEn: string; labelBm: string }> = [
-    { id: 'studio', labelEn: '01 Studio', labelBm: '01 Studio' },
-    { id: 'scan', labelEn: '02 Scan Laser', labelBm: '02 Imbas Laser' },
-    { id: 'exploded', labelEn: '03 Exploded 3D', labelBm: '03 Lapisan 3D' },
+  const modes: Array<{ id: SculptureInspectMode; labelEn: string; labelBm: string; hudEn: string; hudBm: string }> = [
+    {
+      id: 'studio',
+      labelEn: '01 Studio',
+      labelBm: '01 Studio',
+      hudEn: '61x64MM UV-RESISTANT QR · DUAL B2B & B2C HARDWARE',
+      hudBm: 'QR KALIS UV 61x64MM · PERKAKASAN B2B & B2C',
+    },
+    {
+      id: 'scan',
+      labelEn: '02 Scan Laser',
+      labelBm: '02 Imbas Laser',
+      hudEn: 'OPTICAL TRIAGE < 2.0S · APP-FREE BROWSER DECODE',
+      hudBm: 'IMBASAN OPTIK < 2.0S · AKSES PELAYAR TANPA APLIKASI',
+    },
+    {
+      id: 'exploded',
+      labelEn: '03 Exploded 3D',
+      labelBm: '03 Lapisan 3D',
+      hudEn: 'FROSTED ACRYLIC + UV POLYMER + ANODIZED CLAMP',
+      hudBm: 'AKRILIK + POLIMER UV + KLIP ANODIZED',
+    },
   ];
+  const activeModeMeta = modes.find((m) => m.id === inspectMode) ?? modes[0];
 
   return (
     <div
@@ -757,9 +903,20 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
     >
       {/* Floating Interactive 3D Mode Dock — Dark JAGA Sentinel Style */}
       <div className="pointer-events-none absolute inset-x-0 bottom-1.5 sm:bottom-2.5 flex flex-col items-center gap-1.5 z-10 px-2">
-        <span className="font-mono text-[9.5px] font-bold uppercase tracking-[0.2em] text-white/45">
-          {lang === 'bm' ? 'SERET UNTUK PUTAR 360°' : 'DRAG TO ROTATE 360°'}
-        </span>
+        <div className="h-4 flex items-center justify-center overflow-hidden">
+          <AnimatePresence mode="wait">
+            <motion.span
+              key={`${lang}-${activeModeMeta.id}`}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18 }}
+              className="font-mono text-[9px] sm:text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/50 text-center whitespace-nowrap"
+            >
+              {lang === 'bm' ? activeModeMeta.hudBm : activeModeMeta.hudEn}
+            </motion.span>
+          </AnimatePresence>
+        </div>
         <div
           className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full bg-[#0B0D14]/85 backdrop-blur-xl border border-white/15 shadow-2xl"
           role="tablist"
@@ -774,19 +931,32 @@ export default function DaylightQrSculptureCanvas({ lang = 'en' }: DaylightQrScu
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleModeChange(m.id)}
-                className={`px-3 sm:px-3.5 py-1.5 rounded-full font-mono text-[10px] font-bold uppercase tracking-[0.08em] transition whitespace-nowrap cursor-pointer ${
+                className={`relative px-3 sm:px-3.5 py-1.5 rounded-full font-mono text-[10px] font-bold uppercase tracking-[0.08em] transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? m.id === 'scan'
-                      ? 'bg-[#FF2A2A] text-white shadow-sm'
-                      : 'bg-white text-slate-950 shadow-sm'
+                      ? 'text-white'
+                      : 'text-slate-950'
                     : 'text-white/65 hover:text-white'
                 }`}
               >
-                {lang === 'bm' ? m.labelBm : m.labelEn}
+                {active && (
+                  <motion.span
+                    layoutId="hero-3d-mode-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className={`absolute inset-0 rounded-full shadow-sm ${
+                      m.id === 'scan' ? 'bg-[#FF2A2A]' : 'bg-white'
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{lang === 'bm' ? m.labelBm : m.labelEn}</span>
               </button>
             );
           })}
         </div>
+        <span className="font-mono text-[8.5px] uppercase tracking-[0.2em] text-white/30">
+          {lang === 'bm' ? 'SERET UNTUK PUTAR 360°' : 'DRAG TO ROTATE 360°'}
+        </span>
       </div>
     </div>
   );

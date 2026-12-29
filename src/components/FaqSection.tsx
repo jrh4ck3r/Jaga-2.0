@@ -50,7 +50,10 @@ export function FaqSection({ lang }: FaqSectionProps) {
         </div>
 
         {/* RIGHT SINGLE OBSIDIAN GALLERY FRAME (8 COLS) */}
-        <div className="lg:col-span-8 rounded-[28px] bg-[#06080F]/90 border border-white/[0.09] backdrop-blur-xl overflow-hidden relative">
+        <div
+          data-flashlight
+          className="lg:col-span-8 rounded-[28px] bg-[#06080F]/90 border border-white/[0.09] backdrop-blur-xl overflow-hidden relative"
+        >
           <div
             className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
             aria-hidden="true"
@@ -87,7 +90,7 @@ export function FaqSection({ lang }: FaqSectionProps) {
                         {String(idx + 1).padStart(2, '0')}
                       </span>
                       <span
-                        className={`text-sm sm:text-[15px] font-medium leading-snug transition-colors ${
+                        className={`text-sm sm:text-[15px] font-medium leading-snug transition-all duration-200 group-hover:translate-x-0.5 ${
                           isOpen
                             ? 'text-white'
                             : 'text-white/80 group-hover:text-white'

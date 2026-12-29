@@ -222,3 +222,75 @@ textarea:focus-visible {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.6);
   transition: transform 160ms ease;
 }
+
+/* Seamless Infinite Sector Marquee */
+@keyframes jaga-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.jaga-marquee-track {
+  animation: jaga-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.jaga-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Cross-Card Gradient Border Flashlight */
+[data-flashlight] {
+  --fl-x: -9999px;
+  --fl-y: -9999px;
+  --fl-op: 0;
+  position: relative;
+}
+
+[data-flashlight]::before,
+[data-flashlight]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--fl-op, 0);
+  transition: opacity 220ms ease;
+  z-index: 20;
+}
+
+[data-flashlight]::before {
+  background: radial-gradient(
+    260px circle at var(--fl-x) var(--fl-y),
+    rgba(255, 255, 255, 0.032),
+    rgba(255, 42, 42, 0.018) 45%,
+    transparent 72%
+  );
+}
+
+[data-flashlight]::after {
+  padding: 1px;
+  background: radial-gradient(
+    260px circle at var(--fl-x) var(--fl-y),
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 42, 42, 0.34) 38%,
+    transparent 72%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .jaga-marquee-track {
+    animation: none;
+  }
+  [data-flashlight]::before,
+  [data-flashlight]::after {
+    display: none;
+  }
+}

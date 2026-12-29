@@ -1,6 +1,6 @@
 import { parseAdminIntent, parseRouteIntent } from './lib/routeIntent';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useScroll, useSpring } from 'motion/react';
 import {
   ShieldAlert,
   PhoneCall,
@@ -71,7 +71,6 @@ import { SpotlightCard } from './components/SpotlightCard';
 import { WorkforceSafetyCalculator } from './components/WorkforceSafetyCalculator';
 import {
   B2B_PLANS,
-  B2B_SHARED_TERMS,
   B2BBillingCycle,
   B2B_CONTACT,
   getB2BWhatsAppUrl,
@@ -99,6 +98,11 @@ const WorkforcePortalPage = React.lazy(() => import('./components/workforce/Work
 const SiteQuickReportPage = React.lazy(() => import('./components/workforce/SiteQuickReportPage').then(m => ({ default: m.SiteQuickReportPage })));
 const FaqSection = React.lazy(() => import('./components/FaqSection').then(m => ({ default: m.FaqSection })));
 const DaylightQrSculptureCanvas = React.lazy(() => import('./components/DaylightQrSculptureCanvas'));
+const SentinelTriageStage3D = React.lazy(() => import('./components/SentinelTriageStage3D'));
+import { B2BWorkflowPipeline, B2BSectorMarquee } from './components/B2BMotionPipeline';
+import { HoloQrPreviewCard } from './components/HoloQrPreviewCard';
+import { BorderFlashlightObserver } from './components/BorderFlashlightObserver';
+import { ScrollSignalDivider, PublicPageTransition, ClosingConversionStage } from './components/ScrollFlowPrimitives';
 import { AnimatedContent, BlurText, BorderGlow, CountUp, GlareHover, TiltedCard } from './components/reactbits';
 import { B2CStickerCard, generateB2CStickerPrintHtml } from './components/B2CStickerCard';
 
@@ -165,6 +169,8 @@ const getInitialPage = () => {
 };
 
 export default function App() {
+  const { scrollYProgress } = useScroll();
+  const scrollFilamentScale = useSpring(scrollYProgress, { stiffness: 180, damping: 32, restDelta: 0.001 });
   const [chipPaymentId, setChipPaymentId] = useState(() => new URLSearchParams(window.location.search).get('payment'));
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('jaga_lang');
@@ -2005,7 +2011,17 @@ export default function App() {
   return (
     <div className={`min-h-screen font-sans flex flex-col selection:bg-[#FF2A2A] selection:text-white relative bg-transparent text-white radial-bg-glow ${page === 'emergency' ? 'emergency-bg' : ''}`}>
 
-      {/* 1. Background Hyperspeed WebGL Effect */}
+      {/* 1. Optical Scroll Filament + Border Flashlight (All Public Non-Emergency Views) & Hyperspeed (Home) */}
+      {!isWorkspaceShell && page !== 'emergency' && page !== 'field-collect' && page !== 'site-report' && (
+        <>
+          <BorderFlashlightObserver />
+          <motion.div
+            aria-hidden="true"
+            style={{ scaleX: scrollFilamentScale }}
+            className="fixed top-0 left-0 right-0 h-[1.5px] origin-left z-50 pointer-events-none bg-gradient-to-r from-[#FF2A2A]/70 via-[#FF2A2A] to-white/90"
+          />
+        </>
+      )}
       {page === 'home' && (
         <div className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none opacity-45">
           <React.Suspense fallback={<div className="w-full h-full bg-[#070A12]" />}>
@@ -2441,18 +2457,21 @@ export default function App() {
           {page === 'home' && (
             <div className="space-y-16 py-4">
               {/* HERO COMMAND STAGE */}
-              <div className="relative rounded-[2.25rem] overflow-hidden border border-white/12 bg-[#04060B] shadow-2xl min-h-[520px] flex items-center">
-                <img
-                  src="/hero-workforce-poster.jpg"
-                  alt="JAGAMY Workforce Safety"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                  className="absolute inset-0 w-full h-full object-cover object-right opacity-65 pointer-events-none select-none"
+              <div
+                data-flashlight
+                className="relative rounded-[2.25rem] overflow-hidden border border-white/12 bg-[#04060B] shadow-2xl min-h-[520px] flex items-center"
+              >
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse 48% 64% at 75% 46%, rgba(255,42,42,0.12) 0%, rgba(255,255,255,0.035) 40%, transparent 72%)',
+                  }}
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#04060B] via-[#04060B]/92 to-[#04060B]/45 pointer-events-none" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#04060B] via-transparent to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-b from-white/[0.025] via-transparent to-black/30 pointer-events-none" />
 
                 <div className="relative z-10 w-full p-7 sm:p-11 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8 lg:gap-6">
-                  <div className="lg:w-[54%] space-y-6">
+                  <div className="lg:w-[50%] space-y-6">
                     <div className="flex items-center gap-3">
                       <img
                         src="/logo.png"
@@ -2519,7 +2538,7 @@ export default function App() {
                   </div>
 
                   {/* Right Interactive 3D JAGA QR Sculpture */}
-                  <div className="w-full lg:w-[44%] h-[380px] sm:h-[440px] lg:h-[480px] relative">
+                  <div className="w-full lg:w-[48%] h-[380px] sm:h-[440px] lg:h-[480px] relative">
                     <React.Suspense
                       fallback={
                         <div className="w-full h-full flex items-center justify-center font-mono text-[11px] uppercase tracking-[0.2em] text-white/45">
@@ -2533,7 +2552,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="sentinel-divider" />
+              <ScrollSignalDivider code="01 · B2B" />
 
               {/* SECTION 1: B2B / WORKFORCE */}
               <section id="b2b-workforce" className="space-y-8 scroll-mt-24">
@@ -2553,245 +2572,237 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* 5-Step Numbered B2B Workflow Rail */}
+                {/* 5-Step Kinetic B2B Workflow Pipeline */}
                 <AnimatedContent distance={22}>
-                  <div className="sentinel-card rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
-                    {[
-                      { idx: '01', icon: <Building2 size={18} />, label: lang === 'bm' ? 'Daftar Syarikat' : 'Register Company' },
-                      { idx: '02', icon: <Users size={18} />, label: lang === 'bm' ? 'Daftar Pekerja' : 'Onboard Workers' },
-                      { idx: '03', icon: <QrCode size={18} />, label: lang === 'bm' ? 'Agih ID QR' : 'Assign QR ID' },
-                      { idx: '04', icon: <CreditCard size={18} />, label: lang === 'bm' ? 'Urus Bil' : 'Manage Billing' },
-                      { idx: '05', icon: <Download size={18} />, label: lang === 'bm' ? 'Muat Turun Dokumen' : 'Download Documents' }
-                    ].map((step) => (
-                      <div key={step.idx} className="p-4 sm:p-5 flex sm:flex-col items-center sm:items-start justify-between gap-3">
-                        <div className="flex items-center justify-between w-full">
-                          <span className="font-mono text-[10px] font-bold text-white/40">{step.idx}</span>
-                          <div className="w-9 h-9 rounded-xl bg-red-500/12 text-[#FF2A2A] border border-red-500/25 flex items-center justify-center">
-                            {step.icon}
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold text-white/90">{step.label}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <B2BWorkflowPipeline lang={lang} />
                 </AnimatedContent>
 
-                {/* B2B Workforce Plans (3 Cards) */}
-                <div className="space-y-6">
-                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                    <div className="space-y-1">
-                      <h3 className="text-xl font-display font-bold text-white">
-                        {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
-                      </h3>
-                      <p className="text-xs text-white/60">
-                        {lang === 'bm'
-                          ? 'Pengebilan terus melalui Sebut Harga, Invois (7 hari) dan Resit Rasmi. Tiada pembayaran kendiri bulanan.'
-                          : 'Direct bank-transfer billing via Quotation, Invoice (7-day term), and Official Receipt. No monthly self-serve billing.'}
-                      </p>
-                    </div>
+                {/* B2B Workforce Plans (Unified Minimalist Luxury Table) */}
+                <AnimatedContent distance={24}>
+                  <div className="space-y-6">
+                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                      <div className="space-y-1">
+                        <h3 className="text-xl font-display font-semibold text-white tracking-[-0.02em]">
+                          {lang === 'bm' ? 'Pelan Tenaga Kerja (B2B)' : 'Workforce Plans'}
+                        </h3>
+                        <p className="text-xs text-white/55">
+                          {lang === 'bm'
+                            ? 'Pindahan bank terus · Sebut harga, invois 7 hari & resit rasmi.'
+                            : 'Direct bank transfer · Quotation, 7-day invoice & official receipt.'}
+                        </p>
+                      </div>
 
-                    {/* 12-Month (default) vs 6-Month toggle */}
-                    <div
-                      role="tablist"
-                      aria-label={lang === 'bm' ? 'Tempoh bil B2B' : 'B2B billing cycle'}
-                      className="inline-flex items-center p-1 rounded-full bg-white/[0.04] border border-white/10 self-start md:self-auto"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={b2bBillingCycle === '12m'}
-                        onClick={() => setB2bBillingCycle('12m')}
-                        className={`px-4 py-2 rounded-full text-xs font-bold transition flex items-center gap-2 cursor-pointer ${b2bBillingCycle === '12m'
-                          ? 'bg-white text-slate-950 shadow'
-                          : 'text-white/65 hover:text-white'
-                          }`}
+                      {/* 12-Month (default) vs 6-Month toggle */}
+                      <div
+                        role="tablist"
+                        aria-label={lang === 'bm' ? 'Tempoh bil B2B' : 'B2B billing cycle'}
+                        className="inline-flex items-center p-1 rounded-full bg-white/[0.03] border border-white/[0.08] self-start md:self-auto"
                       >
-                        <span>{lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}</span>
-                        <span
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${b2bBillingCycle === '12m'
-                            ? 'bg-emerald-500/20 text-emerald-800'
-                            : 'bg-emerald-500/15 text-emerald-300'
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={b2bBillingCycle === '12m'}
+                          onClick={() => setB2bBillingCycle('12m')}
+                          className={`relative px-4 py-2 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${b2bBillingCycle === '12m'
+                            ? 'text-slate-950'
+                            : 'text-white/60 hover:text-white'
                             }`}
                         >
-                          {lang === 'bm' ? 'Percuma 2 bln' : '2 mo free'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={b2bBillingCycle === '6m'}
-                        onClick={() => setB2bBillingCycle('6m')}
-                        className={`px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${b2bBillingCycle === '6m'
-                          ? 'bg-white text-slate-950 shadow'
-                          : 'text-white/65 hover:text-white'
-                          }`}
-                      >
-                        {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {B2B_PLANS.map((plan, planIdx) => {
-                      const activePrice = plan.pricing[b2bBillingCycle];
-                      const isFeatured = plan.recommended;
-                      const altCycle: B2BBillingCycle = b2bBillingCycle === '12m' ? '6m' : '12m';
-                      const altPrice = plan.pricing[altCycle];
-                      const cardInner = (
-                          <SpotlightCard
-                            className={`h-full rounded-2xl p-6 flex flex-col justify-between gap-6 transition relative ${isFeatured
-                              ? 'border-red-500/45 shadow-[0_0_36px_rgba(255,42,42,0.14)]'
-                              : 'hover:border-white/25'
+                          {b2bBillingCycle === '12m' && (
+                            <motion.span
+                              layoutId="b2b-billing-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 rounded-full bg-white shadow-sm"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">{lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month'}</span>
+                          <span
+                            className={`relative z-10 text-[10px] font-mono ${b2bBillingCycle === '12m'
+                              ? 'text-emerald-700 font-semibold'
+                              : 'text-emerald-400/90'
                               }`}
-                            spotlightColor={isFeatured ? 'rgba(255, 42, 42, 0.18)' : 'rgba(255, 255, 255, 0.08)'}
                           >
-                            {isFeatured && (
-                              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
-                            )}
-                            <div className="space-y-4">
-                              <div className="flex items-center justify-between gap-2">
-                                <span
-                                  className={`text-[11px] font-mono font-bold uppercase tracking-widest ${isFeatured ? 'text-[#FF2A2A]' : 'text-white/50'
-                                    }`}
-                                >
-                                  {plan.index} / {plan.name[lang].toUpperCase()}
-                                </span>
-                                {isFeatured && (
-                                  <span className="text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-300 border border-red-500/35">
-                                    {lang === 'bm' ? 'Paling Popular' : 'Most Popular'}
-                                  </span>
-                                )}
-                              </div>
+                            {lang === 'bm' ? 'Percuma 2 bln' : '2 mo free'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={b2bBillingCycle === '6m'}
+                          onClick={() => setB2bBillingCycle('6m')}
+                          className={`relative px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${b2bBillingCycle === '6m'
+                            ? 'text-slate-950'
+                            : 'text-white/60 hover:text-white'
+                            }`}
+                        >
+                          {b2bBillingCycle === '6m' && (
+                            <motion.span
+                              layoutId="b2b-billing-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 rounded-full bg-white shadow-sm"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">{lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month'}</span>
+                        </button>
+                      </div>
+                    </div>
 
-                              <div className="space-y-1.5">
-                                <div className="flex items-baseline flex-wrap gap-1.5">
-                                  <span className="text-3xl font-display font-extrabold text-white tabular-nums">
-                                    {activePrice.priceDisplay[lang]}
+                    <div
+                      data-flashlight
+                      className="rounded-3xl bg-[#07090F]/80 backdrop-blur-xl border border-white/[0.08] overflow-hidden relative"
+                    >
+                      <div
+                        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent z-10"
+                        aria-hidden="true"
+                      />
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.07]">
+                        {B2B_PLANS.map((plan) => {
+                          const activePrice = plan.pricing[b2bBillingCycle];
+                          const isFeatured = plan.recommended;
+                          return (
+                            <div
+                              key={plan.id}
+                              className={`p-7 sm:p-8 flex flex-col justify-between gap-7 relative transition-colors ${isFeatured
+                                ? 'bg-white/[0.025]'
+                                : 'hover:bg-white/[0.015]'
+                                }`}
+                            >
+                              {isFeatured && (
+                                <div
+                                  className="absolute inset-x-0 top-0 h-[2px] bg-[#FF2A2A]"
+                                  aria-hidden="true"
+                                />
+                              )}
+
+                              <div className="space-y-6">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-[11px] font-mono uppercase tracking-[0.16em] ${isFeatured ? 'text-white/90 font-semibold' : 'text-white/45'
+                                      }`}
+                                  >
+                                    {plan.index} / {plan.name[lang]}
                                   </span>
-                                  <span className="text-xs text-white/50">{activePrice.priceSubtext[lang]}</span>
+                                  {isFeatured && (
+                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.12em] text-[#FF2A2A]">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A]" />
+                                      <span>{lang === 'bm' ? 'Popular' : 'Popular'}</span>
+                                    </span>
+                                  )}
                                 </div>
-                                <p className="text-[11px] text-emerald-300/95 font-semibold leading-snug">
-                                  {activePrice.breakdown[lang]}
-                                </p>
-                                <p className="text-[11px] text-white/45 leading-snug">
-                                  {altCycle === '6m'
-                                    ? `${lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}: ${altPrice.priceDisplay[lang]} (${altPrice.breakdown[lang]})`
-                                    : `${lang === 'bm' ? 'Pelan 12 Bulan' : '12-Month Plan'}: ${altPrice.priceDisplay[lang]} ${altPrice.priceSubtext[lang]} (${altPrice.breakdown[lang]})`}
-                                </p>
+
+                                <div className="space-y-1.5 md:min-h-[76px]">
+                                  <div className="flex items-baseline flex-wrap gap-1.5">
+                                    <span className="text-3xl sm:text-[2rem] font-display font-bold text-white tracking-[-0.02em] tabular-nums">
+                                      {activePrice.priceDisplay[lang]}
+                                    </span>
+                                    <span className="text-xs text-white/45">{activePrice.priceSubtext[lang]}</span>
+                                  </div>
+                                  <p
+                                    className={`text-[11.5px] leading-snug ${b2bBillingCycle === '12m' ? 'text-emerald-400/90' : 'text-white/50'
+                                      }`}
+                                  >
+                                    {activePrice.breakdown[lang]}
+                                  </p>
+                                </div>
+
+                                <div className="py-4 border-y border-white/[0.07] space-y-1">
+                                  <p className="text-xs font-medium text-white/90">{plan.allowance[lang]}</p>
+                                  <p className="text-[11px] text-white/45">
+                                    {lang === 'bm' ? 'Tempat tambahan: ' : 'Extra seat: '}
+                                    <span className="text-white/75">{plan.extraWorkerSeat.rate[lang]}</span>
+                                  </p>
+                                </div>
+
+                                <ul className="space-y-2.5 text-[12.5px] text-white/75">
+                                  {plan.modules.map((mod) => (
+                                    <li key={mod.en} className="flex items-start gap-2.5">
+                                      <Check
+                                        size={14}
+                                        className={`shrink-0 mt-0.5 ${isFeatured ? 'text-[#FF2A2A]' : 'text-white/35'}`}
+                                      />
+                                      <span>{mod[lang]}</span>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
 
-                              <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-3 py-2.5 space-y-1">
-                                <p className="text-xs font-bold text-white/90">{plan.allowance[lang]}</p>
-                                <p className="text-[11px] text-white/55">
-                                  {lang === 'bm' ? 'Tempat pekerja tambahan: ' : 'Extra worker seat: '}
-                                  <span className="text-white/85 font-semibold">{plan.extraWorkerSeat.rate[lang]}</span>
-                                  <span className="text-white/45"> ({plan.extraWorkerSeat.note[lang]})</span>
-                                </p>
-                              </div>
-
-                              <ul className="space-y-2 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                                {plan.modules.map((mod) => (
-                                  <li key={mod.en} className="flex items-start gap-2">
-                                    <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
-                                    <span>{mod[lang]}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-
-                            <div className="space-y-2 pt-2">
-                              {isFeatured ? (
-                                <GlareHover className="rounded-full w-full block">
+                              <div>
+                                {isFeatured ? (
+                                  <GlareHover className="rounded-full w-full block" glareColor="rgba(255, 42, 42, 0.22)">
+                                    <a
+                                      href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="w-full font-semibold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 bg-white hover:bg-white/90 text-slate-950"
+                                    >
+                                      <span>{lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation'}</span>
+                                      <ArrowRight size={14} />
+                                    </a>
+                                  </GlareHover>
+                                ) : (
                                   <a
                                     href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="w-full font-black text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 bg-[#FF2A2A] hover:bg-red-600 text-white shadow-lg neon-red-glow"
+                                    className="w-full font-semibold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 bg-white/[0.04] hover:bg-white/[0.10] text-white/90 border border-white/[0.10]"
                                   >
-                                    <span>{lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation'}</span>
+                                    <span>
+                                      {plan.id === 'enterprise'
+                                        ? (lang === 'bm' ? 'Hubungi Pasukan B2B' : 'Contact B2B Sales')
+                                        : (lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation')}
+                                    </span>
                                   </a>
-                                </GlareHover>
-                              ) : (
-                                <a
-                                  href={getB2BWhatsAppUrl(plan.name.en, b2bBillingCycle)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="w-full font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-1.5 bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/15"
-                                >
-                                  <span>
-                                    {plan.id === 'enterprise'
-                                      ? (lang === 'bm' ? 'Hubungi Pasukan B2B' : 'Contact B2B Sales')
-                                      : (lang === 'bm' ? 'Mohon Sebut Harga' : 'Request Quotation')}
-                                  </span>
-                                </a>
-                              )}
-                              <a
-                                href={getB2BMailtoUrl(plan.name.en, b2bBillingCycle)}
-                                className="w-full text-[11px] text-white/50 hover:text-white/85 transition flex items-center justify-center gap-1 font-mono"
-                              >
-                                <Mail size={11} />
-                                <span>{B2B_CONTACT.email}</span>
-                              </a>
+                                )}
+                              </div>
                             </div>
-                          </SpotlightCard>
-                      );
-                      return (
-                        <React.Fragment key={plan.id}>
-                          <AnimatedContent delay={planIdx * 0.08} distance={24} className="h-full">
-                            {isFeatured ? (
-                              <BorderGlow glowColor="rgba(255, 42, 42, 0.78)" borderRadius="1rem" className="h-full">
-                                {cardInner}
-                              </BorderGlow>
-                            ) : (
-                              cardInner
-                            )}
-                          </AnimatedContent>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-
-                  {/* Shared B2B Terms Strip */}
-                  <div className="sentinel-card rounded-2xl border border-white/[0.08] p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-5 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
-                    {B2B_SHARED_TERMS.map((term, idx) => (
-                      <div key={term.id} className={idx > 0 ? 'pt-4 md:pt-0 md:pl-5' : ''}>
-                        <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                          <Check size={13} className="text-emerald-400 shrink-0" />
-                          <span>{term.title[lang]}</span>
-                        </h4>
-                        <p className="text-[11px] text-white/60 leading-relaxed mt-1.5">
-                          {term.description[lang]}
-                        </p>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-                </div>
 
-                {/* Trusted Sectors Strip */}
-                <div className="sentinel-card rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-                  <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-white/50">
-                    {lang === 'bm' ? 'Sektor Sesuai' : 'Built For Sectors'}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-white/80">
-                    <span className="flex items-center gap-2"><HardHat size={15} className="text-amber-400" />{lang === 'bm' ? 'Pembinaan' : 'Construction'}</span>
-                    <span className="flex items-center gap-2"><Briefcase size={15} className="text-white/70" />{lang === 'bm' ? 'Perkilangan' : 'Manufacturing'}</span>
-                    <span className="flex items-center gap-2"><Building2 size={15} className="text-emerald-400" />{lang === 'bm' ? 'Fasiliti' : 'Facilities'}</span>
-                    <span className="flex items-center gap-2"><Truck size={15} className="text-[#FF2A2A]" />{lang === 'bm' ? 'Logistik & Armada' : 'Logistics'}</span>
+                      {/* Integrated Quiet Terms Strip */}
+                      <div className="border-t border-white/[0.07] bg-white/[0.015] px-7 py-4 sm:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-[11px] text-white/45">
+                        <p className="leading-relaxed">
+                          {lang === 'bm'
+                            ? 'Tukar tempat percuma (RM0) · Pelekat QR tambahan RM5/unit (RM50 / pek 10) · Tempat tambahan diprorata · Tempoh ehsan 14 hari'
+                            : 'Free seat swaps (RM0) · Extra QR stickers RM5 each (RM50 / 10-pack) · Extra seats pro-rated · 14-day renewal grace period'}
+                        </p>
+                        <a
+                          href={getB2BMailtoUrl(undefined, b2bBillingCycle)}
+                          className="inline-flex items-center gap-1.5 font-mono text-white/55 hover:text-white underline underline-offset-4 decoration-white/20 hover:decoration-white/60 transition whitespace-nowrap shrink-0"
+                        >
+                          <Mail size={11} />
+                          <span>{B2B_CONTACT.email}</span>
+                        </a>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </AnimatedContent>
+
+                {/* Seamless Infinite Sector Marquee */}
+                <B2BSectorMarquee lang={lang} />
               </section>
 
-              <div className="sentinel-divider" />
+              <ScrollSignalDivider code="01.5 · ROI" />
 
               <AnimatedContent distance={24}>
                 <WorkforceSafetyCalculator lang={lang} showToast={showToast} />
               </AnimatedContent>
 
-              <div className="sentinel-divider" />
+              <ScrollSignalDivider code="02 · B2C" />
 
               {/* SECTION 2: B2C / PERSONAL SAFETY */}
-              <section id="b2c-personal" className="space-y-10 scroll-mt-24">
-                <div className="flex flex-col lg:flex-row gap-8 items-center justify-between sentinel-card rounded-[2.25rem] p-8 lg:p-12 border border-white/12">
+              <section id="b2c-personal" className="space-y-8 scroll-mt-24">
+                <div
+                  data-flashlight
+                  className="flex flex-col lg:flex-row gap-8 items-center justify-between rounded-3xl bg-[#07090F]/80 backdrop-blur-xl p-8 lg:p-11 border border-white/[0.08] relative overflow-hidden"
+                >
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"
+                    aria-hidden="true"
+                  />
                   <div className="space-y-5 lg:w-[62%]">
                     <span className="text-xs font-mono font-bold text-[#FF2A2A] tracking-widest uppercase">
                       {lang === 'bm' ? '02 · B2C / KESELAMATAN PERIBADI' : '02 · B2C / PERSONAL SAFETY'}
@@ -2801,264 +2812,206 @@ export default function App() {
                       text={lang === 'bm' ? 'Keselamatan Peribadi. Maklumat Anda. Kawalan Anda.' : 'Personal Safety. Your Information. Your Control.'}
                       className="text-3xl sm:text-4xl font-display font-extrabold text-white leading-tight tracking-tight"
                     />
-                    <p className="text-white/75 text-sm sm:text-base max-w-xl leading-relaxed">
+                    <p className="text-white/65 text-sm sm:text-base max-w-xl leading-relaxed">
                       {t.heroSubtitle}
                     </p>
                     <div className="flex flex-wrap items-center gap-3 pt-2">
-                      <button
-                        onClick={() => setPage(user ? 'dashboard' : 'register')}
-                        className="bg-white hover:bg-white/90 text-slate-950 font-extrabold text-sm px-7 py-3.5 rounded-full shadow-xl transition flex items-center gap-2"
-                      >
-                        <QrCode size={17} />
-                        <span>{t.heroCtaPrimary}</span>
-                      </button>
+                      <GlareHover className="rounded-full inline-flex" glareColor="rgba(255, 42, 42, 0.22)">
+                        <button
+                          onClick={() => setPage(user ? 'dashboard' : 'register')}
+                          className="bg-white hover:bg-white/90 text-slate-950 font-semibold text-xs sm:text-sm px-6 py-3 rounded-full shadow-lg transition flex items-center gap-2 cursor-pointer"
+                        >
+                          <QrCode size={16} />
+                          <span>{t.heroCtaPrimary}</span>
+                        </button>
+                      </GlareHover>
                       <button
                         onClick={() => setPage('activate')}
-                        className="liquid-glass hover:bg-white/10 text-emerald-300 font-bold text-sm px-6 py-3.5 rounded-full transition border border-emerald-500/40 flex items-center gap-2"
+                        className="bg-white/[0.04] hover:bg-white/[0.09] text-white/85 font-semibold text-xs sm:text-sm px-5 py-3 rounded-full transition border border-white/[0.11] flex items-center gap-2 cursor-pointer"
                       >
-                        <Tag size={16} />
+                        <Tag size={15} className="text-emerald-400" />
                         <span>{t.activate}</span>
                       </button>
                       <button
                         onClick={() => setPage('shop')}
-                        className="liquid-glass hover:bg-white/10 text-amber-300 font-bold text-sm px-6 py-3.5 rounded-full transition border border-amber-500/40 flex items-center gap-2"
+                        className="bg-white/[0.04] hover:bg-white/[0.09] text-white/85 font-semibold text-xs sm:text-sm px-5 py-3 rounded-full transition border border-white/[0.11] flex items-center gap-2 cursor-pointer"
                       >
-                        <ShoppingBag size={16} />
+                        <ShoppingBag size={15} className="text-amber-400" />
                         <span>{lang === 'bm' ? 'Pelekat Tambahan RM 5.00' : 'Extra Stickers RM 5.00'}</span>
                       </button>
                     </div>
                   </div>
 
-                  <TiltedCard maxTilt={9} className="w-full lg:w-[34%]">
-                    <div className="w-full liquid-glass-card rounded-3xl p-6 border border-red-500/35 text-center space-y-4">
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px] font-mono font-bold border border-emerald-500/30">
-                        <span>{lang === 'bm' ? 'Aktif 24/7 · Tanpa Aplikasi' : 'Active 24/7 · App-Free'}</span>
-                      </div>
-                      <div className="w-24 h-24 mx-auto rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-lg">
-                        <QrCode size={72} className="text-slate-950" />
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-sm font-display font-extrabold text-white">JAGA<span className="text-[#FF2A2A]">MY</span> Personal QR</div>
-                        <p className="text-xs text-white/60">
-                          {lang === 'bm' ? 'Jenis darah, alahan ubat & panggilan terus waris.' : 'Blood type, drug allergies & one-tap emergency calling.'}
-                        </p>
-                      </div>
-                    </div>
-                  </TiltedCard>
+                  <HoloQrPreviewCard lang={lang} />
                 </div>
 
-                {/* B2C PRICING CARDS (2 PLANS ONLY: 6-MONTH & 1-YEAR) */}
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-                    {/* Card 1: 6-Month Plan */}
-                    <AnimatedContent delay={0} distance={24} className="h-full">
-                      <BorderGlow glowColor="rgba(245, 158, 11, 0.6)" secondaryColor="rgba(245, 158, 11, 0.18)" borderRadius="1.5rem" className="h-full">
-                        <SpotlightCard className="h-full rounded-3xl p-8 space-y-6 shadow-2xl group hover:border-amber-400/50 transition-all duration-300" spotlightColor="rgba(245, 158, 11, 0.14)">
-                          <div className="absolute top-0 right-0 bg-white/10 text-white text-[10px] font-mono font-bold uppercase px-4 py-1.5 rounded-bl-2xl border-b border-l border-white/10">
-                            {lang === 'bm' ? 'Pelan 6 Bulan' : '6-Month Plan'}
+                {/* B2C PRICING TABLE (Unified Minimalist Luxury 2-Column Panel) */}
+                <AnimatedContent distance={24}>
+                  <div
+                    data-flashlight
+                    className="max-w-4xl mx-auto rounded-3xl bg-[#07090F]/80 backdrop-blur-xl border border-white/[0.08] overflow-hidden relative"
+                  >
+                    <div
+                      className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent z-10"
+                      aria-hidden="true"
+                    />
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.07]">
+                      {/* Column 1: 6-Month Plan */}
+                      <div className="p-7 sm:p-8 flex flex-col justify-between gap-7 hover:bg-white/[0.015] transition-colors">
+                        <div className="space-y-6">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-white/45">
+                              {lang === 'bm' ? '01 / PELAN 6 BULAN' : '01 / 6-MONTH PLAN'}
+                            </span>
                           </div>
 
-                          <div className="space-y-4">
-                            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/30">
-                              <Tag size={22} />
-                            </div>
-
-                            <div>
-                              <h3 className="text-xl font-display font-bold text-white">
-                                {lang === 'bm' ? 'Perlindungan Jaga 6 Bulan' : 'Jaga 6-Month Protection'}
-                              </h3>
-                              <p className="text-xs text-white/60 mt-1">
-                                {lang === 'bm' ? 'RM 10/bulan × 6 bulan (RM 60) + Yuran pendaftaran RM 20.' : 'RM 10/month × 6 months (RM 60) + RM 20 registration fee.'}
-                              </p>
-                            </div>
-
-                            <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                              <span className="text-4xl font-display font-extrabold text-gradient-amber whitespace-nowrap tabular-nums">RM 80</span>
-                              <span className="text-xs text-white/50 font-medium">{lang === 'bm' ? '/ 6 bulan (termasuk daftar RM 20)' : '/ 6 months (incl. RM 20 reg fee)'}</span>
-                            </div>
-
-                            <ul className="space-y-2.5 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                                <span className="font-bold text-amber-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
-                              </li>
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                                <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & imbasan QR tanpa had' : '24/7 individual emergency profile & unlimited QR scans'}</span>
-                              </li>
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-amber-400 shrink-0" />
-                                <span>{lang === 'bm' ? 'Pelekat tambahan bermula RM 5.00 setiap satu' : 'Additional stickers from RM 5.00 each'}</span>
-                              </li>
-                            </ul>
-                          </div>
-
-                          <button
-                            onClick={() => {
-                              setSelectedB2CPlan('6_month');
-                              setPage(user ? 'dashboard' : 'register');
-                            }}
-                            className="w-full bg-white/[0.07] hover:bg-amber-400 hover:text-slate-950 text-white border border-white/15 hover:border-amber-400 font-extrabold text-xs py-3.5 rounded-full transition shadow-lg flex items-center justify-center gap-2 mt-6"
-                          >
-                            <ShieldAlert size={15} />
-                            <span>{lang === 'bm' ? 'Pilih Pelan 6 Bulan (RM 80)' : 'Select 6-Month Plan (RM 80)'}</span>
-                          </button>
-                        </SpotlightCard>
-                      </BorderGlow>
-                    </AnimatedContent>
-
-                    {/* Card 2: 1-Year Plan (Featured) */}
-                    <AnimatedContent delay={0.1} distance={24} className="h-full">
-                      <BorderGlow glowColor="rgba(255, 42, 42, 0.8)" borderRadius="1.5rem" className="h-full">
-                        <SpotlightCard className="h-full rounded-3xl p-8 border-red-500/60 space-y-6 shadow-[0_0_40px_rgba(255,42,42,0.16)] group transition-all duration-300" spotlightColor="rgba(255, 42, 42, 0.18)">
-                          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF2A2A] to-transparent" />
-                          <div className="absolute top-0 right-0 bg-[#FF2A2A] text-white text-[10px] font-mono font-bold uppercase px-4 py-1.5 rounded-bl-2xl shadow-md">
-                            {lang === 'bm' ? 'Jimatan Terbaik · Diskaun RM 20' : 'Best Value · RM 20 Off Year 1'}
-                          </div>
-
-                          <div className="space-y-4">
-                            <div className="w-12 h-12 rounded-2xl bg-red-500/15 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                              <ShieldAlert size={22} />
-                            </div>
-
-                            <div>
-                              <h3 className="text-xl font-display font-bold text-white">
-                                {lang === 'bm' ? 'Perlindungan Jaga 1 Tahun' : 'Jaga 1-Year Protection'}
-                              </h3>
-                              <p className="text-xs text-white/60 mt-1">
-                                {lang === 'bm' ? 'RM 10/bulan × 12 bulan (RM 120), diskaun RM 20 tahun pertama & tiada yuran daftar.' : 'RM 10/month × 12 months (RM 120), RM 20 off first year & zero registration fee.'}
-                              </p>
-                            </div>
-
-                            <div className="pt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                              <span className="text-4xl font-display font-extrabold text-white whitespace-nowrap tabular-nums">RM 100</span>
-                              <span className="text-xs text-white/50 line-through font-mono">RM 120</span>
-                              <span className="text-xs text-emerald-400 font-bold">{lang === 'bm' ? '/ tahun pertama (tiada yuran daftar)' : '/ first year (no reg fee)'}</span>
-                            </div>
-
-                            <ul className="space-y-2.5 text-xs text-white/80 pt-3 border-t border-white/[0.08]">
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                                <span className="font-bold text-emerald-300">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
-                              </li>
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                                <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & panggilan pantas waris' : '24/7 individual emergency profile & instant contact dialing'}</span>
-                              </li>
-                              <li className="flex items-center gap-2">
-                                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                                <span>{lang === 'bm' ? 'Pembaharuan RM 120/tahun · Pelekat tambahan RM 5.00' : 'Renews at RM 120/year · Extra stickers from RM 5.00'}</span>
-                              </li>
-                            </ul>
-                          </div>
-
-                          <GlareHover className="rounded-full w-full block mt-6">
-                            <button
-                              onClick={() => {
-                                setSelectedB2CPlan('1_year');
-                                setPage(user ? 'dashboard' : 'register');
-                              }}
-                              className="w-full bg-[#FF2A2A] hover:bg-red-600 text-white font-black text-xs py-3.5 rounded-full transition shadow-lg neon-red-glow flex items-center justify-center gap-2"
-                            >
-                              <QrCode size={15} />
-                              <span>{lang === 'bm' ? 'Pilih Pelan 1 Tahun (RM 100)' : 'Select 1-Year Plan (RM 100)'}</span>
-                            </button>
-                          </GlareHover>
-                        </SpotlightCard>
-                      </BorderGlow>
-                    </AnimatedContent>
-                  </div>
-                  <p className="text-center text-xs text-white/60 max-w-2xl mx-auto">
-                    {lang === 'bm'
-                      ? 'Kedua-dua pelan menyertakan 1 pelekat fizikal percuma yang dipaut dan diaktifkan terus ke akaun anda. Pelekat tambahan bermula RM 5.00 setiap satu di Kedai.'
-                      : 'Both plans include 1 free physical sticker pre-linked and auto-activated to your account. Additional stickers start at RM 5.00 each in the Shop.'}
-                  </p>
-                </div>
-              </section>
-
-              <div className="sentinel-divider" />
-
-              {/* STATISTIK JALAN RAYA MALAYSIA */}
-              <div className="sentinel-card rounded-[2rem] overflow-hidden border border-white/12 shadow-2xl">
-                <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A]" />
-                  <span className="text-[11px] font-mono font-bold tracking-widest text-white/60 uppercase">
-                    {lang === 'bm' ? '03 · STATISTIK JALAN RAYA MALAYSIA' : '03 · MALAYSIA ROAD ACCIDENT STATISTICS'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
-                  <div className="p-8 lg:p-10 text-center space-y-3">
-                    <h3 className="text-5xl lg:text-6xl font-display font-extrabold text-[#FF2A2A] tabular-nums">
-                      <CountUp to={18} suffix={lang === 'bm' ? ' Nyawa' : ' Lives'} duration={1.1} />
-                    </h3>
-                    <p className="text-sm font-bold text-white leading-relaxed">
-                      {t.heroStatAccidentsDesc}
-                    </p>
-                    <span className="text-[11px] text-white/50 block font-mono">
-                      {lang === 'bm' ? 'Sumber: Laporan Polis Diraja Malaysia (PDRM)' : 'Source: Royal Malaysia Police (PDRM) Reports'}
-                    </span>
-                  </div>
-
-                  <div className="p-8 lg:p-10 text-center space-y-3">
-                    <h3 className="text-5xl lg:text-6xl font-extrabold font-display text-white tabular-nums">
-                      <CountUp to={66} suffix="%" duration={1.15} />
-                    </h3>
-                    <p className="text-sm font-bold text-white leading-relaxed">
-                      {t.heroStatBikersDesc}
-                    </p>
-                    <span className="text-[11px] text-white/50 block font-mono">
-                      {lang === 'bm' ? 'Daripada jumlah kemalangan maut adalah penunggang & pembonceng motosikal.' : 'Fatalities primarily involve motorcycle riders and pillion passengers.'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* BAGAIMANA IA BERFUNGSI? */}
-              <div className="space-y-8 pt-2">
-                <div className="text-center space-y-2">
-                  <span className="text-[11px] font-mono font-bold text-white/45 uppercase tracking-widest block">
-                    04 · WORKFLOW
-                  </span>
-                  <BlurText
-                    as="h2"
-                    text={t.howItWorks}
-                    className="text-3xl sm:text-4xl font-display font-extrabold text-white tracking-tight"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {[
-                    { idx: '01', icon: <FileText size={22} />, title: t.step1Title, desc: t.step1Desc },
-                    { idx: '02', icon: <QrCode size={22} />, title: t.step2Title, desc: t.step2Desc },
-                    { idx: '03', icon: <MapPin size={22} />, title: t.step3Title, desc: t.step3Desc },
-                  ].map((s, idx) => (
-                    <React.Fragment key={s.idx}>
-                      <AnimatedContent delay={idx * 0.09} distance={24} className="h-full">
-                        <SpotlightCard className="h-full rounded-3xl p-7 text-left hover:border-red-500/45 transition duration-300 group" spotlightColor="rgba(255, 42, 42, 0.14)">
-                          <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div className="w-11 h-11 rounded-2xl bg-red-500/15 text-[#FF2A2A] flex items-center justify-center border border-red-500/30">
-                                {s.icon}
-                              </div>
-                              <span className="font-mono text-lg font-bold text-white/25 group-hover:text-[#FF2A2A]/70 transition">{s.idx}</span>
-                            </div>
-                            <h3 className="text-lg font-display font-bold text-white">{s.title}</h3>
-                            <p className="text-xs text-white/65 leading-relaxed">
-                              {s.desc}
+                          <div className="space-y-1.5 md:min-h-[58px]">
+                            <h3 className="text-lg font-display font-semibold text-white">
+                              {lang === 'bm' ? 'Perlindungan Jaga 6 Bulan' : 'Jaga 6-Month Protection'}
+                            </h3>
+                            <p className="text-xs text-white/50">
+                              {lang === 'bm' ? 'RM 10/bulan × 6 bulan (RM 60) + Yuran pendaftaran RM 20.' : 'RM 10/month × 6 months (RM 60) + RM 20 registration fee.'}
                             </p>
                           </div>
-                        </SpotlightCard>
-                      </AnimatedContent>
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
+
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-4 border-y border-white/[0.07]">
+                            <span className="text-3xl sm:text-4xl font-display font-bold text-white whitespace-nowrap tabular-nums">RM 80</span>
+                            <span className="text-xs text-white/45 font-medium">{lang === 'bm' ? '/ 6 bulan (termasuk daftar RM 20)' : '/ 6 months (incl. RM 20 reg fee)'}</span>
+                          </div>
+
+                          <ul className="space-y-2.5 text-[12.5px] text-white/75">
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                              <span className="font-medium text-white/90">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-white/35 shrink-0 mt-0.5" />
+                              <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & imbasan QR tanpa had' : '24/7 individual emergency profile & unlimited QR scans'}</span>
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-white/35 shrink-0 mt-0.5" />
+                              <span>{lang === 'bm' ? 'Pelekat tambahan bermula RM 5.00 setiap satu' : 'Additional stickers from RM 5.00 each'}</span>
+                            </li>
+                          </ul>
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            setSelectedB2CPlan('6_month');
+                            setPage(user ? 'dashboard' : 'register');
+                          }}
+                          className="w-full bg-white/[0.04] hover:bg-white/[0.10] text-white/90 border border-white/[0.10] font-semibold text-xs py-3 rounded-full transition flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <ShieldAlert size={14} />
+                          <span>{lang === 'bm' ? 'Pilih Pelan 6 Bulan (RM 80)' : 'Select 6-Month Plan (RM 80)'}</span>
+                        </button>
+                      </div>
+
+                      {/* Column 2: 1-Year Plan (Featured) */}
+                      <div className="p-7 sm:p-8 flex flex-col justify-between gap-7 relative bg-white/[0.025]">
+                        <div
+                          className="absolute inset-x-0 top-0 h-[2px] bg-[#FF2A2A]"
+                          aria-hidden="true"
+                        />
+
+                        <div className="space-y-6">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-white/90 font-semibold">
+                              {lang === 'bm' ? '02 / PELAN 1 TAHUN' : '02 / 1-YEAR PLAN'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.1em] text-[#FF2A2A]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#FF2A2A]" />
+                              <span>{lang === 'bm' ? 'Diskaun RM 20' : 'Best Value · RM 20 Off'}</span>
+                            </span>
+                          </div>
+
+                          <div className="space-y-1.5 md:min-h-[58px]">
+                            <h3 className="text-lg font-display font-semibold text-white">
+                              {lang === 'bm' ? 'Perlindungan Jaga 1 Tahun' : 'Jaga 1-Year Protection'}
+                            </h3>
+                            <p className="text-xs text-white/50">
+                              {lang === 'bm' ? 'RM 10/bulan × 12 bulan (RM 120), diskaun RM 20 tahun pertama & tiada yuran daftar.' : 'RM 10/month × 12 months (RM 120), RM 20 off first year & zero registration fee.'}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-4 border-y border-white/[0.07]">
+                            <span className="text-3xl sm:text-4xl font-display font-bold text-white whitespace-nowrap tabular-nums">RM 100</span>
+                            <span className="text-xs text-white/40 line-through font-mono">RM 120</span>
+                            <span className="text-xs text-emerald-400/95 font-medium">{lang === 'bm' ? '/ tahun pertama (tiada yuran daftar)' : '/ first year (no reg fee)'}</span>
+                          </div>
+
+                          <ul className="space-y-2.5 text-[12.5px] text-white/75">
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                              <span className="font-medium text-white/90">{lang === 'bm' ? '1 Pelekat Fizikal PERCUMA (diaktifkan automatik)' : '1 FREE Physical Sticker (auto-activated)'}</span>
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
+                              <span>{lang === 'bm' ? 'Profil kecemasan individu 24/7 & panggilan pantas waris' : '24/7 individual emergency profile & instant contact dialing'}</span>
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                              <Check size={14} className="text-[#FF2A2A] shrink-0 mt-0.5" />
+                              <span>{lang === 'bm' ? 'Pembaharuan RM 120/tahun · Pelekat tambahan RM 5.00' : 'Renews at RM 120/year · Extra stickers from RM 5.00'}</span>
+                            </li>
+                          </ul>
+                        </div>
+
+                        <GlareHover className="rounded-full w-full block" glareColor="rgba(255, 42, 42, 0.22)">
+                          <button
+                            onClick={() => {
+                              setSelectedB2CPlan('1_year');
+                              setPage(user ? 'dashboard' : 'register');
+                            }}
+                            className="w-full bg-white hover:bg-white/90 text-slate-950 font-semibold text-xs py-3 rounded-full transition flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <QrCode size={14} />
+                            <span>{lang === 'bm' ? 'Pilih Pelan 1 Tahun (RM 100)' : 'Select 1-Year Plan (RM 100)'}</span>
+                            <ArrowRight size={13} />
+                          </button>
+                        </GlareHover>
+                      </div>
+                    </div>
+
+                    {/* Integrated Quiet B2C Note */}
+                    <div className="border-t border-white/[0.07] bg-white/[0.015] px-7 py-3.5 text-center text-[11px] text-white/45">
+                      {lang === 'bm'
+                        ? 'Kedua-dua pelan menyertakan 1 pelekat fizikal percuma yang dipaut dan diaktifkan terus ke akaun anda. Pelekat tambahan bermula RM 5.00 setiap satu di Kedai.'
+                        : 'Both plans include 1 free physical sticker pre-linked and auto-activated to your account. Additional stickers start at RM 5.00 each in the Shop.'}
+                    </div>
+                  </div>
+                </AnimatedContent>
+              </section>
+
+              <ScrollSignalDivider code="03 · TRIAGE" />
+
+              {/* UNIFIED 3D SENTINEL SIGNAL GLOBE & INTERACTIVE TRIAGE PROTOCOL */}
+              <React.Suspense
+                fallback={
+                  <div className="rounded-3xl bg-[#07090F]/80 border border-white/[0.08] h-[420px] flex items-center justify-center font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">
+                    {lang === 'bm' ? 'Memuatkan Glob Isyarat 3D...' : 'Loading 3D Signal Globe...'}
+                  </div>
+                }
+              >
+                <SentinelTriageStage3D lang={lang} />
+              </React.Suspense>
+
+              <ScrollSignalDivider code="05 · FAQ" />
 
               {/* FAQ SECTION */}
               <React.Suspense fallback={<div className="py-8 text-center text-white/40 text-xs">Memuatkan soalan lazim...</div>}>
                 <FaqSection lang={lang} />
               </React.Suspense>
+
+              <ScrollSignalDivider code="06 · START" />
+
+              {/* CLOSING CONVERSION STAGE */}
+              <AnimatedContent distance={24}>
+                <ClosingConversionStage
+                  lang={lang}
+                  onGetProtectedB2C={() => setPage(user ? 'dashboard' : 'register')}
+                />
+              </AnimatedContent>
             </div>
 
           )}
@@ -4380,6 +4333,7 @@ export default function App() {
 
           {/* PIECE 1: PIN ACTIVATION PAGE / WIZARD */}
           {page === 'activate' && (
+            <PublicPageTransition pageKey="activate">
             <div className="max-w-xl mx-auto py-8 space-y-6">
               {/* Notice when scanned from an unactivated physical sticker */}
               {isUnactivatedScan && (
@@ -4400,14 +4354,31 @@ export default function App() {
 
               {/* STEP 0: PIN ENTRY */}
               {activationStep === 'pin' && (
-                <div className="liquid-glass-strong rounded-[2.5rem] p-8 space-y-6 text-center border border-white/20 shadow-2xl">
-                  <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-3xl flex items-center justify-center mx-auto border border-emerald-500/30">
-                    <Tag size={32} />
+                <div
+                  data-flashlight
+                  className="rounded-3xl bg-[#07090F]/85 backdrop-blur-xl p-8 sm:p-9 space-y-6 text-center border border-white/[0.08] shadow-2xl relative overflow-hidden"
+                >
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/35 to-transparent"
+                    aria-hidden="true"
+                  />
+
+                  {/* Minimalist 3-Step Activation Progress Rail */}
+                  <div className="flex items-center justify-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
+                    <span className="text-emerald-400 font-semibold">01 PIN</span>
+                    <span>·</span>
+                    <span>02 PDPA</span>
+                    <span>·</span>
+                    <span>{lang === 'bm' ? '03 PROFIL' : '03 PROFILE'}</span>
                   </div>
 
-                  <div className="space-y-2">
-                    <h2 className="text-2xl font-black text-white tracking-tight">{t.activateTitle}</h2>
-                    <p className="text-xs text-white/70 leading-relaxed">
+                  <div className="w-14 h-14 bg-emerald-500/12 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto border border-emerald-500/25 relative">
+                    <Tag size={26} />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <h2 className="text-2xl font-display font-bold text-white tracking-tight">{t.activateTitle}</h2>
+                    <p className="text-xs text-white/60 leading-relaxed max-w-md mx-auto">
                       {t.activateSubtitle}
                     </p>
                   </div>
@@ -4416,13 +4387,13 @@ export default function App() {
 
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
+                        <label className="text-[11px] font-mono text-white/65 font-semibold uppercase tracking-wider">
                           {t.pinLabel}
                         </label>
                         <button
                           type="button"
                           onClick={() => setUseManualPinInput(!useManualPinInput)}
-                          className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold underline transition"
+                          className="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium underline underline-offset-4 transition cursor-pointer"
                         >
                           {useManualPinInput
                             ? (lang === 'bm' ? 'Gunakan slot visual' : 'Switch to interactive slots')
@@ -4448,7 +4419,7 @@ export default function App() {
                               }}
                               accentColor="#10b981"
                               inkColor="#34d399"
-                              slotColor="rgba(255, 255, 255, 0.08)"
+                              slotColor="rgba(255, 255, 255, 0.06)"
                               digitColor="#ffffff"
                               dangerColor="#ef4444"
                               slotSize={48}
@@ -4471,31 +4442,33 @@ export default function App() {
                             setPinInput(e.target.value.toUpperCase());
                           }}
                           placeholder={t.pinPlaceholder}
-                          className="w-full bg-white/10 border border-white/20 rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/30 focus:outline-none focus:border-emerald-400 uppercase"
+                          className="w-full bg-white/[0.04] border border-white/[0.12] rounded-2xl px-5 py-4 text-center font-mono text-xl font-bold text-white tracking-widest placeholder:text-white/25 focus:outline-none focus:border-emerald-400 uppercase"
                           required
                         />
                       )}
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={isActivating}
-                      className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm py-4 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                    >
-                      {isActivating ? (
-                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      ) : (
-                        <>
-                          <CheckCircle size={18} />
-                          <span>{user ? (lang === 'bm' ? 'Teruskan Pengaktifan' : 'Continue Activation') : t.activateBtn}</span>
-                        </>
-                      )}
-                    </button>
+                    <GlareHover className="rounded-full w-full block" glareColor="rgba(16, 185, 129, 0.25)">
+                      <button
+                        type="submit"
+                        disabled={isActivating}
+                        className="w-full bg-white hover:bg-white/90 text-slate-950 font-semibold text-xs sm:text-sm py-3.5 rounded-full shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isActivating ? (
+                          <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></div>
+                        ) : (
+                          <>
+                            <CheckCircle size={16} className="text-emerald-600" />
+                            <span>{user ? (lang === 'bm' ? 'Teruskan Pengaktifan' : 'Continue Activation') : t.activateBtn}</span>
+                          </>
+                        )}
+                      </button>
+                    </GlareHover>
                   </form>
 
-                  <p className="text-[11px] text-white/50">
+                  <p className="text-[11px] text-white/45 pt-1 border-t border-white/[0.06]">
                     {lang === 'bm' ? 'Belum ada pelekat?' : "Don't have a sticker yet?"}{' '}
-                    <button onClick={() => setPage('shop')} className="text-amber-400 font-bold underline">
+                    <button onClick={() => setPage('shop')} className="text-white/85 hover:text-white font-semibold underline underline-offset-4 cursor-pointer">
                       {lang === 'bm' ? 'Beli pelekat fizikal di Kedai Jaga (RM5)' : 'Order physical stickers in Shop (RM5)'}
                     </button>
                   </p>
@@ -4931,145 +4904,233 @@ export default function App() {
                 </div>
               )}
             </div>
+            </PublicPageTransition>
           )}
 
           {/* PIECE 2: SHOP / EXTRA QR PURCHASE PAGE */}
           {page === 'shop' && (
-            <div className="max-w-2xl mx-auto py-8 space-y-6">
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-8 border border-white/20 shadow-2xl">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 bg-amber-500/20 text-amber-400 rounded-3xl flex items-center justify-center border border-amber-500/30 shrink-0">
-                    <ShoppingBag size={28} />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-black text-white tracking-tight">{t.shopTitle}</h2>
-                    <p className="text-xs text-white/70">{t.shopSubtitle}</p>
-                  </div>
-                </div>
+            <PublicPageTransition pageKey="shop">
+            <div className="max-w-4xl mx-auto py-8 space-y-6">
+              <div
+                data-flashlight
+                className="rounded-3xl bg-[#07090F]/85 backdrop-blur-xl border border-white/[0.08] shadow-2xl overflow-hidden relative grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.07]"
+              >
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent z-10"
+                  aria-hidden="true"
+                />
 
-                {/* Authentication Requirement Banner for Shop Purchase */}
-                {!user && (
-                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
-                        <Users size={20} />
+                {/* Left: Interactive 3D Physical Sticker Specimen */}
+                <div className="lg:col-span-5 p-7 sm:p-8 bg-[#04060B]/60 flex flex-col justify-between gap-6">
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-amber-400/90 block">
+                      {lang === 'bm' ? 'PERKAKASAN FIZIKAL · RM 5.00' : 'PHYSICAL HARDWARE · RM 5.00'}
+                    </span>
+                    <h2 className="text-2xl font-display font-bold text-white tracking-tight">{t.shopTitle}</h2>
+                    <p className="text-xs text-white/55 leading-relaxed">{t.shopSubtitle}</p>
+                  </div>
+
+                  <TiltedCard maxTilt={10} className="w-full py-2">
+                    <div className="rounded-2xl bg-[#080B14] border border-white/[0.11] p-5 text-center space-y-3.5 shadow-2xl relative overflow-hidden">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-white/45">
+                        <span>61x64MM UV</span>
+                        <span className="text-amber-300 font-semibold">
+                          x{shopQuantity} {lang === 'bm' ? 'KEPING' : 'PCS'}
+                        </span>
                       </div>
-                      <div className="space-y-1">
-                        <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                          {t.shopLoginRequiredTitle}
-                        </h4>
-                        <p className="text-xs text-amber-200 leading-relaxed">
-                          {t.shopLoginRequiredDesc}
+                      <div className="w-28 h-28 mx-auto rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-lg relative overflow-hidden">
+                        <QrCode size={76} className="text-slate-950" />
+                        <motion.div
+                          aria-hidden="true"
+                          animate={{ top: ['8%', '88%', '8%'] }}
+                          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                          className="pointer-events-none absolute inset-x-1 h-[2px] bg-[#FF2A2A] shadow-[0_0_10px_1px_rgba(255,42,42,0.8)]"
+                        />
+                      </div>
+                      <div className="space-y-0.5">
+                        <p className="font-mono text-xs font-bold text-white tracking-wider">JGA-XXXX</p>
+                        <p className="text-[10.5px] text-white/45">
+                          {lang === 'bm' ? 'Kalis cuaca · Topi keledar & kenderaan' : 'Weatherproof · Helmet, bike & gear'}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setPage('login')}
-                        className="bg-white/10 hover:bg-white/20 text-white font-bold text-xs px-4 py-2.5 rounded-full transition"
-                      >
-                        {t.login}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPage('register')}
-                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shadow-lg transition hover:scale-105"
-                      >
-                        {t.register}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  </TiltedCard>
 
-                <form onSubmit={handleShopCheckout} className="space-y-6">
-                  {/* Quantity selector */}
-                  <div className="space-y-3">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">
-                      {t.quantity} ({lang === 'bm' ? 'RM 5.00 / keping' : 'RM 5.00 / piece'})
-                    </label>
-                    <div className="grid grid-cols-5 gap-3">
-                      {[1, 2, 3, 5, 10].map(qty => (
+                  <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between font-mono text-[10px] text-white/40 uppercase tracking-wider">
+                    <span>{lang === 'bm' ? 'PIN UNIK KRIPTOGRAFI' : 'UNIQUE JGA-XXXX PIN'}</span>
+                    <span className="text-emerald-400">24/7 QR</span>
+                  </div>
+                </div>
+
+                {/* Right: Checkout Form */}
+                <div className="lg:col-span-7 p-7 sm:p-8 space-y-6">
+                  {/* Authentication Requirement Banner for Shop Purchase */}
+                  {!user && (
+                    <div className="bg-white/[0.03] border border-white/[0.10] rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <h4 className="text-xs font-semibold text-white">
+                          {t.shopLoginRequiredTitle}
+                        </h4>
+                        <p className="text-[11.5px] text-white/55 leading-relaxed">
+                          {t.shopLoginRequiredDesc}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
-                          key={qty}
                           type="button"
-                          onClick={() => setShopQuantity(qty)}
-                          className={`py-3 rounded-2xl text-sm font-bold border transition ${shopQuantity === qty ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg font-black' : 'liquid-glass text-white border-white/10 hover:bg-white/10'}`}
+                          onClick={() => setPage('login')}
+                          className="bg-white/[0.06] hover:bg-white/[0.12] text-white font-semibold text-xs px-4 py-2 rounded-full border border-white/[0.10] transition cursor-pointer"
                         >
-                          {qty} {lang === 'bm' ? 'keping' : 'pcs'}
+                          {t.login}
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => setPage('register')}
+                          className="bg-white hover:bg-white/90 text-slate-950 font-semibold text-xs px-4 py-2 rounded-full transition cursor-pointer"
+                        >
+                          {t.register}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Address input */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/80 font-bold uppercase tracking-wider">{t.shippingAddressLabel}</label>
-                    <textarea
-                      value={shopAddress}
-                      onChange={(e) => setShopAddress(e.target.value)}
-                      placeholder={t.shippingAddressPlaceholder}
-                      rows={3}
-                      className="w-full bg-white/10 border border-white/20 rounded-2xl p-4 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-amber-400"
-                      required
-                    />
-                  </div>
-
-                  {/* Total calculation */}
-                  <div className="liquid-glass p-5 rounded-2xl flex items-center justify-between border border-white/10">
-                    <div>
-                      <span className="text-xs text-white/60">{t.totalAmount}</span>
-                      <h3 className="text-3xl font-black text-gradient-amber">RM {(shopQuantity * 5.00).toFixed(2)}</h3>
+                  <form onSubmit={handleShopCheckout} className="space-y-6">
+                    {/* Tactile Shared-Layout Quantity Selector */}
+                    <div className="space-y-2.5">
+                      <label className="text-[11px] font-mono text-white/60 font-semibold uppercase tracking-wider block">
+                        {t.quantity} ({lang === 'bm' ? 'RM 5.00 / keping' : 'RM 5.00 / piece'})
+                      </label>
+                      <div className="grid grid-cols-5 gap-2 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
+                        {[1, 2, 3, 5, 10].map((qty) => {
+                          const selected = shopQuantity === qty;
+                          return (
+                            <button
+                              key={qty}
+                              type="button"
+                              onClick={() => setShopQuantity(qty)}
+                              className="relative isolate py-2.5 rounded-xl text-xs font-semibold cursor-pointer flex items-center justify-center"
+                            >
+                              {selected && (
+                                <motion.span
+                                  layoutId="shop-qty-pill"
+                                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                  className="pointer-events-none absolute inset-0 z-0 rounded-xl bg-white shadow-sm"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span
+                                className={`relative z-10 transition-colors ${selected ? 'font-bold' : ''}`}
+                                style={{ color: selected ? '#04060B' : 'rgba(255, 255, 255, 0.76)' }}
+                              >
+                                {qty} {lang === 'bm' ? 'kpg' : 'pcs'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <button
-                      type={user ? "submit" : "button"}
-                      onClick={user ? undefined : () => {
-                        showToast(t.shopLoginRequiredDesc, 'info');
-                        setPage('login');
-                      }}
-                      disabled={isPurchasing}
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-8 py-4 rounded-2xl shadow-xl transition hover:scale-[1.02] disabled:opacity-50"
-                    >
-                      {!user
-                        ? t.shopLoginBtn
-                        : (isPurchasing ? t.orderProcessing : `${t.orderNowBtn} (RM ${(shopQuantity * 5.00).toFixed(2)})`)}
-                    </button>
-                  </div>
-                </form>
 
-                {/* Purchased PINs display if any */}
-                {purchasedStickers.length > 0 && (
-                  <div className="bg-emerald-500/10 border border-emerald-500/30 p-6 rounded-3xl space-y-4">
-                    <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                      <CheckCircle size={18} />
-                      <span>{t.orderSuccessTitle} {t.yourNewPins}</span>
+                    {/* Address input */}
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-mono text-white/60 font-semibold uppercase tracking-wider block">
+                        {t.shippingAddressLabel}
+                      </label>
+                      <textarea
+                        value={shopAddress}
+                        onChange={(e) => setShopAddress(e.target.value)}
+                        placeholder={t.shippingAddressPlaceholder}
+                        rows={3}
+                        className="w-full bg-white/[0.03] border border-white/[0.11] rounded-2xl p-4 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-white/40 transition-colors"
+                        required
+                      />
                     </div>
-                    <div className="space-y-2">
-                      {purchasedStickers.map((s, idx) => (
-                        <div key={idx} className="bg-black/30 p-4 rounded-2xl flex items-center justify-between border border-emerald-500/20">
-                          <span className="font-mono font-black text-lg text-emerald-300">{s.pin}</span>
-                          <button
-                            onClick={() => {
-                              setPinInput(s.pin);
-                              setPage('activate');
-                            }}
-                            className="bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl hover:bg-emerald-600 transition"
+
+                    {/* Total calculation */}
+                    <div className="pt-4 border-t border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[10.5px] font-mono uppercase tracking-wider text-white/45 block">
+                          {t.totalAmount}
+                        </span>
+                        <h3 className="text-3xl font-display font-bold text-white tabular-nums mt-0.5">
+                          RM {(shopQuantity * 5.0).toFixed(2)}
+                        </h3>
+                      </div>
+
+                      <GlareHover className="rounded-full inline-flex" glareColor="rgba(255, 42, 42, 0.22)">
+                        <button
+                          type={user ? 'submit' : 'button'}
+                          onClick={
+                            user
+                              ? undefined
+                              : () => {
+                                  showToast(t.shopLoginRequiredDesc, 'info');
+                                  setPage('login');
+                                }
+                          }
+                          disabled={isPurchasing}
+                          className="w-full sm:w-auto bg-white hover:bg-white/90 text-slate-950 font-semibold text-xs sm:text-sm px-7 py-3.5 rounded-full shadow-xl transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                        >
+                          <span>
+                            {!user
+                              ? t.shopLoginBtn
+                              : isPurchasing
+                              ? t.orderProcessing
+                              : `${t.orderNowBtn} (RM ${(shopQuantity * 5.0).toFixed(2)})`}
+                          </span>
+                          <ArrowRight size={14} />
+                        </button>
+                      </GlareHover>
+                    </div>
+                  </form>
+
+                  {/* Purchased PINs display if any */}
+                  {purchasedStickers.length > 0 && (
+                    <div className="bg-emerald-500/10 border border-emerald-500/25 p-5 rounded-2xl space-y-3">
+                      <div className="flex items-center gap-2 text-emerald-400 font-semibold text-xs">
+                        <CheckCircle size={16} />
+                        <span>
+                          {t.orderSuccessTitle} {t.yourNewPins}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {purchasedStickers.map((s, idx) => (
+                          <div
+                            key={idx}
+                            className="bg-black/30 px-4 py-3 rounded-xl flex items-center justify-between border border-emerald-500/20"
                           >
-                            {t.activate}
-                          </button>
-                        </div>
-                      ))}
+                            <span className="font-mono font-bold text-base text-emerald-300">{s.pin}</span>
+                            <button
+                              onClick={() => {
+                                setPinInput(s.pin);
+                                setPage('activate');
+                              }}
+                              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-1.5 rounded-full transition cursor-pointer"
+                            >
+                              {t.activate}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
+            </PublicPageTransition>
           )}
 
           {/* LOGIN PAGE */}
           {page === 'login' && (
+            <PublicPageTransition pageKey="login">
             <div className="max-w-md mx-auto py-8">
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
+              <div
+                data-flashlight
+                className="rounded-3xl bg-[#07090F]/85 backdrop-blur-xl p-8 sm:p-10 space-y-6 border border-white/[0.08] shadow-2xl relative overflow-hidden"
+              >
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+                  aria-hidden="true"
+                />
                 <div className="text-center space-y-2">
                   <img
                     src="/logo.png"
@@ -5135,12 +5196,21 @@ export default function App() {
                 </p>
               </div>
             </div>
+            </PublicPageTransition>
           )}
 
           {/* FORGOT PASSWORD PAGE */}
           {page === 'forgot-password' && (
+            <PublicPageTransition pageKey="forgot-password">
             <div className="max-w-md mx-auto py-8">
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
+              <div
+                data-flashlight
+                className="rounded-3xl bg-[#07090F]/85 backdrop-blur-xl p-8 sm:p-10 space-y-6 border border-white/[0.08] shadow-2xl relative overflow-hidden"
+              >
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+                  aria-hidden="true"
+                />
                 <div className="text-center space-y-2">
                   <img
                     src="/logo.png"
@@ -5208,6 +5278,7 @@ export default function App() {
                 )}
               </div>
             </div>
+            </PublicPageTransition>
           )}
 
           {/* RESET PASSWORD PAGE */}
@@ -5286,8 +5357,16 @@ export default function App() {
 
           {/* REGISTER PAGE */}
           {page === 'register' && (
+            <PublicPageTransition pageKey="register">
             <div className="max-w-xl mx-auto py-8">
-              <div className="liquid-glass-strong rounded-[2.5rem] p-8 sm:p-10 space-y-6 border border-white/20 shadow-2xl">
+              <div
+                data-flashlight
+                className="rounded-3xl bg-[#07090F]/85 backdrop-blur-xl p-8 sm:p-10 space-y-6 border border-white/[0.08] shadow-2xl relative overflow-hidden"
+              >
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+                  aria-hidden="true"
+                />
                 <div className="text-center space-y-2">
                   <img
                     src="/logo.png"
@@ -5466,6 +5545,7 @@ export default function App() {
                 </p>
               </div>
             </div>
+            </PublicPageTransition>
           )}
 
           {/* DASHBOARD PAGE */}
@@ -5823,223 +5903,223 @@ export default function App() {
 
                 {/* QR Code Card */}
                 <BorderGlow glowColor="rgba(255, 42, 42, 0.5)" borderRadius="1.5rem" className="h-full">
-                <div className="h-full liquid-glass rounded-3xl p-8 space-y-6 text-center border border-white/10 flex flex-col items-center justify-between">
-                  <div className="space-y-2 w-full">
-                    <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest block">
-                      {t.myQrCode}
-                    </span>
+                  <div className="h-full liquid-glass rounded-3xl p-8 space-y-6 text-center border border-white/10 flex flex-col items-center justify-between">
+                    <div className="space-y-2 w-full">
+                      <span className="text-xs font-mono font-bold text-[#FF2A2A] uppercase tracking-widest block">
+                        {t.myQrCode}
+                      </span>
 
-                    {/* Active / Deactivated / Incomplete Badge */}
-                    <div className="flex items-center justify-center pt-1">
-                      {(!activeStickers || activeStickers.length === 0) ? (
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 border border-amber-500/40 text-amber-400">
-                          <AlertTriangle size={13} />
-                          <span>{lang === 'bm' ? 'STATUS: BELUM DIAKTIFKAN' : 'STATUS: NOT ACTIVATED'}</span>
-                        </span>
-                      ) : profile.is_active !== false ? (
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400">
-                          <CheckCircle2 size={13} />
-                          <span>{t.qrStatusActive}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-red-500/15 border border-red-500/40 text-red-400 animate-pulse">
-                          <ShieldAlert size={13} />
-                          <span>{t.qrStatusDeactivated}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-white/60 pt-1 leading-relaxed">
-                      {(!activeStickers || activeStickers.length === 0)
-                        ? (lang === 'bm' ? 'Pelekat fizikal belum diaktifkan. Lengkapkan pembayaran perlindungan untuk menyiarkan kod QR anda.' : 'Physical sticker is not activated. Complete protection payment to activate your QR code.')
-                        : t.qrInstructions}
-                    </p>
-                  </div>
-
-                  {/* Warning banner when deactivated */}
-                  {profile.is_active === false && activeStickers && activeStickers.length > 0 && (
-                    <div className="w-full bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-[11px] text-red-200 text-left leading-relaxed">
-                      {t.qrDeactivatedWarning}
-                    </div>
-                  )}
-
-                  {(!activeStickers || activeStickers.length === 0) ? (
-                    <div className="w-full bg-white/5 border border-white/10 p-6 rounded-3xl text-center space-y-3">
-                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
-                        <Lock size={22} />
+                      {/* Active / Deactivated / Incomplete Badge */}
+                      <div className="flex items-center justify-center pt-1">
+                        {(!activeStickers || activeStickers.length === 0) ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 border border-amber-500/40 text-amber-400">
+                            <AlertTriangle size={13} />
+                            <span>{lang === 'bm' ? 'STATUS: BELUM DIAKTIFKAN' : 'STATUS: NOT ACTIVATED'}</span>
+                          </span>
+                        ) : profile.is_active !== false ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400">
+                            <CheckCircle2 size={13} />
+                            <span>{t.qrStatusActive}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold bg-red-500/15 border border-red-500/40 text-red-400 animate-pulse">
+                            <ShieldAlert size={13} />
+                            <span>{t.qrStatusDeactivated}</span>
+                          </span>
+                        )}
                       </div>
-                      <p className="text-xs text-white/80 max-w-xs mx-auto leading-relaxed">
-                        {lang === 'bm'
-                          ? 'Halaman kecemasan awam tidak akan disiarkan sehingga perlindungan diaktifkan.'
-                          : 'Public emergency page will not go live until protection is activated.'}
+
+                      <p className="text-xs text-white/60 pt-1 leading-relaxed">
+                        {(!activeStickers || activeStickers.length === 0)
+                          ? (lang === 'bm' ? 'Pelekat fizikal belum diaktifkan. Lengkapkan pembayaran perlindungan untuk menyiarkan kod QR anda.' : 'Physical sticker is not activated. Complete protection payment to activate your QR code.')
+                          : t.qrInstructions}
                       </p>
-                      <button
-                        onClick={() => {
-                          setPage('activate');
-                          const pendingPin = localStorage.getItem('pending_activation_pin');
-                          if (pendingPin) setPinInput(pendingPin);
-                          setActivationStep('payment');
-                        }}
-                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shadow-lg transition hover:scale-105"
-                      >
-                        {t.completeActivationBtn}
-                      </button>
                     </div>
-                  ) : qrCodeDataUrl && (
-                    <div className="space-y-3 w-full">
-                      <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
-                        {profile.is_active !== false ? (
-                          <TiltedCard maxTilt={10} scaleOnHover={1.03}>
+
+                    {/* Warning banner when deactivated */}
+                    {profile.is_active === false && activeStickers && activeStickers.length > 0 && (
+                      <div className="w-full bg-red-500/10 border border-red-500/30 rounded-2xl p-3 text-[11px] text-red-200 text-left leading-relaxed">
+                        {t.qrDeactivatedWarning}
+                      </div>
+                    )}
+
+                    {(!activeStickers || activeStickers.length === 0) ? (
+                      <div className="w-full bg-white/5 border border-white/10 p-6 rounded-3xl text-center space-y-3">
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
+                          <Lock size={22} />
+                        </div>
+                        <p className="text-xs text-white/80 max-w-xs mx-auto leading-relaxed">
+                          {lang === 'bm'
+                            ? 'Halaman kecemasan awam tidak akan disiarkan sehingga perlindungan diaktifkan.'
+                            : 'Public emergency page will not go live until protection is activated.'}
+                        </p>
+                        <button
+                          onClick={() => {
+                            setPage('activate');
+                            const pendingPin = localStorage.getItem('pending_activation_pin');
+                            if (pendingPin) setPinInput(pendingPin);
+                            setActivationStep('payment');
+                          }}
+                          className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-full shadow-lg transition hover:scale-105"
+                        >
+                          {t.completeActivationBtn}
+                        </button>
+                      </div>
+                    ) : qrCodeDataUrl && (
+                      <div className="space-y-3 w-full">
+                        <div className={`transition-all duration-300 ${profile.is_active === false ? 'opacity-40 grayscale blur-[1px]' : ''}`}>
+                          {profile.is_active !== false ? (
+                            <TiltedCard maxTilt={10} scaleOnHover={1.03}>
+                              <B2CStickerCard
+                                pin={activeStickers[0]?.pin || 'JGA-QR'}
+                                qrDataUrl={qrCodeDataUrl}
+                              />
+                            </TiltedCard>
+                          ) : (
                             <B2CStickerCard
                               pin={activeStickers[0]?.pin || 'JGA-QR'}
                               qrDataUrl={qrCodeDataUrl}
                             />
-                          </TiltedCard>
-                        ) : (
-                          <B2CStickerCard
-                            pin={activeStickers[0]?.pin || 'JGA-QR'}
-                            qrDataUrl={qrCodeDataUrl}
-                          />
-                        )}
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleDownloadLockscreenCard}
+                          className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-4 rounded-2xl border border-white/15 transition flex items-center justify-center gap-2"
+                        >
+                          <Download size={14} className="text-amber-400" />
+                          <span>{lang === 'bm' ? 'Simpan Kad Skrin Kunci (PNG)' : 'Save Lockscreen Card (PNG)'}</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleDownloadLockscreenCard}
-                        className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-2.5 px-4 rounded-2xl border border-white/15 transition flex items-center justify-center gap-2"
-                      >
-                        <Download size={14} className="text-amber-400" />
-                        <span>{lang === 'bm' ? 'Simpan Kad Skrin Kunci (PNG)' : 'Save Lockscreen Card (PNG)'}</span>
-                      </button>
-                    </div>
-                  )}
+                    )}
 
-                  {/* QR Deactivation / Reactivation / Activation Action Button */}
-                  <div className="w-full">
-                    {(!activeStickers || activeStickers.length === 0) ? (
-                      <button
-                        onClick={() => {
-                          setActivationTargetProfileId(profile?.id || selectedProfileId || '');
-                          setPage('activate');
-                          setActivationStep('pin');
-                        }}
-                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Tag size={14} />
-                        <span>{t.activateBtn}</span>
-                      </button>
-                    ) : profile.is_active !== false ? (
-                      <button
-                        onClick={() => setShowDeactivateModal(true)}
-                        className="w-full bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
-                      >
-                        <Power size={14} />
-                        <span>{t.deactivateQrBtn}</span>
-                      </button>
+                    {/* QR Deactivation / Reactivation / Activation Action Button */}
+                    <div className="w-full">
+                      {(!activeStickers || activeStickers.length === 0) ? (
+                        <button
+                          onClick={() => {
+                            setActivationTargetProfileId(profile?.id || selectedProfileId || '');
+                            setPage('activate');
+                            setActivationStep('pin');
+                          }}
+                          className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <Tag size={14} />
+                          <span>{t.activateBtn}</span>
+                        </button>
+                      ) : profile.is_active !== false ? (
+                        <button
+                          onClick={() => setShowDeactivateModal(true)}
+                          className="w-full bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2"
+                        >
+                          <Power size={14} />
+                          <span>{t.deactivateQrBtn}</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={handleToggleProfileStatus}
+                          disabled={isTogglingProfileStatus}
+                          className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          <ShieldCheck size={16} />
+                          <span>{isTogglingProfileStatus ? t.submitting : t.reactivateQrBtn}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Physical Stickers Section */}
+                    {activeStickers.length > 0 ? (
+                      <div className="w-full liquid-glass border border-emerald-500/35 rounded-2xl p-4 space-y-3 text-center shadow-lg">
+                        <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold font-mono uppercase tracking-wider">
+                          <CheckCircle2 size={15} />
+                          <span>{t.registeredStickersTitle}</span>
+                        </div>
+                        <div className="space-y-2 pt-1">
+                          {activeStickers.map(st => {
+                            const isStickerDisabled = st.status === 'disabled';
+                            return (
+                              <div
+                                key={st.id}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border transition ${isStickerDisabled
+                                  ? 'bg-red-500/5 border-red-500/20 text-white/50'
+                                  : 'bg-emerald-500/10 border-emerald-500/30 text-white'
+                                  }`}
+                              >
+                                <div className="text-left">
+                                  <span className={`font-mono text-xs font-extrabold tracking-wider block ${isStickerDisabled ? 'text-white/50 line-through' : 'text-emerald-300'}`}>
+                                    {st.pin}
+                                  </span>
+                                  <span className="text-[10px] text-white/40">
+                                    {isStickerDisabled ? t.stickerStatusDisabled : t.stickerStatusActive}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    onClick={() => handlePrintB2CSticker(st.pin)}
+                                    className="text-white/60 hover:text-white p-1.5 rounded-lg border border-white/10 hover:border-white/30 transition"
+                                    title={lang === 'bm' ? 'Cetak Pelekat' : 'Print Sticker'}
+                                  >
+                                    <Printer size={13} />
+                                  </button>
+                                  {isStickerDisabled ? (
+                                    <button
+                                      onClick={() => handleReactivateSticker(st.pin)}
+                                      className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
+                                    >
+                                      {t.reactivateStickerBtn}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => setDeactivatingStickerId(st.id)}
+                                      className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
+                                    >
+                                      {t.deactivateThisStickerBtn}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     ) : (
-                      <button
-                        onClick={handleToggleProfileStatus}
-                        disabled={isTogglingProfileStatus}
-                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs py-3 rounded-2xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
-                      >
-                        <ShieldCheck size={16} />
-                        <span>{isTogglingProfileStatus ? t.submitting : t.reactivateQrBtn}</span>
-                      </button>
+                      <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center space-y-2">
+                        <div className="text-white/60 text-xs">
+                          {t.noStickersNotice}
+                        </div>
+                        <button
+                          onClick={() => {
+                            setActivationTargetProfileId(profile?.id || selectedProfileId || '');
+                            setPage('activate');
+                            setActivationStep('pin');
+                          }}
+                          className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <QrCode size={14} />
+                          <span>{t.activate}</span>
+                        </button>
+                      </div>
                     )}
-                  </div>
 
-                  {/* Physical Stickers Section */}
-                  {activeStickers.length > 0 ? (
-                    <div className="w-full liquid-glass border border-emerald-500/35 rounded-2xl p-4 space-y-3 text-center shadow-lg">
-                      <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold font-mono uppercase tracking-wider">
-                        <CheckCircle2 size={15} />
-                        <span>{t.registeredStickersTitle}</span>
-                      </div>
-                      <div className="space-y-2 pt-1">
-                        {activeStickers.map(st => {
-                          const isStickerDisabled = st.status === 'disabled';
-                          return (
-                            <div
-                              key={st.id}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border transition ${isStickerDisabled
-                                ? 'bg-red-500/5 border-red-500/20 text-white/50'
-                                : 'bg-emerald-500/10 border-emerald-500/30 text-white'
-                                }`}
-                            >
-                              <div className="text-left">
-                                <span className={`font-mono text-xs font-extrabold tracking-wider block ${isStickerDisabled ? 'text-white/50 line-through' : 'text-emerald-300'}`}>
-                                  {st.pin}
-                                </span>
-                                <span className="text-[10px] text-white/40">
-                                  {isStickerDisabled ? t.stickerStatusDisabled : t.stickerStatusActive}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => handlePrintB2CSticker(st.pin)}
-                                  className="text-white/60 hover:text-white p-1.5 rounded-lg border border-white/10 hover:border-white/30 transition"
-                                  title={lang === 'bm' ? 'Cetak Pelekat' : 'Print Sticker'}
-                                >
-                                  <Printer size={13} />
-                                </button>
-                                {isStickerDisabled ? (
-                                  <button
-                                    onClick={() => handleReactivateSticker(st.pin)}
-                                    className="text-[10px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg font-bold transition"
-                                  >
-                                    {t.reactivateStickerBtn}
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => setDeactivatingStickerId(st.id)}
-                                    className="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold transition"
-                                  >
-                                    {t.deactivateThisStickerBtn}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-3.5 text-center space-y-2">
-                      <div className="text-white/60 text-xs">
-                        {t.noStickersNotice}
-                      </div>
+                    <div className="w-full space-y-2.5">
+                      {activeStickers.length > 0 && qrCodeDataUrl && (
+                        <button
+                          onClick={() => handlePrintB2CSticker(activeStickers[0]?.pin)}
+                          className="w-full bg-white hover:bg-slate-100 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] cursor-pointer"
+                        >
+                          <Printer size={15} />
+                          <span>{lang === 'bm' ? 'Cetak Pelekat Kecemasan' : 'Print Emergency Sticker'}</span>
+                        </button>
+                      )}
                       <button
-                        onClick={() => {
-                          setActivationTargetProfileId(profile?.id || selectedProfileId || '');
-                          setPage('activate');
-                          setActivationStep('pin');
-                        }}
-                        className="w-full bg-[#FF2A2A]/10 hover:bg-[#FF2A2A]/20 text-[#FF2A2A] border border-[#FF2A2A]/30 text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={handleCopyLink}
+                        className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 border border-white/10"
                       >
-                        <QrCode size={14} />
-                        <span>{t.activate}</span>
+                        <Copy size={14} />
+                        <span>{t.copyEmergencyLink}</span>
                       </button>
                     </div>
-                  )}
-
-                  <div className="w-full space-y-2.5">
-                    {activeStickers.length > 0 && qrCodeDataUrl && (
-                      <button
-                        onClick={() => handlePrintB2CSticker(activeStickers[0]?.pin)}
-                        className="w-full bg-white hover:bg-slate-100 text-slate-950 font-black text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] cursor-pointer"
-                      >
-                        <Printer size={15} />
-                        <span>{lang === 'bm' ? 'Cetak Pelekat Kecemasan' : 'Print Emergency Sticker'}</span>
-                      </button>
-                    )}
-                    <button
-                      onClick={handleCopyLink}
-                      className="w-full liquid-glass hover:bg-white/10 text-white font-bold text-xs py-3 rounded-2xl transition flex items-center justify-center gap-2 border border-white/10"
-                    >
-                      <Copy size={14} />
-                      <span>{t.copyEmergencyLink}</span>
-                    </button>
                   </div>
-                </div>
                 </BorderGlow>
 
                 {/* Profile Details & Scan Log */}
@@ -7272,6 +7352,20 @@ export default function App() {
                   window.history.pushState({}, '', '/');
                   setPage('dashboard');
                 }}
+                onToggleLanguage={toggleLanguage}
+                onGoLanding={() => {
+                  window.history.pushState({}, '', '/');
+                  setPage('home');
+                }}
+                onOpenAdmin={user.is_admin ? async () => {
+                  setPage('admin-dashboard');
+                  window.history.pushState({}, '', '/admin/dashboard');
+                  await checkAdminAccessServer(user.id);
+                  await loadAdminOverview(user.id);
+                } : undefined}
+                onSignOut={handleSignOut}
+                userFullName={user.full_name}
+                isAdmin={Boolean(user.is_admin)}
               />
             </React.Suspense>
           )}
@@ -7553,9 +7647,18 @@ export default function App() {
                       <span className="text-[#FF2A2A] font-bold mr-1.5">+</span>BUILT IN MALAYSIA
                     </span>
                   </div>
-                  <p className="font-mono text-[11px] text-slate-500">
-                    © 2026 JAGA TECHNOLOGIES · 202603261151 (JM1050899-T)
-                  </p>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <p className="font-mono text-[11px] text-slate-500">
+                      © 2026 JAGA TECHNOLOGIES · 202603261151 (JM1050899-T)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                      className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 hover:text-white px-3 py-1 rounded-full bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer"
+                    >
+                      {lang === 'bm' ? 'Ke Atas ↑' : 'Top ↑'}
+                    </button>
+                  </div>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   {lang === 'bm'

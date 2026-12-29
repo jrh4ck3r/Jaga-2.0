@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import type { Language } from '../lib/translations';
 import { B2B_CONTACT, estimateB2BAnnualPlan } from '../../shared/b2bPricing';
 import { GlareHover } from './reactbits';
-import { SwissAcrylicCard } from './swiss/SwissUIKit';
 
 interface WorkforceSafetyCalculatorProps {
   lang: Language;
@@ -110,7 +110,10 @@ export function WorkforceSafetyCalculator({ lang, showToast }: WorkforceSafetyCa
 
     return (
                   <section id="safety-calculator" className="scroll-mt-24 max-w-4xl mx-auto">
-                    <div className="rounded-3xl bg-[#07090F]/80 backdrop-blur-xl border border-white/[0.08] px-6 py-6 sm:px-8 sm:py-7 relative overflow-hidden">
+                    <div
+                      data-flashlight
+                      className="rounded-3xl bg-[#07090F]/80 backdrop-blur-xl border border-white/[0.08] px-6 py-6 sm:px-8 sm:py-7 relative overflow-hidden"
+                    >
                       <div
                         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"
                         aria-hidden="true"
@@ -135,12 +138,20 @@ export function WorkforceSafetyCalculator({ lang, showToast }: WorkforceSafetyCa
                                 key={preset.id}
                                 type="button"
                                 onClick={() => applyPreset(preset)}
-                                className={`text-[11px] font-medium pb-0.5 transition cursor-pointer border-b ${selected
-                                    ? 'text-white border-[#FF2A2A]'
-                                    : 'text-white/35 hover:text-white/75 border-transparent'
+                                className={`relative text-[11px] font-medium pb-1 transition cursor-pointer ${selected
+                                    ? 'text-white'
+                                    : 'text-white/35 hover:text-white/75'
                                   }`}
                               >
-                                {bm ? preset.labelBm : preset.labelEn}
+                                <span>{bm ? preset.labelBm : preset.labelEn}</span>
+                                {selected && (
+                                  <motion.span
+                                    layoutId="calc-preset-underline"
+                                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#FF2A2A]"
+                                    aria-hidden="true"
+                                  />
+                                )}
                               </button>
                             );
                           })}
@@ -297,7 +308,7 @@ export function WorkforceSafetyCalculator({ lang, showToast }: WorkforceSafetyCa
                                           ? 'Penanda aras ilustrasi RM 16/jam. JAGA tidak menggantikan 999 atau mengesahkan pematuhan JKKP.'
                                           : 'Illustrative RM 16/hr benchmark. JAGA does not replace 999 or certify DOSH compliance.'}
                                       </p>
-                                    </SwissAcrylicCard>
+                                    </div>
                                   </section>
                                   );
 }

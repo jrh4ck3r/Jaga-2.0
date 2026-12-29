@@ -41,12 +41,36 @@ export const whatsappUrl = `https://wa.me/${business.phone.replace(/\D/g, '')}?t
 export const enquiryUrl = `mailto:${business.email}?subject=${encodeURIComponent('JAGA business demonstration enquiry')}`;
 
 export const solutions = [
-  { number: '01', title: '24/7 App-Free Emergency QR', text: 'Any smartphone camera opens the authorized emergency profile in Bahasa Melayu or English — displaying blood type, allergies, medical conditions, medications, and organ donor status with zero app install required.' },
-  { number: '02', title: 'One-Tap Emergency Contacts', text: 'Prioritized emergency contacts and designated site safety officers are presented with instant tap-to-call buttons so bystanders and responders can reach family or supervisors immediately.' },
-  { number: '03', title: 'JAGA Personal (B2C Plans)', text: 'Individual protection with 6-Month (RM 80 incl. RM 20 registration) and 1-Year (RM 100 first year, zero registration fee) plans — each including 1 free pre-activated physical QR sticker delivered to your address, plus additional stickers from RM 5.00.' },
-  { number: '04', title: 'JAGA Workforce (B2B Suite)', text: 'End-to-end employer safety administration: field worker intake links, admin review and approval queues, bulk A4 printable helmet/ID sticker sheets, corporate quotations, and multi-site worker registries.' },
-  { number: '05', title: 'PDPA Consent & Privacy Controls', text: 'Explicit authenticated PDPA consent, granular per-field visibility toggles, instant profile hide/unhide, and self-service sticker deactivation or account management.' },
-  { number: '06', title: 'Physical Sticker Shop & PIN Claim', text: 'Cryptographically unique JGA-XXXX sticker PINs with brute-force rate limiting, B2C batch print queues, and seamless claiming for offline retail or additional RM 5.00 stickers.' },
+  {
+    number: '01',
+    title: '24/7 App-Free Emergency QR',
+    text: 'Any smartphone camera opens the authorized emergency profile in Bahasa Melayu or English, displaying blood type, allergies, medical conditions, medications, and organ donor status with zero app install required.',
+  },
+  {
+    number: '02',
+    title: 'One-Tap Emergency Contacts',
+    text: 'Prioritized emergency contacts and designated site safety officers are presented with instant tap-to-call buttons so bystanders and responders can reach family or supervisors immediately.',
+  },
+  {
+    number: '03',
+    title: 'JAGA Personal (B2C Plans)',
+    text: 'Individual protection with 6-Month (RM 80 incl. RM 20 registration) and 1-Year (RM 100 first year, zero registration fee) plans. Each plan includes 1 free pre-activated physical QR sticker delivered to your address, plus additional stickers from RM 5.00.',
+  },
+  {
+    number: '04',
+    title: 'JAGA Workforce (B2B Suite)',
+    text: 'Employer safety platform starting from Essential (RM800/year, up to 10 workers), Professional (RM3,000/year, up to 50 workers), and Enterprise (from RM6,000/year, 50+ workers) on 12-Month Plans with RM0 setup and 2 months free. 6-Month Plans also available.',
+  },
+  {
+    number: '05',
+    title: 'PDPA Consent & Privacy Controls',
+    text: 'Explicit authenticated PDPA consent, granular per-field visibility toggles, instant profile hide/unhide, and self-service sticker deactivation or account management.',
+  },
+  {
+    number: '06',
+    title: 'Physical Sticker Shop & PIN Claim',
+    text: 'Cryptographically unique JGA-XXXX sticker PINs with brute-force rate limiting, B2C batch print queues, and seamless claiming for offline retail or additional RM 5.00 stickers.',
+  },
 ];
 
 export const b2cFeatures = [
@@ -59,10 +83,10 @@ export const b2cFeatures = [
 ];
 
 export const b2bFeatures = [
-  'Dedicated organization workspaces with role-scoped access control',
-  'Mobile field-data collection & admin review/approval queue',
-  'Bulk worker QR generation & A4 printable workforce sticker sheets',
-  'Site Safety Officer & organization emergency tap-to-call routing',
-  'Corporate Document Centre for commercial quotations & safety records',
-  'Organization-specific pricing & multi-site workforce readiness tracking',
+  'Essential RM800/yr · Professional RM3,000/yr · Enterprise from RM6,000/yr (12-Month, RM0 setup, 2 months free; 6-Month options available)',
+  'Incident & Near-Miss Register, Safety Tasks & Corrective Actions (Professional+)',
+  'Site Safety Intelligence & Monthly Safety PDF Reports (Professional+)',
+  'Bulk worker QR generation & A4 printable workforce helmet/ID sticker sheets',
+  'Free seat swaps (RM0) & extra/replacement QR stickers at RM5 each (RM50 / 10-pack)',
+  'Direct bank transfer via Quotation, 7-day Invoice & Official Receipt with 14-day renewal grace period',
 ];
